@@ -1,0 +1,293 @@
+// Compile a compact "story" (what Claude writes from any idea) into an engine scenario.
+// Retention format: 1.6s cold open (climax teaser + rewind) → 6s hook → 6-8 fast scenes → 6s ending.
+// Supports 2–4 teams, 6 biomes, technology eras and disasters.
+import { simEvents } from './simulate.js';
+const BUILD_TYPES = ['home', 'hutMessy', 'hutNeat', 'house', 'farm', 'tent', 'lamppost', 'pile', 'crate', 'flag', 'tower', 'board', 'sign', 'campfire', 'tree', 'well', 'waterwheel'];
+const ACTIONS = ['idle', 'wave', 'cheer', 'work', 'think', 'sit', 'eat', 'tired', 'panic', 'wander', 'dance', 'point', 'clap', 'study', 'sleep', 'cry', 'angry'];
+const FACES = ['happy', 'cry', 'shock', 'love', 'angry', 'sleep', 'smug'];
+const ACCS = ['glasses', 'cap', 'goggles', 'hardhat', 'sprout', 'crown', 'bow', 'tophat', 'helmet', 'headband'];
+const TODS = ['day', 'sunset', 'night', 'storm'];
+const MOODS = ['happy', 'tense', 'sad', 'epic'];
+const BIOMES = ['island', 'desert', 'snow', 'jungle', 'volcano', 'mars'];
+const STRUCT = new Set(['home', 'hutMessy', 'hutNeat', 'house', 'tent']);
+const KEYS = ['A', 'B', 'C', 'D'];
+const COLORS = ['#3d7dd8', '#ff8c1a', '#2fbf5f', '#c04bd8'];
+const MIDDLE = 46.4, HOOK = 6, TEASER = 1.6, END = 6;
+
+const str = (v, n = 80, d = '') => (typeof v === 'string' ? v : d).replace(/[<>]/g, '').slice(0, n);
+const num = (v, a, b, d) => { const x = Number(v); return Number.isFinite(x) ? Math.min(b, Math.max(a, x)) : d; };
+const color = (v, d) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : d);
+const pick = (v, list, d) => (list.includes(v) ? v : d);
+const lines = v => (Array.isArray(v) ? v : []).slice(0, 6).map(l => Array.isArray(l) ? [str(l[0], 140), str(l[1] ?? l[0], 90)] : [str(l, 140), str(l, 90)]).filter(l => l[0]);
+
+export function validateStory(raw) {
+  const s = raw || {};
+  const keys = KEYS.filter(k => s.teams && s.teams[k]);
+  if (keys.length < 2) throw new Error('Kịch bản cần ít nhất 2 phe (A, B)');
+  const T = (k, i) => { const t = s.teams[k] || {};
+    return { label: str(t.label, 16, 'PHE ' + k).toUpperCase(), icon: str(t.icon, 4, '⭐'), color: color(t.color, COLORS[i]),
+      count: Math.round(num(t.count, 1, keys.length > 2 ? 80 : 150, 40)), look: pick(t.look, ['smart', 'derp'], 'smart'), acc: (Array.isArray(t.acc) ? t.acc : []).filter(a => ACCS.includes(a)).slice(0, 2),
+      style: pick(t.style, ['neat', 'messy'], 'neat'), hero: str(t.hero, 18), era: t.era == null ? null : Math.round(num(t.era, 0, 4, 1)) }; };
+  const teams = {}; keys.forEach((k, i) => teams[k] = T(k, i));
+  const out = {
+    lang: s.lang === 'en' ? 'en' : 'vi', title: str(s.title, 60, 'Game So Sánh'), biome: pick(s.biome, BIOMES, 'island'), credit: str(s.credit, 30), caption: str(s.caption, 220), hashtags: (Array.isArray(s.hashtags) ? s.hashtags : []).slice(0, 10).map(h => str(h, 30)),
+    sim: s.sim && s.sim.winRate && Array.isArray(s.sim.timeline) ? { runs: Math.round(num(s.sim.runs, 1, 100000, 1000)), winRate: Object.fromEntries(keys.map(k => [k, num(s.sim.winRate[k], 0, 1, 0)])), timeline: s.sim.timeline.slice(0, 8) } : null,
+    divider: pick(s.divider, ['river', 'fence'], 'river'), keys, teams,
+    stats: (Array.isArray(s.stats) ? s.stats : []).slice(0, 2).map((x, i) => ({ name: str(x?.name, 16, 'Chỉ số'), icon: str(x?.icon, 4, i ? '⚡' : '🍖') })),
+    teaser: { text: str(s.teaser?.text, 30), vo: lines(s.teaser?.vo).slice(0, 1) },
+    climax: s.climax == null ? null : Math.round(num(s.climax, 0, 7, 0)),
+    hook: { top: str(s.hook?.top, 28), bottom: str(s.hook?.bottom, 28), q1: str(s.hook?.q1, 24), q2: str(s.hook?.q2, 24), vo: lines(s.hook?.vo) },
+    ending: { question: str(s.ending?.question, 26, s.lang === 'en' ? 'WHICH SIDE ARE YOU?' : 'BẠN CHỌN PHE NÀO?'), options: keys.map(k => str(s.ending?.[k], 16)), big: str(s.ending?.big, 28), vo: lines(s.ending?.vo) },
+    scenes: (Array.isArray(s.scenes) ? s.scenes : []).slice(0, 8).map(sc => {
+      const side = k => { const x = sc?.[k] || {};
+        return { action: pick(x.action, ACTIONS, 'idle'), then: pick(x.then, ACTIONS, null), face: pick(x.face, FACES, null), heroFace: pick(x.heroFace, FACES, null),
+          era: x.era == null ? null : Math.round(num(x.era, 0, 4, 1)),
+          symbols: (Array.isArray(x.symbols) ? x.symbols : []).slice(0, 8).map(c => str(c, 6)).filter(Boolean),
+          build: (Array.isArray(x.build) ? x.build : []).slice(0, 4).map(b => ({ type: pick(b?.type, BUILD_TYPES, null), n: Math.round(num(b?.n, 1, 9, 1)), text: str(b?.text, 22) })).filter(b => b.type) }; };
+      const sides = {}; keys.forEach(k => sides[k] = side(k));
+      const st = {}; keys.forEach(k => st[k] = (sc?.stats?.[k] || [.5, .5]).slice(0, 2).map(v => num(v, 0, 1, .5)));
+      const pop = {}; keys.forEach(k => pop[k] = num(sc?.pop?.[k], 0, 150, null));
+      return { label: str(sc?.label, 14, ''), dur: num(sc?.dur, 4, 12, 6.5), tod: pick(sc?.tod, TODS, 'day'), mood: pick(sc?.mood, MOODS, null),
+        focus: (Array.isArray(sc?.focus) ? sc.focus : keys.slice(0, 2)).map(f => f === 'all' ? 'both' : f).filter(f => keys.includes(f) || ['both', 'mid'].includes(f) || (f?.startsWith?.('hero') && keys.includes(f.slice(4)))).slice(0, 3),
+        sides, events: (Array.isArray(sc?.events) ? sc.events : []).map(e => str(e, 20)),
+        bubbles: (Array.isArray(sc?.bubbles) ? sc.bubbles : []).slice(0, 4).map(b => ({ team: keys.includes(b?.team) ? b.team : keys[0], text: str(b?.text, 40) })).filter(b => b.text),
+        pop, stats: st, vo: lines(sc?.vo) };
+    }),
+  };
+  while (out.stats.length < 2) out.stats.push({ name: 'Chỉ số', icon: out.stats.length ? '⚡' : '🍖' });
+  if (!out.scenes.length) throw new Error('Kịch bản không có cảnh nào');
+  if (out.sim) { // simulation results drive the numbers
+    out.stats = [{ name: 'Lương thực', icon: '🍖' }, { name: 'Công nghệ', icon: '⚡' }];
+    out.scenes.forEach((sc, i) => { const st = out.sim.timeline[i]; if (!st) return;
+      keys.forEach(k => { if (!st[k]) return; sc.stats[k] = [num(st[k].food, 0, 1, .5), num(st[k].tech, 0, 1, .5)]; sc.pop[k] = num(st[k].pop, 0, 150, null); if (st[k].era != null) sc.sides[k].era = Math.round(num(st[k].era, 0, 4, 1)); });
+      for (const e of simEvents({ events: Array.isArray(st.events) ? st.events : [] }, out.biome)) if (!sc.events.includes(e) && (!/[A-D]$/.test(e) || keys.includes(e.slice(-1)))) sc.events.push(e);
+    });
+  }
+  const total = out.scenes.reduce((a, s) => a + s.dur, 0); const k = MIDDLE / total;
+  out.scenes.forEach(s => s.dur = Math.round(s.dur * k * 10) / 10);
+  const drift = MIDDLE - out.scenes.reduce((a, s) => a + s.dur, 0); out.scenes.at(-1).dur = Math.round((out.scenes.at(-1).dur + drift) * 10) / 10;
+  return out;
+}
+
+const rx = z => Math.sin(z * .11), rzf = x => -3 + .8 * Math.sin(x * .13);
+function zonesFor(n) {
+  const row = (cx, zs, xs) => { const o = []; for (const z of zs) for (const dx of xs) o.push([cx + dx, z]); return o; };
+  if (n === 2) return { A: { cx: -12, cz: 8.8, slots: row(-12, [-1.8, -6.3, -10.8], [6, 2, -2, -6]) }, B: { cx: 12, cz: 8.8, slots: row(12, [-1.8, -6.3, -10.8], [-6, -2, 2, 6]) } };
+  const bottom = { A: { cx: -12, cz: 13, slots: row(-12, [4.8, .8], [6, 2, -2, -6]) }, B: { cx: 12, cz: 13, slots: row(12, [4.8, .8], [-6, -2, 2, 6]) } };
+  if (n === 3) return { ...bottom, C: { cx: 0, cz: -12.5, slots: row(0, [-19.5, -24], [-8, -4, 0, 4, 8]) } };
+  return { ...bottom, C: { cx: -12, cz: -12.5, slots: row(-12, [-19.5, -24, -28], [6, 2, -2, -6]) }, D: { cx: 12, cz: -12.5, slots: row(12, [-19.5, -24, -28], [-6, -2, 2, 6]) } };
+}
+function crossings(n) {
+  if (n === 2) return [[rx(-4), -4, 0]];
+  if (n === 3) return [[rx(8), 8, 0], [-8, rzf(-8), Math.PI / 2], [8, rzf(8), Math.PI / 2]];
+  return [[rx(8), 8, 0], [rx(-14), -14, 0], [-12, rzf(-12), Math.PI / 2], [12, rzf(12), Math.PI / 2]];
+}
+function frontIdx(n, used) { let best = 1, bv = -1e9; for (let k = 1; k < Math.min(n, 45); k++) { if (used.has(k)) continue; const v = Math.sin(k * 2.39996) * 3 - Math.abs(Math.cos(k * 2.39996)) * 1.5 - k * .05; if (v > bv) { bv = v; best = k; } } used.add(best); return best; }
+export const speakTime = t => .35 + t.length * .058;
+function voTiming(vo, dur, delay = .4) {
+  if (!vo.length) return null;
+  const need = vo.reduce((a, l) => a + speakTime(l[0]) + .12, 0); const rate = Math.min(1.45, Math.max(1, need / (dur - delay - .3)));
+  let t = delay; const chunks = vo.map(l => { const d = speakTime(l[0]) / rate; const c = { text: l[1], say: l[0], t0: t, t1: t + d + .12 }; t += d + .12; return c; });
+  chunks.at(-1).t1 = Math.min(dur - .05, chunks.at(-1).t1 + .5);
+  return { chunks, rate };
+}
+const DISASTER = /^(storm|collapse[A-D]|bridgeCollapse|meteor[A-D]|volcano|flood|earthquake|slime[A-D]|blackout)$/;
+function autoMood(sc) {
+  if (sc.mood) return sc.mood;
+  if (sc.events.some(e => DISASTER.test(e))) return 'tense';
+  const acts = Object.values(sc.sides).map(s => s.action);
+  if (acts.every(a => ['cry', 'tired', 'sleep'].includes(a))) return 'sad';
+  if (sc.events.some(e => ['fireworks', 'merge', 'bridgeBuild'].includes(e))) return 'epic';
+  return 'happy';
+}
+
+const TXT = { vi: { guess: 'Đoán trước đi 👇', rewind: '⏪ QUAY LẠI TỪ ĐẦU', result: 'KẾT QUẢ', comment: 'Bình luận ngay 👇', sim: n => `🎲 MÔ PHỎNG ${n.toLocaleString('vi-VN')} LẦN`, simTitle: n => `🎲 KẾT QUẢ ${n.toLocaleString('vi-VN')} LẦN MÔ PHỎNG`, idea: 'Ý tưởng của', later: 'BAO LÂU SAU...', who: 'AI SẼ THẮNG?', what: 'CHUYỆN GÌ XẢY RA?!', pick: 'BẠN CHỌN PHE NÀO?' },
+  en: { guess: 'Guess now 👇', rewind: '⏪ REWIND', result: 'RESULT', comment: 'Comment below 👇', sim: n => `🎲 SIMULATED ${n.toLocaleString('en-US')} TIMES`, simTitle: n => `🎲 RESULT OF ${n.toLocaleString('en-US')} SIMULATIONS`, idea: 'Idea by', later: 'YEARS LATER...', who: 'WHO WINS?', what: 'WHAT HAPPENED?!', pick: 'WHICH SIDE ARE YOU?' } };
+export function compileStory(raw) {
+  const S = validateStory(raw); const L = TXT[S.lang];
+  const keys = S.keys, nT = keys.length;
+  const river = S.divider === 'river';
+  const Z = zonesFor(nT);
+  const useEra = Object.values(S.teams).some(t => t.era != null) || S.scenes.some(sc => keys.some(k => sc.sides[k].era != null || sc.sides[k].build.some(b => b.type === 'home')));
+  const maxPop = {}; keys.forEach(k => maxPop[k] = S.teams[k].count);
+  S.scenes.forEach(sc => keys.forEach(k => { if (sc.pop[k] != null) maxPop[k] = Math.max(maxPop[k], Math.round(sc.pop[k])); }));
+  const teams = {};
+  keys.forEach(k => { const t = S.teams[k]; teams[k] = { count: Math.min(nT > 2 ? 100 : 160, maxPop[k]), base: t.count, label: t.label, icon: t.icon, color: t.color, shirt: t.color, accessory: t.acc, face: t.look, style: t.style, hero: t.hero ? { name: t.hero } : null }; });
+  const stats = S.stats.map((s, i) => ({ ...s, color: i ? '#ffd23f' : '#5fd35f' }));
+  const crowdLayout = (k, n) => ({ type: 'cluster', c: [Z[k].cx, Z[k].cz], sp: n > 60 ? 1.0 : n > 20 ? 1.2 : 1.6, sx: .95, sz: .75, heroN: Math.min(n, teams[k].base) });
+  const heroAt = (k, n, L = crowdLayout(k, n)) => { const R = (L.sp || 1.15) * .62 * Math.sqrt(Math.min(n, teams[k].base)) * (L.sz || 1); return [L.c[0], L.c[1] + R + 1.0]; };
+  const crowd = (k, n, extra = {}) => {
+    const g = []; const base = teams[k].base; const adults = Math.min(n, base);
+    if (adults > 0) g.push({ team: k, from: 0, to: adults, layout: crowdLayout(k, n), ...extra });
+    if (n > base) g.push({ team: k, from: base, to: n, layout: { ...crowdLayout(k, n), k0: adults }, scale: .65, ...extra, noHero: true });
+    return g;
+  };
+  const centerOf = () => (nT === 2 ? [0, 0] : [0, rzf(0)]);
+  function shot(f, k, hAt) {
+    const L = (a, b) => a + (b - a) * k;
+    if (f.startsWith('hero')) { const t = f.slice(4); const [hx, hz, hy = 0] = hAt[t]; const s = hx <= 0 ? 1 : -1; return { pos: [hx + s * .8, hy + L(2.1, 1.95), hz + L(5.6, 4.8)], look: [hx, hy + 1.5, hz], ground: hAt[t].length > 2 ? undefined : [hx, hz] }; }
+    if (Z[f]) { const { cx, cz } = Z[f]; return { pos: [cx + (cx < 0 ? 1 : cx > 0 ? -1 : 0), L(15, 13.5), cz + L(17.2, 14.7)], look: [cx, 0, cz - 7.3] }; }
+    if (f === 'mid') { if (nT > 2) return { pos: [0, L(14, 12.5), L(17, 15)], look: [0, 0, -3] }; return !river ? { pos: [0, L(19, 17), L(31, 28)], look: [0, 0, 3] } : { pos: [0, L(8, 7.5), L(13, 11.5)], look: [0, 1, -4] }; }
+    return nT > 2 ? { pos: [0, L(58, 54), L(60, 56)], look: [0, 0, -4] } : { pos: [0, L(44, 40), L(56, 51)], look: [0, 0, 0] };
+  }
+  // ---- hook (6s)
+  const vsLines = [];
+  keys.forEach((k, i) => { const t = teams[k]; if (i) vsLines.push({ text: 'VS', size: nT > 2 ? 60 : 120, color: '#ffd23f', delay: .3 * i - .1 }); vsLines.push({ text: (nT === 2 ? (i === 0 ? S.hook.top : S.hook.bottom) : '') || `${t.base} ${t.label}`, size: nT === 2 ? 92 : nT === 3 ? 74 : 64, box: t.color, delay: .3 * i }); });
+  const hook = {
+    dur: HOOK, label: '', panelsAt: 4.8, mood: 'happy',
+    cam: nT > 2 ? [{ t: 0, pos: [0, 80, 64], look: [0, 0, -4] }, { t: HOOK, pos: [0, 58, 58], look: [0, 0, -3] }] : [{ t: 0, pos: [0, 64, 56], look: [0, 0, -2] }, { t: 2.8, pos: [0, 44, 50], look: [0, 1, 0] }, { t: HOOK, pos: [0, 38, 47], look: [0, 1, 1] }],
+    groups: keys.flatMap((k, i) => crowd(k, teams[k].base, { action: i % 2 ? 'cheer' : 'wave', drop: [.1 + i * .35, .9 + i * .35] })),
+    big: [{ at: [.1, 3.4], y: nT === 4 ? 560 : 620, lines: vsLines },
+      { at: [3.4, HOOK], y: 700, lines: [{ text: S.hook.q1 || L.later, size: 106, color: '#ffd23f' }, { text: S.hook.q2 || L.who, size: 96, delay: .25 }, { text: L.guess, size: 60, delay: .6 }] }],
+    badges: [...(S.sim ? [{ text: L.sim(S.sim.runs), at: [.3, HOOK], y: 1260, color: '#ffd23f' }] : []), ...(S.credit ? [{ text: `💡 ${L.idea} ${S.credit}`, at: [.3, HOOK], y: S.sim ? 1340 : 1260, color: '#ffffff' }] : [])],
+    punch: [[.95, .2, .12], [3.45, .25, .1]],
+    stats: Object.fromEntries(keys.map(k => [k, { pop: teams[k].base, v: S.scenes[0].stats[k].map(v => v * .6), era: useEra ? (S.teams[k].era ?? 1) : undefined }])),
+    voTiming: voTiming(S.hook.vo, HOOK, .2),
+  };
+  // ---- middle scenes
+  const kept = {}, slotUsed = {}, pop = {}, era = {}, lights = {};
+  keys.forEach(k => { kept[k] = []; slotUsed[k] = 0; pop[k] = teams[k].base; era[k] = S.teams[k].era ?? 1; lights[k] = false; });
+  let bridge = false, gate = false;
+  const prev = () => keys.flatMap(k => kept[k]).map(p => ({ ...p, at: 0, build: undefined, collapseAt: undefined, upgrade: undefined }));
+  const climaxInfo = [], mids = [];
+  const compactSlots = k => { const sl = Z[k].slots; let i = 0; kept[k].forEach(p => { if (p.type !== 'waterwheel' && p.type !== 'campfire') p.pos = sl[i++]; }); slotUsed[k] = i; };
+  S.scenes.forEach((sc, si) => {
+    const d = sc.dur; const ev = new Set(sc.events);
+    let focus = sc.focus.length ? [...sc.focus] : ['both'];
+    if ((ev.has('bridgeCollapse') || [...ev].some(e => /^plane/.test(e)) || ev.has('bridgeBuild')) && !focus.includes('mid') && !focus.includes('both')) focus = ['mid', ...focus].slice(0, 3);
+    const nShow = {}; keys.forEach(k => nShow[k] = Math.min(teams[k].count, Math.max(0, sc.pop[k] != null ? Math.round(sc.pop[k]) : pop[k])));
+    const hAt = {}; keys.forEach(k => hAt[k] = heroAt(k, nShow[k]));
+    const seg = []; const per = d / focus.length;
+    focus.forEach((f, i) => seg.push({ f, t0: i * per, t1: (i + 1) * per }));
+    const segOf = k => seg.find(s => s.f === k) || seg.find(s => s.f === 'hero' + k) || seg.find(s => s.f === 'both') || null;
+    const props = []; const groups = []; const fx = []; const bubbles = []; const punch = [[.12, .18, .07]]; const slowmo = [];
+    let climaxT = null; const panicAt = {};
+    // era upgrades: re-pop existing homes with the new era during the team's segment
+    keys.forEach(k => {
+      const ne = sc.sides[k].era; const s = segOf(k); const w0 = s ? s.t0 + (s.t0 ? .7 : .35) : .3, w1 = s ? s.t1 - .5 : 1.0;
+      if (ne != null && ne !== era[k]) {
+        era[k] = ne; const homes = kept[k].filter(p => p.type === 'home');
+        homes.forEach((p, i) => { p.opts = { ...p.opts, era: ne }; p.__up = w0 + (homes.length > 1 ? (w1 - w0) * i / (homes.length - 1) : 0); });
+      }
+    });
+    keys.forEach(k => kept[k].forEach(p => { const c = { ...p, at: p.__up ?? 0, upgrade: p.__up != null ? true : undefined, build: undefined }; delete c.__up; delete p.__up; props.push(c); }));
+    if (bridge) crossings(nT).forEach(([x, z, r]) => props.push({ type: 'bridgeArch', pos: [x, z], rot: r, y: -.45, opts: { len: 9.5 } }));
+    for (const k of keys) {
+      const s = segOf(k); const w0 = s ? s.t0 + (s.t0 ? .7 : .35) : .3, w1 = s ? s.t1 - .5 : 1.0;
+      const items = []; for (const b of sc.sides[k].build) for (let i = 0; i < b.n; i++) items.push(b);
+      items.forEach((b, i) => {
+        const at = w0 + (items.length > 1 ? (w1 - w0) * i / (items.length - 1) : 0);
+        let p;
+        if (b.type === 'waterwheel') { if (!river || nT > 2) return; p = { type: 'waterwheel', pos: [rx(-13) + (k === 'A' ? -2.2 : 2.2), -13], y: -.25, rot: k === 'A' ? Math.PI : 0, opts: { side: 1 } }; }
+        else if (b.type === 'campfire') p = { type: 'campfire', pos: [Z[k].cx + (Z[k].cx <= 0 ? 3 : -3), Z[k].cz - 7], scale: 1.4 };
+        else if (b.type === 'lamppost') { lights[k] = true; return; }
+        else {
+          const sl = Z[k].slots; if (slotUsed[k] >= sl.length) return; const [x, z] = sl[slotUsed[k]++];
+          const messy = teams[k].style === 'messy';
+          p = { type: b.type, pos: messy ? [x + ((slotUsed[k] * 37) % 10) / 10 - .5, z + ((slotUsed[k] * 53) % 10) / 10 - .5] : [x, z], rot: messy ? slotUsed[k] * 1.7 : 0, scale: b.type === 'farm' ? 1 : (messy ? .9 + (slotUsed[k] % 3) * .12 : 1),
+            opts: { seed: slotUsed[k] + KEYS.indexOf(k) * 50, roof: teams[k].color, color: teams[k].color, lines: [b.text || teams[k].label], text: b.text || teams[k].label, w: 3.4, d: 2.6, rows: 3, neat: !messy, crop: '#3fbf4f', fruit: '#ff5a5a', n: 6, era: era[k], style: teams[k].style } };
+        }
+        props.push({ ...p, at: Math.max(.2, at), build: STRUCT.has(p.type) && teams[k].style !== 'messy' && p.type !== 'home' ? .7 : undefined }); kept[k].push(p);
+      });
+      if (lights[k]) { const { cx, cz } = Z[k]; props.push(...[[-7.5, 0], [-3, .2], [3, .2], [7.5, 0], [-5, -9], [5, -9]].map(([dx, dz], i) => ({ type: 'lamppost', pos: [cx + dx, cz - 8 + dz], opts: { onAt: (sc.sides[k].build.some(b => b.type === 'lamppost') ? w0 : -1) + i * .15 }, at: 0 }))); }
+    }
+    const collapseTeam = (k, at) => {
+      props.forEach(p => { if (STRUCT.has(p.type) && kept[k].some(q => q.pos === p.pos)) { p.collapseAt = at + (Math.abs(Math.round(p.pos[0] * 7 + p.pos[1] * 3)) % 5) * .08; p.collapseDir = Math.round(p.pos[0]) % 2 ? 1 : -1; p.until = Math.min(d, at + 2.6); } });
+      kept[k] = kept[k].filter(p => !STRUCT.has(p.type)); compactSlots(k);
+    };
+    for (const k of keys) if (ev.has('collapse' + k)) { const s = segOf(k); const at = s ? s.t0 + Math.min(1.4, (s.t1 - s.t0) * .35) : d * .3; climaxT = climaxT ?? at; collapseTeam(k, at); slowmo.push([at - .05, at + .9, .4]); punch.push([at, .5, .25]); }
+    for (const k of keys) if (ev.has('meteor' + k)) {
+      const s = segOf(k); const hit = s ? s.t0 + Math.min(1.7, (s.t1 - s.t0) * .45) : d * .35; climaxT = climaxT ?? hit;
+      props.push({ type: 'meteor', opts: { target: [Z[k].cx, null, Z[k].cz - 6.5], hitAt: hit }, at: 0 });
+      collapseTeam(k, hit + .05); slowmo.push([hit - .5, hit + .6, .35]); punch.push([hit, .55, .3]); panicAt[k] = hit;
+    }
+    for (const k of keys) if (ev.has('slime' + k)) { const s = segOf(k); const t0 = s ? s.t0 + .3 : .3; props.push({ type: 'slimes', pos: [Z[k].cx, Z[k].cz - 1], opts: { n: 12, at0: t0 }, at: 0 }); panicAt[k] = t0 + 1.2; climaxT = climaxT ?? t0 + 1.2; }
+    if (ev.has('storm')) { const L = [d * .1, d * .3, d * .5, d * .66]; fx.push({ type: 'rain', at: [0, d * .72] }, { type: 'lightning', times: L }); L.forEach(x => punch.push([x, .12, .08])); climaxT = climaxT ?? d * .3; }
+    let tod = ev.has('storm') ? { from: 'storm', to: sc.tod === 'storm' ? 'day' : sc.tod, at: [d * .7, d * .82] } : sc.tod;
+    let flood, quake, blackoutAt;
+    if (ev.has('volcano')) {
+      props.push({ type: 'eruption', opts: { top: [0, 12, -36], at0: d * .12, at1: d * .9 }, at: 0 });
+      fx.push({ type: 'ash', at: [d * .2, d] }); tod = { from: typeof tod === 'string' ? tod : 'day', to: 'storm', at: [d * .1, d * .35] };
+      punch.push([d * .12, .5, .2]); quake = [d * .12, 1.6]; climaxT = climaxT ?? d * .2; keys.forEach(k => panicAt[k] = panicAt[k] ?? d * .3);
+    }
+    if (ev.has('flood')) { flood = [d * .15, d * .45, d * .75, 1.5]; climaxT = climaxT ?? d * .35; keys.forEach(k => panicAt[k] = panicAt[k] ?? d * .3); punch.push([d * .3, .4, .12]); }
+    if (ev.has('earthquake')) {
+      const q0 = d * .2; quake = [q0, 2.4]; climaxT = climaxT ?? q0 + .3; punch.push([q0, .6, .18]);
+      keys.forEach(k => { props.push({ type: 'cracks', pos: [Z[k].cx, Z[k].cz - 3], at: q0 + .2, silent: true, puff: false }); if (teams[k].style === 'messy' || era[k] <= 1) collapseTeam(k, q0 + .4); panicAt[k] = panicAt[k] ?? q0 + .2; });
+      slowmo.push([q0 + .3, q0 + 1.1, .45]);
+    }
+    if (ev.has('blackout')) { blackoutAt = d * .35; if (tod === 'day') tod = 'night'; punch.push([blackoutAt, .3, .12]); }
+    const mid = segOf('mid'); const m0 = mid ? mid.t0 : 0, m1 = mid ? mid.t1 : d;
+    if (ev.has('bridgeCollapse') && river && nT === 2) {
+      const by = ev.has('byA') ? 'A' : 'B'; const c = m0 + (m1 - m0) * .5; climaxT = c;
+      props.push({ type: 'bridgeWood', pos: [rx(-4), -4], y: -.25, opts: { len: 8.5, collapseAt: c } }, { type: 'splash', pos: [rx(-4), -4], y: -.1, opts: { splashAt: c + .5, w: 6 } });
+      groups.push({ team: by, from: 0, to: Math.min(6, teams[by].base), layout: { type: 'line', a: [-2.4 + rx(-4), -4], b: [2.6 + rx(-4), -4] }, yAbs: .85, action: 'cheer', action2: 'panic', switchAt: c, fallAt: c + .05, _bridge: true, heroExpr: sc.sides[by].heroFace || undefined, exprAt: c });
+      hAt[by] = [-2.4 + rx(-4), -4, -.3];
+      slowmo.push([c - .05, c + 1.0, .35]); punch.push([c, .6, .28]);
+    }
+    if (ev.has('bridgeBuild')) {
+      if (river) { crossings(nT).forEach(([x, z, r], i) => props.push({ type: 'bridgeArch', pos: [x, z], rot: r, y: -.45, opts: { len: 9.5, buildFrom: m0 + .6 + i * .3, buildTo: Math.max(m0 + 1.6, m1 - .4) + i * .3 }, silent: i > 0 })); bridge = true; }
+      else gate = true;
+    }
+    for (const e of ev) { const mm = /^plane([A-D])([A-D])$/.exec(e); if (!mm || !Z[mm[1]] || !Z[mm[2]]) continue;
+      const a = Z[mm[1]], b = Z[mm[2]]; const from = nT === 2 ? [a.cx > 0 ? 7 : -7, 2.4, -5] : [a.cx * .7, 2.6, a.cz * .6], to = nT === 2 ? [b.cx > 0 ? 6.5 : -6.5, 2.2, -5] : [b.cx * .7, 2.4, b.cz * .6];
+      props.push({ type: 'paperplane', opts: { from, to, flyAt: m0 + .2, dur: Math.max(1.2, Math.min(2.2, (m1 - m0) - .4)), arc: 2.2 }, at: 0 }); }
+    if (ev.has('fireworks')) props.push({ type: 'fireworks', opts: { bursts: [0, 1, 2, 3, 4].map(i => ({ t: .3 + i * (d - 1.2) / 5, pos: [(i % 2 ? 6 : -6) * (i % 3 ? 1 : .2), 15 + (i % 3) * 2, -11], color: ['#ff4d6d', '#4dd2ff', '#ffd23f', '#7dff7a', '#ff8cff'][i] })) } });
+    if (ev.has('rocket')) { props.push({ type: 'rocket', pos: nT === 2 ? [-6, -19] : [0, -30], opts: { launchAt: d * .45 } }); climaxT = climaxT ?? d * .45; }
+    for (const k of keys) {
+      const onBridge = groups.find(g => g._bridge && g.team === k);
+      const s = segOf(k); const side = sc.sides[k];
+      const extra = { action: side.action, expr: side.face || undefined, heroExpr: side.heroFace || side.face || undefined };
+      if (side.then) { extra.action2 = side.then; extra.switchAt = s ? s.t0 + (s.t1 - s.t0) * .5 : d * .5; }
+      else if (panicAt[k] != null && !['panic', 'cry'].includes(side.action)) { extra.action2 = 'panic'; extra.switchAt = panicAt[k]; }
+      if (ev.has('merge')) { const [mx, mz] = nT === 2 ? [Z[k].cx > 0 ? 5.5 : -5.5, 6] : [Z[k].cx * .5, Z[k].cz * .5 + (Z[k].cz > 0 ? 1 : -1)]; extra.layout2 = { type: 'cluster', c: [mx, mz], sp: 1.0, heroN: Math.min(nShow[k], teams[k].base) }; extra.move = [d * .12, d * .45]; }
+      const gs = crowd(k, nShow[k], extra).map(g => (onBridge && g.from === 0 ? [{ ...g, from: onBridge.to, noHero: true }] : [g])).flat().filter(g => g.to > g.from);
+      if (!ev.has('merge') && side.action === 'work') gs.forEach(g => g.face = [Z[k].cx, Z[k].cz - 12]);
+      groups.push(...gs);
+      pop[k] = nShow[k];
+      if (side.symbols.length && s) fx.push({ type: 'symbols', team: k, chars: side.symbols, at: [s.t0 + .4, s.t1], rate: 5 });
+    }
+    groups.forEach(g => delete g._bridge);
+    const used = {}; keys.forEach(k => used[k] = new Set());
+    for (const k of keys) { const s = segOf(k); if (!s) continue; const list = sc.bubbles.filter(b => b.team === k); const span = (s.t1 - s.t0 - .8) / Math.max(1, list.length);
+      list.forEach((b, i) => { const t0 = s.t0 + .6 + i * span; bubbles.push({ team: k, i: i === 0 && teams[k].hero ? 0 : frontIdx(Math.min(teams[k].base, pop[k] || 1), used[k]), text: b.text, at: [t0, t0 + Math.max(1.3, span - .15)] }); }); }
+    const cam = []; seg.forEach((s, i) => { cam.push({ t: i ? s.t0 + .45 : 0, ...shot(s.f, 0, hAt) }); cam.push({ t: s.t1, ...shot(s.f, 1, hAt) }); });
+    const shakeT = climaxT;
+    mids.push({ dur: d, label: sc.label, tod, cam, props, groups, fx, bubbles, punch, slowmo, mood: autoMood(sc), flood, quake, blackoutAt,
+      gateOpen: gate ? (ev.has('bridgeBuild') ? m0 + .4 : 0) : undefined,
+      shake: shakeT != null ? (tau => (tau > shakeT && tau < shakeT + .8 ? .25 * (1 - (tau - shakeT) / .8) : 0)) : undefined,
+      stats: Object.fromEntries(keys.map(k => [k, { pop: pop[k], v: sc.stats[k], era: useEra ? era[k] : undefined }])), voTiming: voTiming(sc.vo, d) });
+    climaxInfo.push(climaxT);
+  });
+  // ---- teaser (cold open)
+  let ci = S.climax != null && S.climax < mids.length ? S.climax : climaxInfo.findIndex(c => c != null);
+  if (ci < 0) ci = Math.min(mids.length - 1, Math.floor(mids.length * .7));
+  const cT = climaxInfo[ci] ?? mids[ci].dur * .5;
+  const teaser = {
+    dur: TEASER, panels: false, noFlash: true, mood: 'tense', label: '',
+    mirror: { scene: ci + 2, from: Math.max(0, cT - .7), rate: 1 }, rewind: 1.15, rewindText: L.rewind,
+    big: [{ at: [0, 1.15], y: 560, lines: [{ text: S.teaser.text || `${S.scenes[ci].label}: ${L.what}`, size: 84, color: '#ffffff', box: '#e63946' }] }],
+    stats: mids[ci].stats, voTiming: voTiming(S.teaser.vo, TEASER, .05),
+  };
+  // ---- ending (6s)
+  const endProps = prev(); if (bridge) crossings(nT).forEach(([x, z, r]) => endProps.push({ type: 'bridgeArch', pos: [x, z], rot: r, y: -.45, opts: { len: 9.5 } }));
+  endProps.push({ type: 'fireworks', opts: { bursts: [.4, 1.1, 1.9, 2.7, 3.5, 4.3].map((t, i) => ({ t, pos: [[-6, 6, 0, -8, 8, 0][i], 15 + (i % 3) * 2, -11], color: ['#ff4d6d', '#4dd2ff', '#ffd23f', '#7dff7a', '#ff8cff', '#ffffff'][i] })) } });
+  const endPos = k => (nT === 2 ? [Z[k].cx > 0 ? 6.5 : -6.5, 7] : [Z[k].cx * .55, Z[k].cz * .5 + (Z[k].cz > 0 ? 1.5 : -1)]);
+  keys.forEach(k => { const [x, z] = endPos(k); endProps.push({ type: 'flag', pos: [x + (x < 0 ? 2 : -2), z - 3.5], opts: { color: teams[k].color } }); });
+  const last = S.scenes.at(-1);
+  const opts = keys.map((k, i) => ({ text: S.ending.options[i] || `${teams[k].icon} ${teams[k].label}`, size: nT === 2 ? 80 : nT === 3 ? 68 : 60, box: teams[k].color, delay: .3 + i * .22, rot: i % 2 ? 4 : -4 }));
+  const ending = {
+    dur: END, label: L.result, tod: 'night', slam: false, mood: 'epic', fence: !gate, gateOpen: gate ? 0 : undefined,
+    cam: nT > 2 ? [{ t: 0, pos: [0, 14, 22], look: [0, 3, -3] }, { t: END, pos: [0, 20, 32], look: [0, 4, -4] }] : [{ t: 0, pos: [0, 8, 21], look: [0, 3.5, 2] }, { t: END, pos: [0, 12, 29], look: [0, 5.5, 0] }],
+    props: endProps, punch: [[S.sim || S.ending.big ? 2.7 : .2, .3, .1]],
+    simBars: S.sim ? { at: [.1, 2.7], runs: S.sim.runs, title: L.simTitle(S.sim.runs), items: keys.map(k => ({ label: `${teams[k].icon} ${teams[k].label}`, color: teams[k].color, pct: S.sim.winRate[k] })) } : undefined,
+    groups: keys.flatMap((k, i) => crowd(k, Math.min(teams[k].count, pop[k]), { action: i % 2 ? 'dance' : 'cheer' }).map(g => ({ ...g, layout: { ...g.layout, c: endPos(k) } }))),
+    big: [{ at: [S.sim || S.ending.big ? 2.7 : .2, END + .1], y: nT === 4 ? 560 : 600, lines: [{ text: S.ending.question, size: 90, color: '#ffd23f' }, ...opts, { text: L.comment, size: 62, delay: .9 + nT * .1 }] },
+      ...(S.ending.big && !S.sim ? [{ at: [.1, 2.5], y: 680, lines: [{ text: S.ending.big, size: 96, color: '#ffd23f' }] }] : [])],
+    stats: Object.fromEntries(keys.map(k => [k, { pop: pop[k], v: last.stats[k], era: useEra ? era[k] : undefined }])),
+    voTiming: voTiming(S.ending.vo, END),
+  };
+  const divider = S.divider + (nT > 2 ? String(nT) : '');
+  const clear = keys.flatMap(k => [[Z[k].cx, Z[k].cz - 4, 12], [Z[k].cx, Z[k].cz + 8, 8]]).concat([[0, -4, 7], [0, 12, 6]]);
+  return { id: 'story', lang: S.lang, title: S.title, world: { biome: S.biome, divider, rx: 27, rz: 36, riverWidth: 5, seed: 11 + S.title.length, trees: 115, clear }, teams, stats, scenes: [teaser, hook, ...mids, ending], story: S };
+}

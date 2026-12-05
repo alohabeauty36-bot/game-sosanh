@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Game So Sánh chibi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}</script>
+<style>
+/* VOICE: tươi, nghịch như một máy chơi game cầm tay
+   IDEA: bàn điều khiển của "xưởng phim" game: nhập ý tưởng → kịch bản → game diễn
+   PICTURE: chính màn hình game 9:16 đang chạy, đặt trong vỏ máy vàng nắng
+   COLOUR and TYPE: nền xanh đêm, vỏ vàng #ffd23f, nhấn đỏ san hô, Baloo 2
+   LAYOUT: cột trái nhập ý tưởng + kịch bản, cột phải màn hình game; dưới 860px xếp chồng */
+:root{color-scheme:light dark;--bg:light-dark(#1d2a6b,#0c1030);--panel:light-dark(#26357f,#161d4a);--shell:#ffd23f;--ink:#1b1b2a;--accent:#ff5d5d;--text:#f4f6ff;--muted:#c3cbef}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;min-height:100%;background:radial-gradient(circle at 70% 10%,#3346a8 0,var(--bg) 60%) fixed;font:16px/1.5 "Baloo 2",system-ui,sans-serif;color:var(--text)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,textarea,select,input{font:inherit}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+</style></head>
+<body>
+<style>
+#studio{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:22px;max-width:1240px;margin:0 auto;padding:18px max(3vw,14px) 28px;align-items:start}
+@media(max-width:860px){#studio{grid-template-columns:minmax(0,1fr)}.stage{order:-1}}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0 0 4px;font-weight:800;text-wrap:balance}
+.lede{margin:0 0 14px;color:var(--muted)}
+.card{background:var(--panel);border:3px solid var(--ink);border-radius:22px;padding:16px;box-shadow:0 6px 0 var(--ink)}
+textarea{width:100%;min-height:96px;resize:vertical;border:3px solid var(--ink);border-radius:14px;padding:10px 12px;font-size:16px;background:#fff;color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.btn{min-height:44px;border:3px solid var(--ink);border-radius:14px;padding:4px 16px;font-weight:800;background:#fff;color:var(--ink);cursor:pointer}
+.btn.primary{background:var(--accent);color:#fff}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{border:2px dashed var(--muted);background:transparent;color:var(--muted);border-radius:999px;padding:2px 12px;font-size:14px;cursor:pointer;min-height:36px;text-align:left}
+.tog{display:inline-flex;gap:8px;align-items:center;min-height:44px;font-weight:700;cursor:pointer}.tog input{width:20px;height:20px;accent-color:var(--shell)}
+details.more{margin-top:12px;border-top:1px dashed rgba(255,255,255,.2);padding-top:8px}details.more summary{cursor:pointer;font-weight:800;min-height:36px;display:flex;align-items:center}
+details.more textarea{min-height:80px;margin-top:6px}
+.muted{color:var(--muted);font-size:14px;margin:4px 0 10px}
+.cap{font-size:14px;color:var(--muted);margin:0 0 8px}
+.simcard{background:rgba(255,210,63,.1);border:2px solid var(--shell);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+.simrow{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3.2em;gap:8px;align-items:center;font-size:15px;margin-top:4px}.simrow em{height:14px;border-radius:7px;background:rgba(255,255,255,.12);overflow:hidden}.simrow i{display:block;height:100%;border-radius:7px}.simrow strong{text-align:right}
+.mgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.mgrid label{display:flex;flex-direction:column;font-size:13px;color:var(--muted);gap:2px}.mgrid .wide{grid-column:1/-1}
+.mgrid input,.mgrid select{min-height:40px;border:2px solid var(--ink);border-radius:10px;padding:4px 8px;font-size:16px;background:#fff;color:var(--ink)}
+@media(max-width:600px){.mgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+#m-list p{margin:4px 0;font-size:14px}#lessons{margin:6px 0 0;padding-left:20px;font-size:15px}
+#status{margin:10px 0 0;font-size:15px;color:var(--muted);min-height:24px}
+#status[data-kind=ok]{color:#7dff9e}#status[data-kind=err]{color:#ffb3b3}
+h2{font-size:22px;margin:0 0 8px;line-height:1.15}
+.label{font-size:14px;color:var(--muted);margin:16px 0 6px}
+#list{display:flex;flex-direction:column;gap:6px;max-height:210px;overflow:auto}
+#list button{text-align:left;border:2px solid transparent;border-radius:12px;background:rgba(255,255,255,.07);color:var(--text);padding:6px 10px;cursor:pointer;min-height:40px}
+#list button[aria-current=true]{border-color:var(--shell);background:rgba(255,210,63,.15)}
+#script{margin-top:14px;display:flex;flex-direction:column;gap:8px;max-height:460px;overflow:auto;padding-right:4px}
+.sc{background:rgba(255,255,255,.07);border-radius:12px;padding:8px 12px;cursor:pointer}
+.sc:hover{background:rgba(255,255,255,.12)}
+.sch{display:flex;justify-content:space-between;gap:8px}.sch b{color:var(--shell)}.sch span{color:var(--muted);font-size:14px;white-space:nowrap}
+.sc p{margin:2px 0;font-size:15px}.sc p.bub{color:var(--muted)}
+</style>
+<main id="studio" hidden>
+  <section>
+    <h1>Game So Sánh — xưởng phim chibi 3D</h1>
+    <p class="lede">Nhập ý tưởng bất kỳ. Claude viết kịch bản 60 giây, game tự dựng đảo, nhân vật, đạo cụ rồi diễn theo kịch bản.</p>
+    <div class="card">
+      <label for="idea" class="label" style="margin-top:0;display:block">Ý tưởng của bạn</label>
+      <textarea id="idea" placeholder="Ví dụ: 50 bác sĩ vs 50 kỹ sư bị kẹt trên đảo hoang. 1 năm sau bên nào sống sót tốt hơn?"></textarea>
+      <div class="chips idea-chips" aria-label="Ý tưởng gợi ý">
+        <button class="chip">100 người lười vs 100 người chăm chỉ trên đảo hoang, 1 năm sau ai giàu hơn?</button>
+        <button class="chip">50 đầu bếp vs 50 nông dân chia đôi hòn đảo, 30 ngày sau bên nào no hơn?</button>
+        <button class="chip">1 thiên tài vs 100 người bình thường, 10 năm sau ai xây được thành phố?</button>
+      </div>
+      <div class="row"><button id="gen" class="btn primary">✨ Viết kịch bản &amp; chơi</button><label class="tog"><input type="checkbox" id="simulate"> 🎲 Mô phỏng 1.000 lần trước</label></div>
+      <p id="status" role="status" aria-live="polite"></p>
+      <details class="more"><summary>📚 Làm hàng loạt</summary>
+        <textarea id="batch" placeholder="Mỗi dòng một ý tưởng (tối đa 10)…"></textarea>
+        <div class="row"><button id="batch-go" class="btn">📚 Viết tất cả kịch bản</button></div>
+      </details>
+      <details class="more"><summary>💬 Lấy ý tưởng từ bình luận</summary>
+        <textarea id="comments" placeholder="Dán bình luận TikTok vào đây (copy cả tên @người bình luận)…"></textarea>
+        <div class="row"><button id="c-go" class="btn">💡 Lọc ý tưởng hay</button></div>
+        <div id="picked" class="chips"></div>
+      </details>
+      <div class="label">Kịch bản đã có</div>
+      <div id="list"></div>
+      <div id="script"></div>
+      <div class="row"><button id="variant" class="btn" hidden>🔀 Hook</button><button id="english" class="btn" hidden>🇬🇧 Bản tiếng Anh</button><button id="copy" class="btn" hidden>📋 Chép kịch bản JSON</button></div>
+    </div>
+    <div class="card" id="metrics-card" style="margin-top:18px">
+      <h2>📈 Số liệu kênh &amp; bài học</h2>
+      <p class="muted">Nhập số liệu từ TikTok Studio sau 48 giờ. Claude so sánh các video và rút bài học — kịch bản sau tự áp dụng.</p>
+      <form id="m-form" class="mgrid">
+        <label class="wide">Video<select id="m-video"></select></label>
+        <label>Lượt xem<input id="m-views" type="number" min="0" inputmode="numeric"></label>
+        <label>Xem TB (giây)<input id="m-avg" type="number" min="0" step="0.1" inputmode="decimal"></label>
+        <label>% xem hết<input id="m-full" type="number" min="0" max="100" step="0.1" inputmode="decimal"></label>
+        <label>Bình luận<input id="m-comments" type="number" min="0" inputmode="numeric"></label>
+        <label>Chia sẻ<input id="m-shares" type="number" min="0" inputmode="numeric"></label>
+        <label>Rời nhiều nhất ở giây<input id="m-drop" type="number" min="0" max="60" step="0.5" inputmode="decimal"></label>
+        <div class="row wide"><button class="btn" type="submit">💾 Lưu số liệu</button><button class="btn primary" type="button" id="learn">🧠 Rút bài học</button></div>
+      </form>
+      <div id="m-list"></div>
+      <div id="lessons-wrap" hidden><b>Bài học đang áp dụng:</b><ol id="lessons"></ol></div>
+    </div>
+  </section>
+<style>
+.stage{position:sticky;top:12px}
+.shell{background:var(--shell);border:4px solid var(--ink);border-radius:28px;padding:10px 10px 12px;box-shadow:0 8px 0 var(--ink),0 20px 50px #0008;display:flex;flex-direction:column;gap:10px}
+#view{display:block;height:min(calc(100vh - 150px),860px);min-height:420px;width:auto;max-width:100%;aspect-ratio:9/16;border-radius:18px;border:4px solid var(--ink);background:#000}
+@media(max-width:860px){#view{height:auto;width:100%;min-height:0}.stage{position:static}}
+.ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ctrl .btn{padding:4px 12px}
+#play{width:56px;background:var(--accent);color:#fff}
+#seek{flex:1 1 120px;accent-color:var(--accent);height:44px}
+#time{color:var(--ink);font-weight:800;font-size:14px;white-space:nowrap;min-width:72px;text-align:right}
+</style>
+  <section class="stage" aria-label="Màn hình game">
+    <div class="shell">
+      <canvas id="view" width="1080" height="1920"></canvas>
+      <div class="ctrl"><button id="play" class="btn" aria-label="Phát">▶</button><input id="seek" type="range" min="0" step="0.01" value="0" aria-label="Tua"><span id="time">0s</span></div>
+      <div class="ctrl"><button id="voice" class="btn" aria-pressed="true">🔊 Giọng đọc</button><button id="rec" class="btn">⏺ Quay video</button></div>
+    </div>
+  </section>
+</main>
+<script type="module" src="dist/game.js"></script>
+</body></html>

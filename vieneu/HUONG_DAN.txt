@@ -1,0 +1,16 @@
+LÀM GIỌNG ĐỌC VIENEU-TTS CHO VIDEO GAME SO SÁNH
+
+1) Cài Python 3.10 - 3.12 (python.org, nhớ tick "Add Python to PATH").
+2) Mở Terminal / Command Prompt trong thư mục này, chạy:
+       pip install vieneu
+3) Xem danh sách 25 giọng (Bắc / Trung / Nam):
+       python lam_giong.py --list
+4) Tạo giọng cho một video (mặc định giọng "Thiện Minh" - nam Bắc, kể chuyện):
+       python lam_giong.py jobs/<id>.json
+       python lam_giong.py jobs/<id>.json --voice "Hải Đăng"
+   Lần chạy đầu sẽ tự tải mô hình VieNeu-TTS v3 Turbo từ HuggingFace (vài trăm MB).
+5) Ghép vào video (từ thư mục gốc repo):
+       tools/finish_vieneu.sh <id> vieneu/giong_<id>.zip "<Ten video>.mp4"
+   hoặc gửi file giong_<id>.zip vào chat để Claude ghép.
+
+Tạo job cho kịch bản mới: từ thư mục gốc repo chạy  python tools/make_job.py <id>

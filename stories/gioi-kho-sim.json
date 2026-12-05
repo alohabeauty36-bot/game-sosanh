@@ -1,0 +1,508 @@
+{
+ "title": "10 Giỏi vs 100 Khờ — mô phỏng 1.000 lần",
+ "biome": "jungle",
+ "divider": "fence",
+ "caption": "Mô phỏng 1.000 lần: 10 người giỏi vs 100 kẻ khờ trên đảo hoang 20 năm. Kết quả bất ngờ 😳 Bạn chọn GIỎI hay ĐÔNG?",
+ "hashtags": [
+  "#gamesosanh",
+  "#mophong",
+  "#chibi",
+  "#sosanh",
+  "#baihoc",
+  "#xuhuong",
+  "#fyp"
+ ],
+ "teams": {
+  "A": {
+   "label": "NGƯỜI GIỎI",
+   "icon": "🎓",
+   "color": "#8e5cf7",
+   "count": 10,
+   "look": "smart",
+   "acc": [
+    "glasses",
+    "cap"
+   ],
+   "style": "neat",
+   "hero": "Thầy Não",
+   "era": 1
+  },
+  "B": {
+   "label": "KẺ KHỜ",
+   "icon": "🤪",
+   "color": "#2fbf5f",
+   "count": 100,
+   "look": "derp",
+   "acc": [
+    "sprout"
+   ],
+   "style": "messy",
+   "hero": "Ngáo Ngơ",
+   "era": 1
+  }
+ },
+ "sim": {
+  "runs": 1000,
+  "winRate": {
+   "A": 0.276,
+   "B": 0.724
+  },
+  "timeline": [
+   {
+    "A": {
+     "food": 0.37,
+     "tech": 0.28,
+     "pop": 10,
+     "era": 1
+    },
+    "B": {
+     "food": 0.45,
+     "tech": 0.24,
+     "pop": 100,
+     "era": 1
+    },
+    "events": []
+   },
+   {
+    "A": {
+     "food": 0.25,
+     "tech": 0.33,
+     "pop": 9,
+     "era": 1
+    },
+    "B": {
+     "food": 0.4,
+     "tech": 0.23,
+     "pop": 94,
+     "era": 1
+    },
+    "events": [
+     {
+      "type": "storm",
+      "team": null
+     }
+    ]
+   },
+   {
+    "A": {
+     "food": 0.15,
+     "tech": 0.38,
+     "pop": 9,
+     "era": 1
+    },
+    "B": {
+     "food": 0.32,
+     "tech": 0.24,
+     "pop": 89,
+     "era": 1
+    },
+    "events": [
+     {
+      "type": "flood",
+      "team": null
+     }
+    ]
+   },
+   {
+    "A": {
+     "food": 0.13,
+     "tech": 0.45,
+     "pop": 8,
+     "era": 2
+    },
+    "B": {
+     "food": 0.39,
+     "tech": 0.26,
+     "pop": 89,
+     "era": 1
+    },
+    "events": []
+   },
+   {
+    "A": {
+     "food": 0.13,
+     "tech": 0.53,
+     "pop": 7,
+     "era": 2
+    },
+    "B": {
+     "food": 0.43,
+     "tech": 0.29,
+     "pop": 89,
+     "era": 1
+    },
+    "events": []
+   },
+   {
+    "A": {
+     "food": 0.13,
+     "tech": 0.58,
+     "pop": 7,
+     "era": 2
+    },
+    "B": {
+     "food": 0.5,
+     "tech": 0.3,
+     "pop": 89,
+     "era": 1
+    },
+    "events": []
+   },
+   {
+    "A": {
+     "food": 0.09,
+     "tech": 0.64,
+     "pop": 6,
+     "era": 3
+    },
+    "B": {
+     "food": 0.51,
+     "tech": 0.32,
+     "pop": 89,
+     "era": 1
+    },
+    "events": []
+   }
+  ]
+ },
+ "teaser": {
+  "text": "NĂM 6: LŨ CUỐN SẠCH?!",
+  "vo": [
+   [
+    "Năm sáu, lũ tràn về!",
+    "NĂM 6... LŨ TRÀN VỀ!"
+   ]
+  ]
+ },
+ "climax": 2,
+ "hook": {
+  "top": "10 NGƯỜI GIỎI",
+  "bottom": "100 KẺ KHỜ",
+  "q1": "20 NĂM SAU...",
+  "q2": "AI SỐNG SÓT?",
+  "vo": [
+   [
+    "Mười người giỏi, một trăm kẻ khờ. Mô phỏng một nghìn lần.",
+    "10 GIỎI vs 100 KHỜ. Mô phỏng 1.000 LẦN."
+   ],
+   [
+    "Đoán đi, ai sống sót?",
+    "Đoán đi: ai SỐNG SÓT? 👇"
+   ]
+  ]
+ },
+ "scenes": [
+  {
+   "label": "NĂM 1",
+   "dur": 6.5,
+   "focus": [
+    "heroA",
+    "B"
+   ],
+   "A": {
+    "action": "think",
+    "then": "work",
+    "heroFace": "smug",
+    "build": [
+     {
+      "type": "home",
+      "n": 2
+     },
+     {
+      "type": "board",
+      "n": 1,
+      "text": "KẾ HOẠCH 20 NĂM"
+     }
+    ]
+   },
+   "B": {
+    "action": "dance",
+    "build": [
+     {
+      "type": "home",
+      "n": 4
+     }
+    ]
+   },
+   "bubbles": [
+    {
+     "team": "A",
+     "text": "Kế hoạch 20 năm 📋"
+    },
+    {
+     "team": "B",
+     "text": "Ăn trước tính sau! 🍌"
+    }
+   ],
+   "vo": [
+    [
+     "Năm một. Người giỏi lập kế hoạch hai mươi năm.",
+     "NĂM 1. Người giỏi lập KẾ HOẠCH 20 năm."
+    ],
+    [
+     "Kẻ khờ… ăn trước tính sau.",
+     "Kẻ khờ... ĂN TRƯỚC tính sau."
+    ]
+   ]
+  },
+  {
+   "label": "NĂM 3",
+   "dur": 6.5,
+   "focus": [
+    "both",
+    "heroB"
+   ],
+   "A": {
+    "action": "idle",
+    "face": "shock"
+   },
+   "B": {
+    "action": "panic",
+    "heroFace": "shock"
+   },
+   "bubbles": [
+    {
+     "team": "B",
+     "text": "Gió to quá!! 😱"
+    }
+   ],
+   "vo": [
+    [
+     "Năm ba. Bão quét qua đảo.",
+     "NĂM 3. BÃO quét qua đảo."
+    ],
+    [
+     "Cả hai bên đều mất người.",
+     "Cả hai bên đều MẤT NGƯỜI."
+    ]
+   ]
+  },
+  {
+   "label": "NĂM 6",
+   "dur": 7,
+   "focus": [
+    "both",
+    "heroA"
+   ],
+   "A": {
+    "action": "panic",
+    "heroFace": "cry"
+   },
+   "B": {
+    "action": "panic"
+   },
+   "bubbles": [
+    {
+     "team": "A",
+     "text": "Ruộng ngập hết rồi 😭"
+    }
+   ],
+   "vo": [
+    [
+     "Năm sáu. Lũ tràn về.",
+     "NĂM 6. LŨ tràn về."
+    ],
+    [
+     "Người giỏi mất trắng mùa màng.",
+     "Người giỏi MẤT TRẮNG mùa màng."
+    ]
+   ]
+  },
+  {
+   "label": "NĂM 9",
+   "dur": 6.5,
+   "focus": [
+    "A",
+    "heroB"
+   ],
+   "A": {
+    "action": "work",
+    "heroFace": "smug",
+    "build": [
+     {
+      "type": "home",
+      "n": 1
+     }
+    ]
+   },
+   "B": {
+    "action": "work",
+    "build": [
+     {
+      "type": "farm",
+      "n": 2
+     }
+    ]
+   },
+   "bubbles": [
+    {
+     "team": "A",
+     "text": "Lên đời nhà gạch! 🧱"
+    },
+    {
+     "team": "B",
+     "text": "Làm theo là được! 😆"
+    }
+   ],
+   "vo": [
+    [
+     "Năm chín. Người giỏi lên thời đại gạch.",
+     "NĂM 9. Người giỏi lên NHÀ GẠCH."
+    ],
+    [
+     "Nhưng họ không biết, cái đói đang tới.",
+     "Nhưng họ không biết... CÁI ĐÓI đang tới."
+    ]
+   ]
+  },
+  {
+   "label": "NĂM 12",
+   "dur": 6.5,
+   "focus": [
+    "heroA",
+    "B"
+   ],
+   "A": {
+    "action": "tired",
+    "heroFace": "cry"
+   },
+   "B": {
+    "action": "dance"
+   },
+   "bubbles": [
+    {
+     "team": "A",
+     "text": "Đói quá... không đủ tay 😵"
+    },
+    {
+     "team": "B",
+     "text": "Đông vui no bụng! 🎉"
+    }
+   ],
+   "vo": [
+    [
+     "Năm mười hai. Ít người, không ai trồng trọt.",
+     "NĂM 12. Ít người, KHÔNG AI trồng trọt."
+    ],
+    [
+     "Kẻ khờ vẫn no nhờ đông tay.",
+     "Kẻ khờ vẫn NO nhờ ĐÔNG TAY."
+    ]
+   ]
+  },
+  {
+   "label": "NĂM 16",
+   "dur": 6.2,
+   "focus": [
+    "B",
+    "A"
+   ],
+   "A": {
+    "action": "study"
+   },
+   "B": {
+    "action": "work",
+    "build": [
+     {
+      "type": "farm",
+      "n": 2
+     },
+     {
+      "type": "home",
+      "n": 2
+     }
+    ]
+   },
+   "bubbles": [
+    {
+     "team": "B",
+     "text": "Thêm ruộng nữa nè! 🌾"
+    },
+    {
+     "team": "A",
+     "text": "Tính đúng mà vẫn đói... 🤔"
+    }
+   ],
+   "vo": [
+    [
+     "Năm mười sáu. Kẻ khờ mở thêm ruộng.",
+     "NĂM 16. Kẻ khờ mở thêm RUỘNG."
+    ],
+    [
+     "Người giỏi chỉ còn bảy người.",
+     "Người giỏi chỉ còn 7 NGƯỜI."
+    ]
+   ]
+  },
+  {
+   "label": "NĂM 20",
+   "dur": 6.2,
+   "focus": [
+    "heroA",
+    "both"
+   ],
+   "A": {
+    "action": "sit",
+    "heroFace": "cry"
+   },
+   "B": {
+    "action": "cheer"
+   },
+   "bubbles": [
+    {
+     "team": "A",
+     "text": "Nhà đẹp... mà vắng quá 🥲"
+    }
+   ],
+   "vo": [
+    [
+     "Năm hai mươi. Người giỏi có nhà cao tầng.",
+     "NĂM 20. Người giỏi có NHÀ CAO TẦNG."
+    ],
+    [
+     "Nhưng chỉ còn sáu người ở.",
+     "Nhưng chỉ còn 6 NGƯỜI ở."
+    ]
+   ]
+  }
+ ],
+ "ending": {
+  "question": "GIỎI HAY ĐÔNG?",
+  "A": "🎓 GIỎI",
+  "B": "🤪 ĐÔNG",
+  "vo": [
+   [
+    "Kẻ khờ thắng bảy mươi hai phần trăm. Bạn chọn giỏi hay đông?",
+    "Bạn chọn GIỎI hay ĐÔNG? 👇"
+   ]
+  ]
+ },
+ "variants": [
+  {
+   "name": "hook-ket-qua",
+   "climax": 6,
+   "teaser": {
+    "text": "KẺ KHỜ THẮNG 72%?!",
+    "vo": [
+     [
+      "Kẻ khờ thắng tới bảy mươi hai phần trăm?",
+      "Kẻ khờ THẮNG 72%?!"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "hook-con-6",
+   "climax": 4,
+   "teaser": {
+    "text": "10 NGƯỜI GIỎI CÒN 6?!",
+    "vo": [
+     [
+      "Mười người giỏi, chỉ còn sáu?",
+      "10 người giỏi... CÒN 6?!"
+     ]
+    ]
+   }
+  }
+ ]
+}

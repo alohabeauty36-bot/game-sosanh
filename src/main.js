@@ -1,0 +1,299 @@
+import { Engine } from './engine.js';
+import toanLy from './scenarios/toan-ly.js';
+import gioiKho from './scenarios/gioi-kho.js';
+import { compileStory } from './story.js';
+import { EXAMPLE, buildRequest, simSetupRequest, commentsRequest, lessonsRequest, translateRequest } from './prompt.js';
+import { renderSoundtrack } from './audio.js';
+import { simulate } from './simulate.js';
+import nuiLua from '../stories/nui-lua-4phe.json';
+import gioiKhoSim from '../stories/gioi-kho-sim.json';
+
+const qs = new URLSearchParams(location.search);
+const capture = qs.has('capture');
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+// ---------------- capture mode (used to film MP4 videos) ----------------
+async function bootCapture() {
+  const id = qs.get('s') || 'toan-ly';
+  let scn;
+  if (id === 'toan-ly') scn = toanLy; else if (id === 'gioi-kho') scn = gioiKho; else if (id === 'example') scn = compileStory(EXAMPLE);
+  else scn = compileStory(await (await fetch(`stories/${id}.json`)).json());
+  try { const r = await fetch(`timing/${id}.json`); if (r.ok) applyTiming(scn, await r.json()); } catch (e) { }
+  await fonts();
+  const eng = new Engine(document.createElement('canvas'), $('view'), scn);
+  window.engine = eng;
+  window.renderFrame = (t, q = .92) => { eng.renderFrame(t); return $('view').toDataURL('image/jpeg', q); };
+  window.sfx = () => eng.sfxEvents();
+  window.lines = () => scn.scenes.map(s => ({ dur: s.dur, delay: s.voTiming?.chunks?.[0]?.t0, lines: (s.voTiming?.chunks || []).map(c => [c.say, c.text]) }));
+  window.duration = eng.duration; window.ready = true;
+}
+function applyTiming(scn, tm) { scn.scenes.forEach((s, i) => { if (tm.scenes[i]) s.voTiming = tm.scenes[i]; }); }
+function fonts() { return Promise.race([Promise.all(['800 60px "Baloo 2"', '700 60px "Baloo 2"'].map(f => document.fonts.load(f, 'Ngày Thiên tài ộ ữ ẩ'))), new Promise(r => setTimeout(r, 4000))]); }
+
+// ---------------- studio mode ----------------
+const BUILTIN = [
+  { id: 'gioi-kho-sim', title: '10 Giỏi vs 100 Khờ — mô phỏng 1.000 lần (mẫu GĐ 3)', story: gioiKhoSim, audio: 'audio/gioi-kho-sim.mp3', timing: 'timing/gioi-kho-sim.json', builtin: true },
+  { id: 'nui-lua-4phe', title: '4 nghề trên đảo núi lửa (mẫu GĐ 2)', story: nuiLua, audio: 'audio/nui-lua-4phe.mp3', timing: 'timing/nui-lua-4phe.json', builtin: true },
+  { id: 'toan-ly-v2', title: 'Toán vs Lý — bản 2 (mẫu GĐ 1)', story: EXAMPLE, audio: 'audio/toan-ly-v2.mp3', timing: 'timing/toan-ly-v2.json', builtin: true },
+  { id: 'toan-ly', title: 'Toán vs Lý — bản 1', make: () => toanLy, audio: 'audio/toan-ly.mp3', timing: 'timing/toan-ly.json', builtin: true },
+  { id: 'gioi-kho', title: '10 Giỏi vs 100 Khờ — bản 1', make: () => gioiKho, audio: 'audio/gioi-kho.mp3', timing: 'timing/gioi-kho.json', builtin: true },
+];
+const local = { get() { try { return JSON.parse(localStorage.getItem('gss.stories') || '[]'); } catch (e) { return []; } }, set(v) { try { localStorage.setItem('gss.stories', JSON.stringify(v.slice(0, 30))); } catch (e) { } } };
+let db = null, saved = [], lessons = [], metrics = [];
+
+let eng = null, cur = null, actx = null, buffer = null, src = null, startAt = 0, t = 0, playing = false, tts = null, voiceOn = true, lastScene = -1, rec = null, recDest = null, variant = 0;
+let pendingCredit = '';
+
+function status(msg, kind = '') { const e = $('status'); e.textContent = msg; e.dataset.kind = kind; }
+function ctx() { if (!actx) actx = new AudioContext(); return actx; }
+const storyOf = e => e.story ? withVariant(e.story, e === cur ? variant : 0) : null;
+function withVariant(story, v) {
+  if (!v || !story.variants || !story.variants[v - 1]) return story;
+  const o = story.variants[v - 1]; const s2 = { ...story };
+  for (const k of ['teaser', 'hook']) if (o[k]) s2[k] = { ...story[k], ...o[k] };
+  if (o.climax != null) s2.climax = o.climax; return s2;
+}
+
+async function load(entry, keepVariant = false) {
+  stop(); if (!keepVariant) variant = 0;
+  cur = entry; status('Đang dựng thế giới…');
+  const scn = entry.story ? compileStory(storyOf(entry)) : entry.make();
+  if (entry.timing && !variant) try { const r = await fetch(entry.timing); if (r.ok) applyTiming(scn, await r.json()); } catch (e) { }
+  if (eng) eng.dispose();
+  eng = new Engine(document.createElement('canvas'), $('view'), scn); window.engine = eng;
+  t = 0; lastScene = -1; eng.liveCaption = undefined;
+  $('seek').max = eng.duration; renderScript(scn, entry);
+  document.querySelectorAll('#list button').forEach(b => b.setAttribute('aria-current', b.dataset.id === entry.id ? 'true' : 'false'));
+  buffer = null;
+  if (entry.audio && !variant) { try { buffer = await ctx().decodeAudioData(await (await fetch(entry.audio)).arrayBuffer()); } catch (e) { } }
+  if (!buffer) { try { buffer = await renderSoundtrack(eng.duration, eng.sfxEvents(), entry.title.length * 31); } catch (e) { } }
+  const nv = entry.story?.variants?.length || 0;
+  $('variant').hidden = !nv; $('variant').textContent = `🔀 Hook ${variant + 1}/${nv + 1}`;
+  $('copy').hidden = !entry.story; $('english').hidden = !entry.story || entry.story.lang === 'en';
+  status(entry.story ? 'Sẵn sàng. Bấm ▶ để xem game diễn kịch bản.' : 'Sẵn sàng.', 'ok');
+}
+
+function play() {
+  if (!eng) return; if (t >= eng.duration - .05) t = 0;
+  playing = true; $('play').textContent = '❚❚'; $('play').setAttribute('aria-label', 'Tạm dừng');
+  const c = ctx(); c.resume();
+  if (buffer) { src = c.createBufferSource(); src.buffer = buffer; src.connect(c.destination); if (recDest) src.connect(recDest); src.start(0, t); }
+  startAt = c.currentTime - t; lastScene = -1;
+}
+function stop() {
+  playing = false; $('play').textContent = '▶'; $('play').setAttribute('aria-label', 'Phát');
+  if (src) { try { src.stop(); } catch (e) { } src = null; }
+  if (tts) try { tts.stop(); } catch (e) { }
+  if (eng) eng.liveCaption = undefined;
+}
+function speakScene(scene) {
+  if (!tts || !voiceOn || !cur?.story || !scene.voTiming || (cur.audio && !variant)) return;
+  eng.liveCaption = null;
+  const lang = cur.story.lang === 'en' ? 'en' : 'vi';
+  tts.speak(scene.voTiming.chunks.map((c, i) => ({ text: c.say, language: lang, id: String(i), rate: Math.min(1.5, scene.voTiming.rate * 1.05) }))).catch(() => { if (eng) eng.liveCaption = undefined; });
+}
+function loop() {
+  if (eng) {
+    if (playing) {
+      t = ctx().currentTime - startAt;
+      const sc = eng.sceneAt(t);
+      if (sc.index !== lastScene) { lastScene = sc.index; if (t - sc.start < .6) speakScene(sc); else eng.liveCaption = undefined; }
+      if (t >= eng.duration) { t = eng.duration - .01; stop(); if (rec) rec.stop(); }
+    }
+    eng.renderFrame(t); $('seek').value = t;
+    $('time').textContent = `${Math.floor(t)}s / ${Math.round(eng.duration)}s`;
+  }
+  requestAnimationFrame(loop);
+}
+
+function renderScript(scn, entry) {
+  const box = $('script'); box.textContent = '';
+  box.append(el('h2', null, scn.title || entry.title));
+  const sim = entry.story?.sim;
+  if (sim) box.append(simCard(sim, scn.teams));
+  if (entry.story?.caption) box.append(el('p', 'cap', '📝 ' + entry.story.caption + ' ' + (entry.story.hashtags || []).join(' ')));
+  scn.scenes.forEach((s, i) => {
+    const d = el('div', 'sc'); const head = el('div', 'sch');
+    head.append(el('b', null, s.label || (i === 0 ? 'TEASER' : i === 1 ? 'MỞ ĐẦU' : `CẢNH ${i + 1}`)), el('span', null, `${s.start.toFixed(0)}–${(s.start + s.dur).toFixed(0)}s`));
+    d.append(head);
+    for (const c of s.voTiming?.chunks || []) d.append(el('p', null, '🎙 ' + c.text));
+    for (const b of s.bubbles || []) d.append(el('p', 'bub', `💬 ${scn.teams[b.team]?.label || b.team}: ${b.text}`));
+    d.onclick = () => { t = s.start + .01; if (playing) { stop(); play(); } };
+    box.append(d);
+  });
+}
+function simCard(sim, teams) {
+  const c = el('div', 'simcard'); c.append(el('b', null, `🎲 Kết quả ${sim.runs.toLocaleString('vi-VN')} lần mô phỏng`));
+  for (const [k, v] of Object.entries(sim.winRate)) {
+    const r = el('div', 'simrow'); r.append(el('span', null, `${teams[k]?.icon || ''} ${teams[k]?.label || k}`));
+    const bar = el('i'); bar.style.width = Math.round(v * 100) + '%'; bar.style.background = teams[k]?.color || '#ffd23f';
+    const tr = el('em'); tr.append(bar); r.append(tr, el('strong', null, Math.round(v * 100) + '%')); c.append(r);
+  }
+  return c;
+}
+
+function allEntries() { return [...saved.map(s => ({ id: s.id, title: s.title, story: s.story })), ...BUILTIN]; }
+function renderList() {
+  const list = $('list'); list.textContent = '';
+  for (const e of allEntries()) { const b = el('button', null, (e.story?.sim ? '🎲 ' : '') + (e.story?.lang === 'en' ? '🇬🇧 ' : '') + e.title); b.dataset.id = e.id; b.onclick = () => load(e).catch(err => status('Lỗi: ' + err.message, 'err')); list.append(b); }
+  const sel = $('m-video'); const v = sel.value; sel.textContent = '';
+  for (const e of allEntries()) { const o = el('option', null, e.title); o.value = e.id; sel.append(o); }
+  if (v) sel.value = v;
+}
+async function saveStory(story) {
+  const entry = { id: 's' + Date.now(), title: compileStory(story).title, story, created: Date.now() };
+  saved.unshift(entry);
+  if (db) { try { await db.collection('stories').doc(entry.id).set({ title: entry.title, story: JSON.stringify(story), created: entry.created }); } catch (e) { local.set(saved); } }
+  else local.set(saved);
+  renderList(); return entry;
+}
+async function loadSaved() {
+  saved = local.get();
+  if (!db) return;
+  try {
+    const snap = await db.collection('stories').orderBy('created', 'desc').limit(60).get();
+    const fromDb = snap.docs.map(d => { const x = d.data(); try { return { id: d.id, title: x.title, story: JSON.parse(x.story), created: x.created }; } catch (e) { return null; } }).filter(Boolean);
+    const ids = new Set(fromDb.map(x => x.id)); saved = [...fromDb, ...saved.filter(x => !ids.has(x.id))];
+    const ls = await db.doc('lessons/main').get(); lessons = ls.exists ? (ls.data().items || []) : [];
+    const ms = await db.collection('metrics').limit(200).get(); metrics = ms.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (e) { }
+}
+
+async function getSample() { const s = await window.claude?.use?.('sample'); if (!s) status('Tính năng này chỉ chạy khi mở trang trong Claude.', 'err'); return s; }
+async function ask(sample, prompt, label) { return sample.json(prompt, { modelTier: 'default', onText: ({ text }) => status(`${label}… (${text.length} ký tự)`) }); }
+
+async function generateOne(idea, opts = {}) {
+  const sample = await getSample(); if (!sample) return null;
+  let sim = null;
+  if (opts.simulate) {
+    const setup = await ask(sample, simSetupRequest(idea), '🎲 Claude đang chấm đặc điểm các phe');
+    sim = simulate({ teams: setup.teams, steps: setup.steps, hazards: setup.hazards, runs: 1000, seed: Math.floor(Math.random() * 1e6) });
+    status(`🎲 Mô phỏng xong: ${Object.entries(sim.winRate).map(([k, v]) => `${setup.teams[k]?.label || k} ${Math.round(v * 100)}%`).join(' · ')} — Claude đang viết kịch bản…`);
+    sim.biome = setup.biome;
+  }
+  const story = await ask(sample, buildRequest(idea, { sim, lessons, credit: opts.credit }), opts.simulate ? '🎲 Claude đang viết kịch bản theo kết quả mô phỏng' : 'Claude đang viết kịch bản');
+  if (sim) { story.sim = { runs: sim.runs, winRate: sim.winRate, timeline: sim.timeline }; if (!story.biome) story.biome = sim.biome; }
+  if (opts.credit && !story.credit) story.credit = opts.credit;
+  compileStory(story); // validates
+  return saveStory(story);
+}
+async function generate() {
+  const idea = $('idea').value.trim();
+  if (idea.length < 8) { status('Hãy nhập ý tưởng cụ thể hơn một chút.', 'err'); return; }
+  busy(true);
+  try { const e = await generateOne(idea, { simulate: $('simulate').checked, credit: pendingCredit }); if (e) { pendingCredit = ''; await load(e); status('Xong! Bấm ▶ để xem game diễn kịch bản mới.', 'ok'); } }
+  catch (e) { status(e?.code === 'rate_limited' ? 'Claude đang bận, thử lại sau ít phút.' : 'Không tạo được kịch bản: ' + (e?.message || e?.code || 'lỗi'), 'err'); }
+  finally { busy(false); }
+}
+async function generateBatch() {
+  const ideas = $('batch').value.split('\n').map(s => s.trim()).filter(s => s.length >= 8).slice(0, 10);
+  if (!ideas.length) { status('Nhập mỗi dòng một ý tưởng.', 'err'); return; }
+  busy(true); let ok = 0;
+  for (let i = 0; i < ideas.length; i++) {
+    status(`📚 Đang làm ${i + 1}/${ideas.length}: ${ideas[i].slice(0, 60)}`);
+    try { if (await generateOne(ideas[i], { simulate: $('simulate').checked })) ok++; } catch (e) { if (e?.code === 'rate_limited') { status('Claude đang bận — dừng lô tại đây.', 'err'); break; } }
+  }
+  busy(false); status(`📚 Xong ${ok}/${ideas.length} kịch bản — đã thêm vào danh sách.`, ok ? 'ok' : 'err');
+}
+async function pickComments() {
+  const text = $('comments').value.trim(); if (text.length < 10) { status('Dán bình luận vào trước đã.', 'err'); return; }
+  const sample = await getSample(); if (!sample) return; busy(true);
+  try {
+    const r = await ask(sample, commentsRequest(text), '💬 Claude đang đọc bình luận');
+    const box = $('picked'); box.textContent = '';
+    for (const it of (r.ideas || []).slice(0, 5)) {
+      const b = el('button', 'chip', `${it.user ? it.user + ': ' : ''}${it.idea}`); b.title = it.why || '';
+      b.onclick = () => { $('idea').value = String(it.idea || ''); pendingCredit = String(it.user || '').slice(0, 30); $('idea').focus(); status(pendingCredit ? `Đã chọn ý tưởng của ${pendingCredit} — bấm "Viết kịch bản & chơi".` : 'Đã chọn ý tưởng.', 'ok'); };
+      box.append(b);
+    }
+    status('💬 Chọn một ý tưởng bên dưới.', 'ok');
+  } catch (e) { status('Không đọc được bình luận: ' + (e?.message || e?.code || ''), 'err'); } finally { busy(false); }
+}
+async function translateCurrent() {
+  if (!cur?.story) return; const sample = await getSample(); if (!sample) return; busy(true);
+  try { const en = await ask(sample, translateRequest(cur.story), '🇬🇧 Claude đang dịch'); en.lang = 'en'; if (cur.story.sim) en.sim = cur.story.sim; compileStory(en); const e = await saveStory(en); await load(e); status('🇬🇧 Đã tạo bản tiếng Anh.', 'ok'); }
+  catch (e) { status('Không dịch được: ' + (e?.message || e?.code || ''), 'err'); } finally { busy(false); }
+}
+// ---- channel metrics & lessons
+function renderMetrics() {
+  const box = $('m-list'); box.textContent = '';
+  if (!metrics.length) box.append(el('p', 'muted', 'Chưa có số liệu. Nhập số liệu từ TikTok Studio cho từng video đã đăng.'));
+  for (const m of metrics) box.append(el('p', null, `📊 ${m.title}: ${m.views ?? '?'} view · xem TB ${m.avg ?? '?'}s · xem hết ${m.full ?? '?'}% · 💬 ${m.comments ?? '?'} · rời ở giây ${m.drop ?? '?'}`));
+  const lb = $('lessons'); lb.textContent = '';
+  for (const l of lessons) lb.append(el('li', null, l));
+  $('lessons-wrap').hidden = !lessons.length;
+}
+async function saveMetric(ev) {
+  ev.preventDefault(); if (!db) { status('Cần mở trang trong Claude để lưu số liệu.', 'err'); return; }
+  const id = $('m-video').value; const e = allEntries().find(x => x.id === id); if (!e) return;
+  const n = k => { const v = $(k).value.trim(); return v === '' ? null : Number(v); };
+  const row = { title: e.title, views: n('m-views'), avg: n('m-avg'), full: n('m-full'), comments: n('m-comments'), shares: n('m-shares'), drop: n('m-drop'), at: Date.now() };
+  try { await db.collection('metrics').doc(id).set(row); metrics = [{ id, ...row }, ...metrics.filter(m => m.id !== id)]; renderMetrics(); status('📈 Đã lưu số liệu.', 'ok'); $('m-form').reset(); }
+  catch (err) { status('Không lưu được: ' + (err?.code || ''), 'err'); }
+}
+async function learn() {
+  if (metrics.length < 2) { status('Cần số liệu của ít nhất 2 video để so sánh.', 'err'); return; }
+  const sample = await getSample(); if (!sample) return; busy(true);
+  try {
+    const rows = metrics.map(m => { const e = allEntries().find(x => x.id === m.id); const s = e?.story; return { ...m, teaser: s?.teaser?.text, hook: s?.hook?.vo?.map(v => v[1]), sim: !!s?.sim, teams: s ? Object.keys(s.teams).length : 2, biome: s?.biome, events: s?.scenes?.flatMap(x => x.events || []), ending: s?.ending?.question }; });
+    const r = await ask(sample, lessonsRequest(rows), '🧠 Claude đang phân tích số liệu');
+    lessons = (r.lessons || []).map(x => String(x).slice(0, 200)).slice(0, 8);
+    if (db) await db.doc('lessons/main').set({ items: lessons, at: Date.now() });
+    renderMetrics(); status('🧠 Đã rút bài học — các kịch bản sau sẽ tự áp dụng.', 'ok');
+  } catch (e) { status('Không phân tích được: ' + (e?.message || e?.code || ''), 'err'); } finally { busy(false); }
+}
+
+function busy(b) { ['gen', 'batch-go', 'c-go', 'learn', 'english'].forEach(id => { if ($(id)) $(id).disabled = b; }); }
+
+async function record() {
+  if (!eng || rec) return;
+  const downloads = await window.claude?.use?.('downloads');
+  if (!downloads) { status('Chế độ xem này không cho tải file.', 'err'); return; }
+  const types = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
+  const mime = types.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+  if (!mime) { status('Trình duyệt này không quay được video.', 'err'); return; }
+  const c = ctx(); recDest = c.createMediaStreamDestination();
+  const stream = new MediaStream([...$('view').captureStream(30).getVideoTracks(), ...recDest.stream.getAudioTracks()]);
+  const chunks = []; rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8e6 });
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = async () => {
+    const ext = mime.includes('mp4') ? 'mp4' : 'webm'; const blob = new Blob(chunks, { type: mime.split(';')[0] });
+    rec = null; recDest = null; $('rec').textContent = '⏺ Quay video'; status('Quay xong. Đang lưu…');
+    try { await downloads.save({ filename: `${(cur?.title || 'game-so-sanh').replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 60)}${variant ? ' - hook ' + (variant + 1) : ''}.${ext}`, data: blob }); status('Đã lưu video.', 'ok'); }
+    catch (e) { status(e?.code === 'declined' ? 'Bạn đã huỷ lưu.' : 'Không lưu được: ' + (e?.code || ''), 'err'); }
+  };
+  stop(); t = 0; rec.start(1000); play(); $('rec').textContent = '⏹ Đang quay…';
+  status('Đang quay 60 giây (nhạc + hiệu ứng, chưa gồm giọng đọc)… giữ tab này mở.');
+}
+
+async function bootStudio() {
+  $('studio').hidden = false;
+  await fonts();
+  saved = local.get(); renderList();
+  $('play').onclick = () => playing ? stop() : play();
+  $('seek').oninput = () => { t = +$('seek').value; if (playing) { stop(); play(); } };
+  $('gen').onclick = generate;
+  $('idea').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) generate(); };
+  $('rec').onclick = () => rec ? rec.stop() : record();
+  $('voice').onclick = () => { voiceOn = !voiceOn; $('voice').textContent = voiceOn ? '🔊 Giọng đọc' : '🔇 Giọng đọc'; $('voice').setAttribute('aria-pressed', String(voiceOn)); if (!voiceOn && tts) { try { tts.stop(); } catch (e) { } if (eng) eng.liveCaption = undefined; } };
+  $('copy').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify(storyOf(cur), null, 1)); status('Đã chép kịch bản JSON — dán vào chat để Claude xuất MP4 có giọng VieNeu.', 'ok'); } catch (e) { status('Không chép được.', 'err'); } };
+  $('variant').onclick = () => { const nv = cur?.story?.variants?.length || 0; if (!nv) return; variant = (variant + 1) % (nv + 1); load(cur, true); };
+  $('english').onclick = translateCurrent;
+  $('batch-go').onclick = generateBatch; $('c-go').onclick = pickComments; $('learn').onclick = learn; $('m-form').onsubmit = saveMetric;
+  document.querySelectorAll('.idea-chips .chip').forEach(c => c.onclick = () => { $('idea').value = c.textContent; $('idea').focus(); });
+  requestAnimationFrame(loop);
+  const start = allEntries().find(e => e.id === location.hash.slice(1)) || allEntries()[0];
+  await load(start); renderMetrics();
+  if (window.claude?.use) {
+    claude.use('db').then(async x => { db = x; if (!db) { $('metrics-card').hidden = true; return; } await loadSaved(); renderList(); renderMetrics(); });
+    claude.use('tts').then(x => { tts = x; if (!tts) { $('voice').hidden = true; return; }
+      tts.onLine(({ id }) => { if (!eng || !playing) return; const sc = eng.sceneAt(t); const c = sc.voTiming?.chunks?.[+id]; if (c) eng.liveCaption = { text: c.text, t0: t - sc.start, t1: t - sc.start + (c.t1 - c.t0) }; });
+      tts.onState(({ state }) => { if (state === 'idle' && eng) eng.liveCaption = null; });
+    });
+    claude.use('sample').then(x => { if (!x) { busy(true); status('Ô tạo kịch bản chỉ chạy khi mở trang trong Claude.', 'err'); } });
+    claude.use('downloads').then(x => { if (!x) $('rec').hidden = true; });
+  } else { busy(true); $('rec').hidden = true; $('voice').hidden = true; $('metrics-card').hidden = true; }
+}
+
+(capture ? bootCapture : bootStudio)();

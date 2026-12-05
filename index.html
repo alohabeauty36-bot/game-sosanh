@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<!-- Trang QUAY (capture) dùng bởi tools/: index.html?s=<story-id>&capture=1 — giao diện xưởng phim nằm ở web/index.html -->
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Game So Sánh — capture</title>
+<link rel="stylesheet" href="node_modules/@fontsource/baloo-2/700.css">
+<link rel="stylesheet" href="node_modules/@fontsource/baloo-2/800.css">
+<style>html,body{margin:0;background:#10142a}#view{display:block;width:1080px;height:1920px}</style>
+</head>
+<body><canvas id="view" width="1080" height="1920"></canvas>
+<script>if(!location.search.includes('capture')){const q=new URLSearchParams(location.search);q.set('capture','1');location.search=q.toString();}</script>
+<script src="dist/bundle.js"></script>
+</body></html>

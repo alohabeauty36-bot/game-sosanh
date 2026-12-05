@@ -1,0 +1,17 @@
+node_modules/
+dist/
+web/dist/
+web/audio/
+web/timing/
+render/
+out/
+models/
+audio/
+timing/
+vieneu/jobs/*.json
+vieneu/giong_*/
+vieneu/giong_*.zip
+stories/*__v*.json
+__pycache__/
+*.pyc
+.DS_Store

@@ -1,0 +1,462 @@
+{
+ "title": "Toán vs Lý: 100 ngày trên đảo",
+ "divider": "river",
+ "teams": {
+  "A": {
+   "label": "PHE TOÁN",
+   "icon": "🧮",
+   "color": "#3d7dd8",
+   "count": 100,
+   "look": "smart",
+   "acc": [
+    "glasses"
+   ],
+   "style": "neat",
+   "hero": "Giáo sư Pi"
+  },
+  "B": {
+   "label": "PHE LÝ",
+   "icon": "⚛️",
+   "color": "#ff8c1a",
+   "count": 100,
+   "look": "smart",
+   "acc": [
+    "goggles"
+   ],
+   "style": "messy",
+   "hero": "Kỹ sư Volt"
+  }
+ },
+ "stats": [
+  {
+   "name": "Lương thực",
+   "icon": "🍖"
+  },
+  {
+   "name": "Công nghệ",
+   "icon": "⚡"
+  }
+ ],
+ "teaser": {
+  "text": "NGÀY 60: CẦU SẬP?!",
+  "vo": [
+   [
+    "Ngày sáu mươi, sập rồi!",
+    "NGÀY 60... SẬP RỒI!"
+   ]
+  ]
+ },
+ "climax": 4,
+ "hook": {
+  "top": "100 THIÊN TÀI TOÁN",
+  "bottom": "100 THIÊN TÀI LÝ",
+  "q1": "100 NGÀY SAU...",
+  "q2": "AI SỐNG TỐT HƠN?",
+  "vo": [
+   [
+    "Một trăm thiên tài Toán đấu một trăm thiên tài Lý.",
+    "100 thiên tài TOÁN vs 100 thiên tài LÝ."
+   ],
+   [
+    "Đoán đi, bên nào thắng?",
+    "Đoán đi: bên nào THẮNG? 👇"
+   ]
+  ]
+ },
+ "scenes": [
+  {
+   "label": "NGÀY 1",
+   "dur": 6.5,
+   "tod": "day",
+   "focus": [
+    "heroB",
+    "A"
+   ],
+   "A": {
+    "action": "think",
+    "heroFace": "shock",
+    "symbols": [
+     "π",
+     "∑",
+     "√",
+     "%"
+    ]
+   },
+   "B": {
+    "action": "work",
+    "then": "cheer",
+    "heroFace": "smug",
+    "build": [
+     {
+      "type": "campfire",
+      "n": 1
+     }
+    ]
+   },
+   "bubbles": [
+    {
+     "team": "B",
+     "text": "Ma sát = LỬA! 🔥"
+    },
+    {
+     "team": "A",
+     "text": "Xác suất mưa: 37,2%..."
+    }
+   ],
+   "stats": {
+    "A": [
+     0.5,
+     0.05
+    ],
+    "B": [
+     0.55,
+     0.25
+    ]
+   },
+   "vo": [
+    [
+     "Ngày một. Phe Lý cọ que ra lửa ngay.",
+     "NGÀY 1. Phe Lý cọ que ra LỬA ngay!"
+    ],
+    [
+     "Phe Toán vẫn đang tính xác suất mưa.",
+     "Phe Toán... vẫn tính XÁC SUẤT MƯA."
+    ]
+   ]
+  },
+  {
+   "label": "NGÀY 10",
+   "dur": 6.5,
+   "tod": "day",
+   "focus": [
+    "B",
+    "A"
+   ],
+   "A": {
+    "action": "work",
+    "build": [
+     {
+      "type": "hutNeat",
+      "n": 5
+     },
+     {
+      "type": "farm",
+      "n": 2
+     }
+    ]
+   },
+   "B": {
+    "action": "work",
+    "build": [
+     {
+      "type": "hutMessy",
+      "n": 6
+     }
+    ]
+   },
+   "bubbles": [
+    {
+     "team": "B",
+     "text": "Đòn bẩy! Xong! 💪"
+    },
+    {
+     "team": "A",
+     "text": "Thẳng hàng 100% 📐"
+    }
+   ],
+   "stats": {
+    "A": [
+     0.62,
+     0.2
+    ],
+    "B": [
+     0.45,
+     0.38
+    ]
+   },
+   "vo": [
+    [
+     "Ngày mười. Lý dựng nhà siêu nhanh nhưng xiêu vẹo.",
+     "NGÀY 10. Lý dựng nhà SIÊU NHANH nhưng xiêu vẹo."
+    ],
+    [
+     "Toán xây làng thẳng tắp như bàn cờ.",
+     "Toán xây làng thẳng tắp như BÀN CỜ."
+    ]
+   ]
+  },
+  {
+   "label": "NGÀY 30",
+   "dur": 7,
+   "tod": "night",
+   "focus": [
+    "B",
+    "heroA"
+   ],
+   "A": {
+    "action": "eat",
+    "heroFace": "angry",
+    "build": [
+     {
+      "type": "pile",
+      "n": 2
+     }
+    ]
+   },
+   "B": {
+    "action": "work",
+    "then": "cheer",
+    "face": "love",
+    "build": [
+     {
+      "type": "waterwheel",
+      "n": 1
+     },
+     {
+      "type": "lamppost",
+      "n": 1
+     }
+    ]
+   },
+   "bubbles": [
+    {
+     "team": "B",
+     "text": "CÓ ĐIỆN RỒI!!! 💡"
+    },
+    {
+     "team": "A",
+     "text": "Ghen tị quá... 😤"
+    }
+   ],
+   "stats": {
+    "A": [
+     0.8,
+     0.25
+    ],
+    "B": [
+     0.42,
+     0.72
+    ]
+   },
+   "vo": [
+    [
+     "Ngày ba mươi. Phe Lý có điện, cả làng sáng rực.",
+     "NGÀY 30. Phe Lý có ĐIỆN, sáng rực!"
+    ],
+    [
+     "Phe Toán ngồi trong bóng tối, nhưng không ai đói.",
+     "Phe Toán ngồi trong BÓNG TỐI... nhưng không ai đói."
+    ]
+   ]
+  },
+  {
+   "label": "NGÀY 45",
+   "dur": 6,
+   "tod": "day",
+   "focus": [
+    "heroB",
+    "both"
+   ],
+   "A": {
+    "action": "think"
+   },
+   "B": {
+    "action": "point",
+    "heroFace": "smug",
+    "build": [
+     {
+      "type": "sign",
+      "n": 1,
+      "text": "XÂY CẦU!"
+     }
+    ]
+   },
+   "bubbles": [
+    {
+     "team": "B",
+     "text": "Sang sông chiếm đảo! 😎"
+    }
+   ],
+   "stats": {
+    "A": [
+     0.82,
+     0.3
+    ],
+    "B": [
+     0.5,
+     0.8
+    ]
+   },
+   "vo": [
+    [
+     "Ngày bốn lăm. Phe Lý muốn sang chiếm bờ bên kia.",
+     "NGÀY 45. Phe Lý muốn sang CHIẾM bờ bên kia."
+    ],
+    [
+     "Nhưng họ không biết, một sai lầm sắp xảy ra.",
+     "Nhưng họ không biết... một SAI LẦM sắp xảy ra."
+    ]
+   ]
+  },
+  {
+   "label": "NGÀY 60",
+   "dur": 7,
+   "tod": "day",
+   "focus": [
+    "mid",
+    "heroB"
+   ],
+   "events": [
+    "bridgeCollapse"
+   ],
+   "A": {
+    "action": "idle",
+    "face": "shock"
+   },
+   "B": {
+    "action": "cheer",
+    "then": "panic",
+    "heroFace": "cry"
+   },
+   "bubbles": [
+    {
+     "team": "B",
+     "text": "Ướt hết rồi... 😭"
+    }
+   ],
+   "stats": {
+    "A": [
+     0.85,
+     0.3
+    ],
+    "B": [
+     0.4,
+     0.55
+    ]
+   },
+   "vo": [
+    [
+     "Ngày sáu mươi. Cầu… sập!",
+     "NGÀY 60. Cầu... SẬP!"
+    ],
+    [
+     "Kỹ sư Volt rơi thẳng xuống sông.",
+     "Kỹ sư Volt rơi thẳng xuống SÔNG."
+    ]
+   ]
+  },
+  {
+   "label": "NGÀY 70",
+   "dur": 6.5,
+   "tod": "sunset",
+   "focus": [
+    "heroA",
+    "mid"
+   ],
+   "events": [
+    "planeAB"
+   ],
+   "A": {
+    "action": "point",
+    "heroFace": "smug",
+    "build": [
+     {
+      "type": "board",
+      "n": 1,
+      "text": "CẦU VÒM ✓"
+     }
+    ]
+   },
+   "B": {
+    "action": "idle",
+    "then": "cheer",
+    "face": "shock"
+   },
+   "bubbles": [
+    {
+     "team": "A",
+     "text": "Cầu của tôi không sập đâu 😏"
+    }
+   ],
+   "stats": {
+    "A": [
+     0.88,
+     0.55
+    ],
+    "B": [
+     0.55,
+     0.6
+    ]
+   },
+   "vo": [
+    [
+     "Ngày bảy mươi. Cú lật bất ngờ.",
+     "NGÀY 70. CÚ LẬT bất ngờ!"
+    ],
+    [
+     "Giáo sư Pi phóng bản vẽ cầu vòm qua sông.",
+     "Giáo sư Pi phóng BẢN VẼ qua sông."
+    ]
+   ]
+  },
+  {
+   "label": "NGÀY 100",
+   "dur": 6.9,
+   "tod": "sunset",
+   "focus": [
+    "mid",
+    "both"
+   ],
+   "events": [
+    "bridgeBuild",
+    "merge"
+   ],
+   "A": {
+    "action": "clap",
+    "then": "cheer"
+   },
+   "B": {
+    "action": "work",
+    "then": "cheer"
+   },
+   "bubbles": [
+    {
+     "team": "B",
+     "text": "Thiết kế xịn thật! 🤝"
+    }
+   ],
+   "stats": {
+    "A": [
+     0.95,
+     0.9
+    ],
+    "B": [
+     0.9,
+     0.95
+    ]
+   },
+   "vo": [
+    [
+     "Ngày một trăm. Toán thiết kế, Lý thi công.",
+     "NGÀY 100. TOÁN thiết kế, LÝ thi công."
+    ],
+    [
+     "Cây cầu vững chắc nối hai bờ.",
+     "Cây cầu VỮNG CHẮC nối hai bờ!"
+    ]
+   ]
+  }
+ ],
+ "ending": {
+  "question": "PHE NÀO QUAN TRỌNG HƠN?",
+  "A": "🧮 TOÁN",
+  "B": "⚛️ LÝ",
+  "big": "KHÔNG CÓ TOÁN = CẦU SẬP",
+  "vo": [
+   [
+    "Không có Toán, cầu sập. Không có Lý, chẳng ai xây. Bạn chọn phe nào?",
+    "Bạn chọn phe nào? 👇"
+   ]
+  ]
+ }
+}

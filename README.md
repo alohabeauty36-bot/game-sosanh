@@ -1,0 +1,103 @@
+# Game So Sánh — xưởng phim chibi 3D
+
+Phần mềm làm video short 60 giây cho kênh TikTok **"Game So Sánh"**: từ một ý tưởng như *"10 người giỏi vs 100 kẻ khờ, 20 năm sau ai còn sống?"*, Claude viết kịch bản, game 3D chibi (Three.js) tự dựng đảo, nhân vật, công trình và diễn theo kịch bản, rồi bộ công cụ quay lại thành MP4 dọc 1080×1920 có lời đọc, phụ đề chạy từng chữ, nhạc và hiệu ứng âm thanh.
+
+```
+Ý tưởng ──► Kịch bản (story JSON) ──► Engine 3D diễn ──► Quay 1800 khung hình ──► Giọng đọc + nhạc + SFX ──► MP4 60s
+            (Claude / tự viết)        (src/)              (tools/capture.py)        (tools/vo.py, audio.py)    (out/)
+```
+
+## Tính năng chính
+
+| Nhóm | Có gì |
+|---|---|
+| Công thức giữ chân | Mở đầu bằng cảnh cao trào + tua ngược, hook "Đoán trước đi 👇", 6–8 cảnh 5–7 giây, câu mở vòng, cú lật ~70%, kết bằng câu hỏi tranh cãi |
+| Nhân vật | Chibi instanced (tới 200 nhân vật), nhân vật chính có tên, 7 biểu cảm (vui, khóc, sốc, mắt tim, giận, ngủ, đắc ý), 10 phụ kiện, 17 hành động |
+| Thế giới | 6 bối cảnh (đảo, sa mạc, băng tuyết, rừng rậm, núi lửa, sao Hỏa), 2–4 phe chia bằng sông hoặc hàng rào, ngày/hoàng hôn/đêm/bão |
+| Tiến hóa | Nhà theo 5 thời đại: đồ đá → gỗ → gạch → cao tầng → tương lai, có hiệu ứng "lột xác" |
+| Thảm họa | Bão, thiên thạch, núi lửa phun, động đất, lũ, dịch slime, mất điện, sập nhà, sập cầu — tự quay chậm, zoom giật, rung máy |
+| Âm thanh | Nhạc đổi theo không khí (vui/căng/buồn/hoành tráng), ~25 SFX tổng hợp, tiếng líu ríu cho bong bóng thoại, giọng đọc tạm offline hoặc VieNeu-TTS |
+| Mô phỏng | Monte Carlo 1.000 lần theo đặc điểm từng phe → tỉ lệ thắng + diễn biến thật làm nội dung video |
+| Sản xuất | Thử nhiều hook (A/B), chạy theo lô, caption TikTok/Shorts/Reels, bản YouTube 16:9 ghép nhiều video có chương, bản tiếng Anh |
+| Trang web | "Xưởng phim" chạy trong Claude: nhập ý tưởng → Claude viết kịch bản → xem game diễn, quay video, lọc ý tưởng từ bình luận, nhập số liệu kênh để AI rút bài học |
+
+## Cài đặt
+
+Cần **Node.js 18+**, **Python 3.10+**, **ffmpeg**.
+
+```bash
+npm install                       # three.js, esbuild, font Baloo 2
+pip install -r requirements.txt
+python -m playwright install chromium
+tools/download_model.sh           # giọng đọc tạm tiếng Việt (~67 MB) vào models/
+npm run build                     # dist/bundle.js cho trang quay
+```
+
+## Dùng nhanh
+
+```bash
+# 1) Xem game trong trình duyệt (xưởng phim, cần Internet để tải three.js từ CDN)
+npm run dev                       # mở http://localhost:8123/web/
+                                  # khung hình quay: http://localhost:8123/index.html?s=toan-ly-v2&capture=1
+
+# 2) Xuất video từ một kịch bản có sẵn trong stories/
+tools/make_video.sh toan-ly-v2 "Toan vs Ly.mp4"          # -> out/Toan vs Ly.mp4 (~15 phút trên CPU)
+
+# 3) Thử 3 phiên bản hook (chỉ quay lại 7,6 giây đầu)
+tools/make_variants.sh gioi-kho-sim "10 Gioi vs 100 Kho"  # -> out/... - hook 1/2/3.mp4
+
+# 4) Chạy theo lô + caption
+printf "toan-ly-v2|Toan vs Ly\nnui-lua-4phe|4 nghe nui lua\n" > list.txt
+tools/batch.sh list.txt
+
+# 5) Bản YouTube 16:9 ghép nhiều video, có chương
+tools/compile_long.sh "Tuyen tap 1.mp4" "out/Toan vs Ly.mp4::Toán vs Lý" "out/4 nghe nui lua.mp4::4 nghề trên đảo núi lửa"
+
+# 6) Chạy mô phỏng riêng
+npm run sim -- stories/sim-config.example.json
+```
+
+Xem nhanh một khung hình mà không quay cả video: `python tools/shot.py <story-id> 3,20,45 /tmp/thu` (cần `npm run serve` đang chạy).
+
+## Giọng đọc VieNeu-TTS
+
+Giọng tạm (Piper vais1000) đủ để duyệt. Giọng xuất bản dùng **VieNeu-TTS v3 Turbo**, chạy trên máy của bạn:
+
+```bash
+python tools/make_job.py toan-ly-v2                   # tạo vieneu/jobs/toan-ly-v2.json
+cd vieneu && pip install vieneu
+python lam_giong.py jobs/toan-ly-v2.json --voice "Thiện Minh"   # -> giong_toan-ly-v2.zip
+cd .. && tools/finish_vieneu.sh toan-ly-v2 vieneu/giong_toan-ly-v2.zip "Toan vs Ly (VieNeu).mp4"
+```
+
+`python lam_giong.py --list` để xem 25 giọng Bắc/Trung/Nam. Phụ đề được căn lại theo độ dài thật của từng câu.
+
+## Trang "xưởng phim" (web/)
+
+`npm run build:web` tạo `web/dist/game.js`. `web/index.html` tải three.js từ jsDelivr và font từ Google Fonts. Các nút gọi Claude (viết kịch bản, mô phỏng, lọc bình luận, rút bài học, dịch), giọng đọc trực tiếp, lưu file và cơ sở dữ liệu dùng API `window.claude.use(...)` của Claude artifacts — khi mở trang ngoài Claude, các nút đó tự ẩn/tắt, phần xem game vẫn chạy. Muốn có nhạc/giọng sẵn cho các video mẫu, đặt `audio/<id>.mp3` và `timing/<id>.json` vào `web/`.
+
+## Cấu trúc thư mục
+
+```
+index.html            trang quay (capture) dùng bởi tools/
+src/                  engine game (Three.js) + trình biên dịch kịch bản + AI prompt + mô phỏng
+  scenarios/          2 kịch bản viết tay đời đầu (định dạng engine thô)
+stories/              kịch bản ở định dạng "story JSON" (định dạng chính)
+tools/                quay video, giọng đọc, âm thanh, A/B, lô, caption, bản YouTube
+vieneu/               script tạo giọng VieNeu-TTS trên máy bạn
+web/                  trang xưởng phim đăng lên Claude
+docs/                 hướng dẫn code và định dạng kịch bản
+```
+
+Sinh ra khi chạy (không commit): `dist/`, `web/dist/`, `timing/`, `audio/`, `render/`, `out/`, `models/`.
+
+## Tài liệu
+
+- [docs/HUONG_DAN_CODE.md](docs/HUONG_DAN_CODE.md) — giải thích từng file code, luồng chạy, cách mở rộng (thêm bối cảnh, đạo cụ, hành động, thảm họa…).
+- [docs/DINH_DANG_KICH_BAN.md](docs/DINH_DANG_KICH_BAN.md) — đặc tả đầy đủ story JSON kèm ví dụ.
+
+## Giấy phép tài nguyên
+
+- three.js (MIT), font Baloo 2 qua @fontsource (OFL), font Montserrat trong `tools/fonts/` (OFL, xem `OFL-Montserrat.txt`).
+- Mô hình giọng tạm Piper vi_VN vais1000 tải từ bản phát hành sherpa-onnx (không kèm trong repo).
+- Nhạc và hiệu ứng âm thanh đều được tổng hợp bằng code, không dùng file ghi âm của bên thứ ba.

@@ -1,0 +1,133 @@
+# Hướng dẫn code
+
+Tài liệu này giải thích từng file, luồng dữ liệu và cách mở rộng engine. Đọc kèm [DINH_DANG_KICH_BAN.md](DINH_DANG_KICH_BAN.md).
+
+## 1. Luồng tổng thể
+
+```
+stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()──►  renderFrame(t) ──► canvas 1080×1920
+ (story JSON)        src/story.js        (cảnh, máy quay,     src/engine.js         3D (WebGL) + HUD (2D)
+                                          nhóm nhân vật,
+                                          đạo cụ, HUD, thoại)
+```
+
+- **Tất định theo thời gian**: `Engine.renderFrame(t)` vẽ khung hình chỉ từ `t` (giây) — không có trạng thái tích lũy giữa các khung. Nhờ vậy có thể quay từng khung ở 30 fps dù máy chậm, tua bất kỳ, và quay lại một cảnh riêng lẻ.
+- **Hai chế độ của trang** (`src/main.js`): `index.html?s=<id>&capture=1` là chế độ quay (tools/ gọi `window.renderFrame(t)` để lấy JPEG); không có `capture` là chế độ "xưởng phim" (web/).
+- **Pipeline xuất video** (`tools/make_video.sh`): `dumplines.py` → `vo.py` → `capture.py` → `audio.py` → `final.sh`.
+
+## 2. Engine (`src/`)
+
+### `src/util.js` — tiện ích dùng chung
+- Hàm easing (`smooth`, `easeInOut`, `easeOutBack`, `easeOutBounce`), `hash(i, seed)` (số giả ngẫu nhiên tất định), `rng(seed)`, `noise2` (value noise cho địa hình).
+- `toon(color)` — vật liệu `MeshToonMaterial` 4 bậc sáng (phong cách hoạt hình), có cache theo màu.
+- `samplePath(keys, t)` — nội suy máy quay giữa các khóa `{t, pos, look, fov}`.
+- `textCanvasTexture(lines)` — chữ trên bảng/biển hiệu 3D.
+
+### `src/world.js` — địa hình, bối cảnh, ranh giới
+- `BIOMES` — bảng màu đất/nước/trời, kiểu cây, cờ đặc biệt (`lava`, `noWater`, `snowfall`, `volcano`) cho 6 bối cảnh.
+- `buildWorld(cfg)` → `{group, heightAt(x,z), riverX, riverZ, divDist, water, sky, stars, fence, volcano, setGate, setFence, pal}`.
+  - Đảo elip `rx × rz`, chiều cao = mặt nạ elip + noise; sông được khoét theo `divDist` (khoảng cách tới mạng ranh giới).
+  - `divider`: `river|fence` (2 phe, đường dọc), `river3|fence3` (chữ T: ngang + nửa dưới dọc), `river4|fence4` (chữ thập).
+  - Cây/đá/hoa dùng `InstancedMesh` (vài draw call cho hàng trăm cây); `clear` = các vòng tròn không trồng cây (chỗ đứng của các phe).
+  - Núi lửa phía sau đảo, sông dung nham (dải phát sáng theo đường sông), biển tối khi biome `volcano`.
+- **Thêm bối cảnh mới**: thêm một mục vào `BIOMES` (màu + `trees`), nếu cần kiểu cây mới thì thêm nhánh `else if (T === '...')` trong phần vegetation; thêm tên vào `BIOMES` trong `src/story.js` và vào prompt.
+
+### `src/chibi.js` — đám đông chibi (`class Crowd`)
+- Mỗi **bộ phận** (thân, đầu, tóc, mắt, lông mày, má hồng, miệng, tay, chân, nước mắt, mồ hôi, phụ kiện…) là **một `InstancedMesh`** cho mọi nhân vật → 200 nhân vật vẫn chỉ ~35 draw call.
+- `update(states)` nhận mảng trạng thái `{x, y, z, yaw, scale, pose}` (hoặc `null` = ẩn) và ghép ma trận: gốc nhân vật × ma trận đầu × vị trí bộ phận.
+- `pose`: `walk/phase` (bước đi), `bob`, `armL/armR` (giơ tay 0–1), `hammer` (gõ búa + cầm dụng cụ), `chin` (tay chống cằm), `wave`, `sit`, `nod/tilt/look` (đầu), `squash`, `sweat`, `mouth`, `blink`, `expr` (biểu cảm), `tearT`.
+- Biểu cảm (`expr`): `happy` (mắt cười), `cry` (nước mắt rơi + lông mày buồn), `shock` (mắt to, miệng O, lông mày nhướn), `love` (mắt đỏ), `angry` (lông mày cau), `sleep`, `smug` (một bên nhướn).
+- Kiểu mặt đội: `face: 'smart' | 'derp'` (mắt lệch ngộ nghĩnh). Phụ kiện: `glasses, cap, goggles, hardhat, sprout, crown, bow, tophat, helmet, headband`.
+- **Thêm phụ kiện**: `add('ten', geometry, material, soLuongMoiNguoi)` trong constructor, thêm vào danh sách ẩn khi `!s`, rồi `set(...)/hide(...)` theo `acc.has('ten')` trong `update`; thêm tên vào `ACCS` của `src/story.js`.
+
+### `src/props.js` — đạo cụ, công trình, hiệu ứng
+- `PROPS.<loại>(opts)` trả về `{obj, update?(tau, age, env), extra?, absolute?}`:
+  - Công trình: `home` (theo thời đại `era` 0–4), `hutMessy`, `hutNeat`, `house`, `tent`, `farm`, `tree`, `well`, `pile`, `crate`, `flag`, `tower`, `board`, `sign`, `campfire`, `lamppost`, `waterwheel`, `canal`, `bridgeWood` (có thể sập), `bridgeArch` (xây dần).
+  - Hiệu ứng: `paperplane`, `rocket`, `fireworks`, `splash`, `chickens`, `meteor`, `eruption`, `slimes`, `cracks`.
+  - `env = {t, tau, night, blackout}` để đèn/cửa sổ sáng ban đêm, tắt khi mất điện.
+- `makeProp(spec, world)` bọc đạo cụ với hoạt ảnh chung: `at` (bật ra với bụi mây), `build` (mọc từ dưới lên), `upgrade` (tia vàng khi lên thời đại), `collapseAt` (đổ sập), `until` (biến mất), `pos/rot/scale/y`. Đạo cụ `absolute` tự đặt vị trí theo thế giới.
+- **Thêm đạo cụ**: viết `PROPS.tenMoi(o)` trả về `{obj, update}`; muốn AI dùng được thì thêm tên vào `BUILD_TYPES` (`src/story.js`) và vào prompt; muốn có âm thanh thì thêm sự kiện trong `Engine.sfxEvents()`.
+
+### `src/hud.js` — lớp chữ 2D
+- `drawHUD(g, S)` vẽ lên canvas 2D đè trên ảnh 3D: bảng chỉ số các phe (2 phe / 3 cột / lưới 2×2, huy hiệu thời đại, dân số), nhãn mốc thời gian, ký hiệu bay lên, bong bóng thoại bám theo đầu nhân vật, chữ lớn (`big`), chữ "slam" đầu cảnh, bảng tên nhân vật chính, **phụ đề chạy từng chữ**, hiệu ứng tua băng, huy hiệu (`badges`), bảng **kết quả mô phỏng** (`simBars`), chớp trắng.
+- Vùng an toàn TikTok: chữ quan trọng nằm trong khoảng x 40–940, y 140–1560 (tránh nút bên phải và caption phía dưới).
+
+### `src/engine.js` — `class Engine`
+- `constructor(canvas3d, canvas2d, scenario)`: dựng renderer, thế giới, đám đông, đạo cụ của mọi cảnh (ẩn sẵn), hệ mưa/tuyết/tro; tính `start` cho từng cảnh; đặt máy quay theo độ cao địa hình (`ground`).
+- `renderFrame(t)` theo thứ tự:
+  1. Tìm cảnh; nếu cảnh là **teaser** (`mirror`) thì diễn lại một đoạn của cảnh cao trào.
+  2. Áp **quay chậm** (`slowmo`), máy quay (`cam`), **zoom giật** (`punch`), rung (`shake`, `quake`).
+  3. Bầu trời/ánh sáng theo `tod` (day/sunset/night/storm, có thể chuyển dần) + tông màu bối cảnh.
+  4. Mực nước (`flood`), mất điện (`blackoutAt`), cổng rào (`gateOpen`).
+  5. Cập nhật đạo cụ, tính trạng thái đám đông (`computeCrowd`), mưa/tuyết/tro, chớp sét.
+  6. Render 3D → vẽ lên canvas 2D → `drawHUD`.
+- `computeCrowd(scene, tau)`: mỗi **nhóm** (`groups[]`) có `team, from, to, layout, layout2+move` (đi bộ sang vị trí mới), `action` (+`action2` đổi lúc `switchAt`), `face`, `expr/heroExpr`, `drop` (rơi từ trời), `fallAt` (rơi xuống sông), `yAbs`, `scale`, `showAt/hideAt`. Nhân vật số 0 của phe là **nhân vật chính** (to ×1.4, đứng đầu đám đông, luôn nhìn máy quay).
+- Bố cục (`layoutPos`): `cluster` (xếp hoa hướng dương), `grid`, `line`, `circle`, `points`.
+- `sfxEvents()` sinh danh sách sự kiện âm thanh `{t, type, ...}` từ kịch bản (pop, whoosh, slam, crash, thunder, firework, babble, mood, rewind, impact, meteor, eruption, flood, quake…) — dùng chung cho `tools/audio.py` và `src/audio.js`.
+
+### `src/story.js` — trình biên dịch kịch bản
+- `validateStory(raw)`: làm sạch mọi trường (giới hạn độ dài, danh sách giá trị cho phép, màu hex), chuẩn hóa tổng thời lượng cảnh giữa = 46,4 s; nếu có `sim` thì **ghi đè** chỉ số, dân số, thời đại, sự kiện bằng số liệu mô phỏng.
+- `compileStory(raw)` → scenario của engine:
+  - Cấu trúc 60 s: **teaser 1,6 s** (`mirror` cảnh cao trào + `rewind`) → **hook 6 s** (rơi từ trời, chữ đối đầu, câu hỏi, huy hiệu mô phỏng/ý tưởng khán giả) → **6–8 cảnh** → **kết 6 s** (pháo hoa, bảng % mô phỏng, câu hỏi bình luận).
+  - `zonesFor(n)`: vị trí đám đông + 8–12 ô xây dựng cho từng phe (2/3/4 phe); `crossings(n)`: vị trí cầu.
+  - Máy quay theo `focus`: cảnh phe (`A`…`D`), cận mặt nhân vật chính (`heroA`…), toàn cảnh (`both`), giữa đảo (`mid`); di chuyển 0,45 s giữa các đoạn.
+  - Công trình **giữ lại** qua các cảnh (`kept`), nâng cấp thời đại, sập khi thảm họa; tự gắn quay chậm/zoom/rung, cho phe bị ảnh hưởng hoảng loạn, chọn nhạc (`autoMood`).
+  - `voTiming`: ước lượng thời điểm từng câu thoại (khi có giọng thật, `tools/vo*.py` ghi đè bằng độ dài thật).
+  - Chuỗi cố định có bản tiếng Việt/tiếng Anh (`TXT`), chọn theo `lang`.
+
+### `src/simulate.js` — mô phỏng Monte Carlo
+- `simulate({teams, steps, hazards, runs, seed})`: mỗi phe có `count`, `era`, `traits {smart, strong, teamwork, luck}` (1–10). Mỗi bước: lương thực tăng theo sức lao động × đoàn kết × hiệu quả quy mô (`P/(P+8)`) × công nghệ, trừ tiêu thụ; công nghệ tăng theo trí tuệ × √dân số; dân số tăng khi no, giảm khi đói; thảm họa ngẫu nhiên gây thiệt hại giảm dần theo công nghệ/may mắn/thể lực. Điểm cuối = 40% dân số giữ được + 30% lương thực + 30% công nghệ.
+- Trả về `{runs, winRate, winner, timeline}` — `timeline` là một lần chạy tiêu biểu của phe thắng nhiều nhất (ưu tiên lần có thảm họa để video có kịch tính).
+- `simEvents(step, biome)` đổi thảm họa mô phỏng thành sự kiện của engine.
+- Các hệ số là lựa chọn thiết kế cho game, chỉnh trong `runOnce` nếu muốn cân bằng lại.
+
+### `src/prompt.js` — chỉ dẫn cho Claude
+- `SYSTEM`: vai trò đạo diễn/biên kịch, khung 60 s, đặc tả JSON, nguyên tắc nội dung; `EXAMPLE`: kịch bản mẫu Toán vs Lý.
+- `buildRequest(idea, {sim, credit, lessons})`: ghép ý tưởng + kết quả mô phỏng + tên khán giả + bài học từ số liệu kênh.
+- `simSetupRequest`, `commentsRequest`, `lessonsRequest`, `translateRequest`: các bước phụ (chấm đặc điểm phe, lọc bình luận, rút bài học, dịch sang tiếng Anh).
+
+### `src/audio.js` — âm thanh trong trình duyệt
+- `renderSoundtrack(duration, events, seed)`: dùng `OfflineAudioContext` tổng hợp nhạc theo `mood` + SFX theo `events` thành một `AudioBuffer` (dùng khi xem trên trang và khi quay video trong trình duyệt). Bản Python tương ứng (chất lượng cao hơn) là `tools/audio.py`.
+
+### `src/main.js` — khởi động trang
+- `bootCapture()`: nạp kịch bản (`toan-ly`, `gioi-kho`, `example` hoặc `stories/<id>.json`) + `timing/<id>.json`, mở `window.renderFrame`, `window.sfx`, `window.lines` cho tools/.
+- `bootStudio()`: giao diện xưởng phim — danh sách kịch bản (mẫu + đã lưu), phát/tua, giọng đọc trực tiếp (`claude.use('tts')`), quay video (`MediaRecorder` + `claude.use('downloads')`), viết kịch bản (`claude.use('sample')`), mô phỏng, hàng loạt, bình luận, số liệu kênh và bài học (`claude.use('db')`: `stories/`, `metrics/`, `lessons/main`), đổi hook, bản tiếng Anh.
+
+### `src/scenarios/` — kịch bản viết tay đời đầu
+`toan-ly.js`, `gioi-kho.js` viết thẳng ở định dạng scenario của engine (máy quay, nhóm, đạo cụ từng giây). Hữu ích để xem engine hoạt động ở mức thấp nhất; kịch bản mới nên viết bằng story JSON.
+
+## 3. Công cụ (`tools/`)
+
+| File | Việc | Ghi chú |
+|---|---|---|
+| `common.py`, `env.sh` | Đường dẫn gốc repo, cổng server, cách mở Chromium | Biến môi trường: `GSS_PORT` (8123), `CHROME_PATH`, `GSS_GPU=1` (dùng GPU thật thay SwiftShader), `GSS_TTS_MODEL`, `PYTHON` |
+| `shot.py` | Chụp vài khung hình để duyệt | `python tools/shot.py <id> 3,20,45 /tmp/thu` |
+| `dumplines.py` | Lấy danh sách câu thoại + thời điểm bắt đầu từ kịch bản đã biên dịch | → `timing/<id>.lines.json` |
+| `vo.py` | Giọng đọc tạm (sherpa-onnx, Piper vi_VN) từng câu, tự tăng tốc nếu dài | → `audio/<id>_vo.wav`, `timing/<id>.json` |
+| `make_job.py` | Tạo job cho VieNeu | → `vieneu/jobs/<id>.json` |
+| `vo_from_wavs.py` | Nhập file giọng VieNeu (zip/thư mục), căn phụ đề theo độ dài thật | ffmpeg `atempo` nếu câu quá dài |
+| `capture.py` | Quay từng cảnh: `renderFrame(t)` → JPEG → ffmpeg H.264 → `render/<id>/sNN.mp4`; tham số thứ 2 = chỉ quay vài cảnh | ~0,35–0,5 s/khung trên CPU |
+| `audio.py` | Nhạc theo mood (Karplus-Strong, bass, trống) + SFX + tiếng líu ríu + giọng đọc, ducking | → `render/<id>/mix.wav` |
+| `final.sh` | Ghép cảnh + âm thanh, chuẩn hóa -14 LUFS | → `out/<tên>.mp4` |
+| `make_video.sh` | Toàn bộ pipeline | |
+| `finish_vieneu.sh` | Pipeline với giọng VieNeu | |
+| `make_variants.sh` | Thử nhiều hook từ `variants` | chỉ quay lại cảnh 0–1 |
+| `batch.sh`, `caption.py` | Chạy lô + caption TikTok/Shorts/Reels + bình luận ghim | |
+| `compile_long.sh` | Bản YouTube 16:9: thẻ "Phần N" + video dọc trên nền mờ + file chương | đối số `file.mp4::Tiêu đề` (đường dẫn tính từ gốc repo) |
+| `sim.mjs` | Chạy mô phỏng từ dòng lệnh | `npm run sim -- stories/sim-config.example.json` |
+| `download_model.sh` | Tải mô hình giọng tạm | |
+
+## 4. Mở rộng thường gặp
+
+- **Thêm hành động nhân vật**: thêm `case 'ten':` trong `computeCrowd` (`src/engine.js`) đặt các trường `pose`, thêm vào `ACTIONS` (`src/story.js`) và prompt.
+- **Thêm thảm họa**: (1) đạo cụ/hiệu ứng trong `props.js` hoặc tham số cảnh trong `engine.js`; (2) nhánh `if (ev.has('ten'))` trong `compileStory` đặt thời điểm, `slowmo`, `punch`, `panicAt`; (3) âm thanh trong `sfxEvents` + `tools/audio.py` + `src/audio.js`; (4) thêm vào regex `DISASTER`, prompt, và (tuỳ chọn) `HAZ` của `simulate.js`.
+- **Đổi khung thời gian**: hằng số `MIDDLE, HOOK, TEASER, END` trong `src/story.js` (tổng phải bằng 60 nếu muốn video 60 s).
+- **Đổi độ phân giải/fps**: `W, H` trong `src/hud.js`, `FPS` trong `tools/capture.py`.
+- **Kiểm tra nhanh sau khi sửa**: `npm run build && npm run serve`, rồi `python tools/shot.py <id> <các mốc giây> /tmp/thu` và xem ảnh.
+
+## 5. Lưu ý kỹ thuật
+
+- Mọi chuyển động phải là hàm của thời gian (`tau`/`t`) và `hash()` — không dùng `Math.random()` trong engine, nếu không mỗi lần quay sẽ khác nhau và quay lại một cảnh sẽ không khớp.
+- `capture.py` mở trang với SwiftShader (render bằng CPU) để chạy được trên máy chủ không có GPU; trên máy có GPU đặt `GSS_GPU=1` để nhanh hơn nhiều.
+- Chữ trên hình dùng font Baloo 2 (có tiếng Việt) và Noto Color Emoji cho emoji; trên máy thiếu emoji font, emoji sẽ hiện ô vuông.
+- Trang web dùng three.js từ CDN (`web/index.html`, importmap) — phiên bản phải khớp `package.json` (0.187.0).
