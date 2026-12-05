@@ -593,7 +593,15 @@ function setupMachine() {
     if (!confirm('Tải bản mới nhất từ GitHub rồi khởi động lại phần mềm? Kịch bản và video của bạn được giữ nguyên.')) return;
     try {
       await local.call('update', { method: 'POST', body: '{}' }); $('pc-note').textContent = '⬆️ Đang tải bản mới… trang sẽ tự tải lại khi xong.';
-      const wait = setInterval(async () => { try { const i = await local.call('info'); if (i.boot !== localSrv.boot) location.replace('/web/khoi-dong.html'); else if (i.update?.state === 'error') { clearInterval(wait); $('pc-note').textContent = '❌ Cập nhật lỗi: ' + i.update.error; } } catch (e) { } }, 2000);
+      const wait = setInterval(async () => {
+        try {
+          const i = await local.call('info'), u = i.update || {};
+          if (i.boot !== localSrv.boot) location.replace('/web/khoi-dong.html');
+          else if (u.state === 'error') { clearInterval(wait); $('pc-note').textContent = '❌ Cập nhật lỗi: ' + u.error; }
+          else if (u.state === 'uptodate') { clearInterval(wait); $('pc-note').textContent = '✅ ' + u.msg; }
+          else if (u.msg) $('pc-note').textContent = '⬆️ ' + u.msg + ' — trang sẽ tự tải lại khi xong.';
+        } catch (e) { }
+      }, 1500);
     } catch (e) { $('pc-note').textContent = '❌ ' + errText(e); }
   };
   $('pc-quit').onclick = async () => {

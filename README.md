@@ -38,7 +38,7 @@ File này tự làm hết:
 4. Trang tự chuyển sang **xưởng phim**. Mọi việc đều bấm trên trang, không cần gõ lệnh:
    - **⚙️ Cài đặt**: API key Claude, giọng xem trước, giọng VieNeu (nghe thử).
    - Dưới kịch bản: **🎬 Xuất MP4 — giọng VieNeu** · **Xuất nhanh (giọng tạm)** · **🔀 Xuất tất cả hook (A/B)**.
-   - **🖥 Máy của bạn**: hàng đợi (xem tiến độ, xoá video đang chờ) · 📚 xuất nhiều video một lúc · 🎞 danh sách video đã xuất (xem, tải, caption) · 📺 ghép bản YouTube 16:9 · 📂 mở thư mục video · ⬆️ cập nhật từ GitHub (giữ kịch bản) · 🔧 kiểm tra/cài lại · ⏻ tắt phần mềm · 📜 nhật ký.
+   - **🖥 Máy của bạn**: hàng đợi (xem tiến độ, xoá video đang chờ) · 📚 xuất nhiều video một lúc · 🎞 danh sách video đã xuất (xem, tải, caption) · 📺 ghép bản YouTube 16:9 · 📂 mở thư mục video · ⬆️ cập nhật từ GitHub (giữ kịch bản; thư mục tải bằng `git clone` thì tự cập nhật bằng git, không xung đột với `git pull`) · 🔧 kiểm tra/cài lại · ⏻ tắt phần mềm · 📜 nhật ký.
 
 Từ lần thứ 2 trên Windows, phần mềm **chạy ngầm** (không hiện cửa sổ đen); bấm đúp CHAY_GAME khi đang chạy chỉ mở lại trình duyệt. Tự tắt sau 20 phút không mở trang (nếu không có video đang xuất). Nhật ký: `.runtime/nhat-ky.txt` (mỗi dòng có ngày giờ) hoặc trang **📜 Xem nhật ký** (`/web/nhat-ky.html`): theo dõi trực tiếp, lọc ❌ lỗi / ⚠️ cảnh báo / ⏳ tiến độ, tìm kiếm không cần gõ dấu, nhảy tới lỗi, xem cả file gồm các lần chạy trước, chép hoặc tải .txt để gửi cho Claude. Lần đầu (và trên Mac) vẫn có một cửa sổ dòng lệnh để hiện log — chỉ cần để đó, không phải gõ gì.
 
