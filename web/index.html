@@ -43,6 +43,19 @@ details.more textarea{min-height:80px;margin-top:6px}
 .mgrid input,.mgrid select{min-height:40px;border:2px solid var(--ink);border-radius:10px;padding:4px 8px;font-size:16px;background:#fff;color:var(--ink)}
 @media(max-width:600px){.mgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 #m-list p{margin:4px 0;font-size:14px}#lessons{margin:6px 0 0;padding-left:20px;font-size:15px}
+#settings{margin-bottom:18px}#settings>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;min-height:44px}#settings>summary::-webkit-details-marker{display:none}
+#settings>summary h2{margin:0}#settings>summary::after{content:"▾";margin-left:auto;font-weight:800;color:var(--shell)}#settings[open]>summary::after{content:"▴"}
+.badge{font-size:14px;font-weight:700;background:rgba(255,255,255,.1);border-radius:999px;padding:2px 12px}
+.set{border-top:1px dashed rgba(255,255,255,.2);margin-top:12px;padding-top:10px}.set h3{margin:0 0 4px;font-size:18px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted);margin-top:8px}
+.field input,.field select{min-height:44px;border:3px solid var(--ink);border-radius:12px;padding:4px 10px;font-size:16px;background:#fff;color:var(--ink);width:100%}
+.keyrow{display:flex;gap:6px}.keyrow input{flex:1}.keyrow .btn{padding:4px 10px}
+.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:10px}@media(max-width:600px){.two{grid-template-columns:minmax(0,1fr)}}
+.field input[type=range]{border:0;background:transparent;padding:0;accent-color:var(--shell)}
+.how{margin-top:8px;font-size:14px}.how summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center}.how ol{margin:4px 0;padding-left:20px}.how a{color:var(--shell)}
+.note{font-size:14px;color:var(--muted);margin:6px 0 0}.note[data-kind=ok]{color:#7dff9e}.note[data-kind=err]{color:#ffb3b3}
+#vn-audio{width:100%;margin-top:8px}
+#job{margin-top:10px;background:rgba(255,210,63,.1);border:2px solid var(--shell);border-radius:14px;padding:8px 12px;font-size:15px}
 #status{margin:10px 0 0;font-size:15px;color:var(--muted);min-height:24px}
 #status[data-kind=ok]{color:#7dff9e}#status[data-kind=err]{color:#ffb3b3}
 h2{font-size:22px;margin:0 0 8px;line-height:1.15}
@@ -60,6 +73,45 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
   <section>
     <h1>Game So Sánh — xưởng phim chibi 3D</h1>
     <p class="lede">Nhập ý tưởng bất kỳ. Claude viết kịch bản 60 giây, game tự dựng đảo, nhân vật, đạo cụ rồi diễn theo kịch bản.</p>
+    <details class="card" id="settings">
+      <summary><h2>⚙️ Cài đặt</h2><span id="ai-badge" class="badge"></span></summary>
+      <section class="set" aria-labelledby="set-ai">
+        <h3 id="set-ai">🤖 Kết nối Claude</h3>
+        <p class="note" id="ai-mode"></p>
+        <form id="key-form" autocomplete="off">
+          <label class="field">API key Claude
+            <span class="keyrow"><input id="api-key" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="sk-ant-api03-…"><button id="key-eye" type="button" class="btn" aria-label="Hiện/ẩn key" aria-pressed="false">👁</button></span>
+          </label>
+          <label class="field">Model<select id="api-model"></select><input id="api-model-other" type="text" spellcheck="false" placeholder="vd: claude-sonnet-5-5" hidden></label>
+          <label class="tog"><input type="checkbox" id="key-remember"> Nhớ key trên máy này (bỏ chọn = chỉ dùng trong tab này)</label>
+          <div class="row"><button id="key-save" class="btn primary" type="submit">💾 Lưu &amp; kiểm tra</button><button id="key-clear" class="btn" type="button">🗑 Xoá key</button></div>
+          <p id="key-status" class="note" role="status" aria-live="polite"></p>
+        </form>
+        <details class="how"><summary>▸ Cách lấy API key (5 phút)</summary><ol>
+          <li>Vào <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>, đăng nhập (tài khoản API tách riêng với gói Claude Pro).</li>
+          <li><b>Plans &amp; Billing</b> → nạp tín dụng (vd 5 USD — đủ cho rất nhiều kịch bản).</li>
+          <li><b>API Keys</b> → <b>Create Key</b>, đặt tên "Game So Sánh", bấm chép key (chỉ hiện 1 lần).</li>
+          <li>Dán vào ô trên → <b>Lưu &amp; kiểm tra</b>.</li>
+        </ol><p class="note">Key chỉ lưu trong trình duyệt của máy này và chỉ gửi tới api.anthropic.com. Đừng bật "Nhớ key" trên máy dùng chung. Có thể đặt giới hạn chi tiêu trong console (Limits).</p></details>
+      </section>
+      <section class="set" id="live-box" aria-labelledby="set-live">
+        <h3 id="set-live">🔊 Giọng xem trước trên trang</h3>
+        <div class="two">
+          <label class="field">Giọng<select id="live-voice"></select></label>
+          <label class="field">Tốc độ <output id="live-rate-v"></output><input id="live-rate" type="range" min="0.8" max="1.4" step="0.05"></label>
+        </div>
+        <div class="row"><button id="live-test" class="btn" type="button">▶ Nghe thử</button></div>
+        <p class="note" id="live-note"></p>
+      </section>
+      <section class="set" aria-labelledby="set-vn">
+        <h3 id="set-vn">🎙 Giọng xuất video (VieNeu-TTS)</h3>
+        <label class="field">Giọng đọc trong video MP4<select id="vn-voice"></select></label>
+        <p class="note" id="vn-desc"></p>
+        <div class="row"><button id="vn-test" class="btn" type="button">▶ Nghe thử giọng này</button></div>
+        <audio id="vn-audio" controls hidden></audio>
+        <p class="note" id="vn-note" role="status" aria-live="polite"></p>
+      </section>
+    </details>
     <div class="card">
       <label for="idea" class="label" style="margin-top:0;display:block">Ý tưởng của bạn</label>
       <textarea id="idea" placeholder="Ví dụ: 50 bác sĩ vs 50 kỹ sư bị kẹt trên đảo hoang. 1 năm sau bên nào sống sót tốt hơn?"></textarea>
@@ -83,6 +135,8 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
       <div id="list"></div>
       <div id="script"></div>
       <div class="row"><button id="variant" class="btn" hidden>🔀 Hook</button><button id="english" class="btn" hidden>🇬🇧 Bản tiếng Anh</button><button id="copy" class="btn" hidden>📋 Chép kịch bản JSON</button></div>
+      <div class="row"><button id="export-vn" class="btn primary" hidden>🎬 Xuất MP4 — giọng VieNeu</button><button id="export-tam" class="btn" hidden>🎬 Xuất nhanh (giọng tạm)</button></div>
+      <div id="job" role="status" aria-live="polite" hidden><span id="job-text"></span> <button id="job-open" class="btn" hidden>📂 Mở thư mục video</button></div>
     </div>
     <div class="card" id="metrics-card" style="margin-top:18px">
       <h2>📈 Số liệu kênh &amp; bài học</h2>

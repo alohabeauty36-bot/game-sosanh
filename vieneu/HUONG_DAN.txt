@@ -13,4 +13,7 @@ LÀM GIỌNG ĐỌC VIENEU-TTS CHO VIDEO GAME SO SÁNH
        tools/finish_vieneu.sh <id> vieneu/giong_<id>.zip "<Ten video>.mp4"
    hoặc gửi file giong_<id>.zip vào chat để Claude ghép.
 
+Nghe thử 1 giọng:   python nghe_thu.py "Hải Đăng" mau.wav
+Danh sách giọng có sẵn trong giong.json (cũng hiện trong ⚙️ Cài đặt của trang xưởng phim).
+
 Tạo job cho kịch bản mới: từ thư mục gốc repo chạy  python tools/make_job.py <id>

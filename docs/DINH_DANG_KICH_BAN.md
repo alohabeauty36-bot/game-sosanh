@@ -20,6 +20,7 @@ Một file trong `stories/<id>.json`. Trình biên dịch `src/story.js` kiểm 
 | `credit` | chuỗi | "@tên" khán giả gợi ý ý tưởng → huy hiệu "💡 Ý tưởng của …" |
 | `caption`, `hashtags` | chuỗi, mảng | Dùng cho `tools/caption.py` |
 | `variants` | mảng `{name, climax?, teaser?, hook?}` | Phương án mở đầu khác cho A/B (`tools/make_variants.sh`) |
+| `voice` | tên giọng VieNeu (xem `vieneu/giong.json`) | Giọng mặc định khi xuất bằng VieNeu (menu mục 3/5, nút 🎬 trên trang) |
 | `sim` | `{runs, winRate, timeline}` | Kết quả mô phỏng (từ `simulate()`); có trường này thì số liệu cảnh lấy theo mô phỏng |
 
 ## Phe (`teams.X`)

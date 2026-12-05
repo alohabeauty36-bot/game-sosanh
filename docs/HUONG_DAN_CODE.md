@@ -89,9 +89,18 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 ### `src/audio.js` — âm thanh trong trình duyệt
 - `renderSoundtrack(duration, events, seed)`: dùng `OfflineAudioContext` tổng hợp nhạc theo `mood` + SFX theo `events` thành một `AudioBuffer` (dùng khi xem trên trang và khi quay video trong trình duyệt). Bản Python tương ứng (chất lượng cao hơn) là `tools/audio.py`.
 
+### `src/ai.js` — kết nối Claude, giọng đọc, lưu trữ (trong và ngoài Claude)
+- `apiSampler(key, model)`: gọi Messages API trực tiếp từ trình duyệt (header `anthropic-dangerous-direct-browser-access`), stream để báo tiến độ, `json()` bóc JSON khỏi câu trả lời (`parseJson`). `testKey()` gửi 1 yêu cầu nhỏ để kiểm tra key/model. Lỗi 401/429/529/hết tín dụng được đổi thành câu tiếng Việt (`err.code`: `bad_key`, `rate_limited`, `billing`, `network`…).
+- `apiKey`, `prefs`: key (localStorage nếu "Nhớ key", không thì sessionStorage) và tuỳ chọn `{model, rate, liveVoice, exportVoice}` trong `localStorage['gss.prefs']`.
+- `claudeTTS()` / `browserTTS()`: cùng giao diện `speak(lines) · stop() · onLine · onState` — bản Claude chèn `voice`/`rate`, bản trình duyệt dùng Web Speech API (ưu tiên giọng `vi-*`).
+- `claudeStore(db)` / `localStore()`: `listStories · putStory · getLessons · setLessons · listMetrics · putMetric`.
+- `local.call()`: gọi API nội bộ của `tools/gss.py` (header `X-GSS: 1`).
+- `MODELS`: danh sách model trong ô chọn — sửa ở đây khi có model mới.
+
 ### `src/main.js` — khởi động trang
 - `bootCapture()`: nạp kịch bản (`toan-ly`, `gioi-kho`, `example` hoặc `stories/<id>.json`) + `timing/<id>.json`, mở `window.renderFrame`, `window.sfx`, `window.lines` cho tools/.
-- `bootStudio()`: giao diện xưởng phim — danh sách kịch bản (mẫu + đã lưu), phát/tua, giọng đọc trực tiếp (`claude.use('tts')`), quay video (`MediaRecorder` + `claude.use('downloads')`), viết kịch bản (`claude.use('sample')`), mô phỏng, hàng loạt, bình luận, số liệu kênh và bài học (`claude.use('db')`: `stories/`, `metrics/`, `lessons/main`), đổi hook, bản tiếng Anh.
+- `bootStudio()`: giao diện xưởng phim — danh sách kịch bản (mẫu + đã lưu), phát/tua, giọng đọc trực tiếp, quay video (`MediaRecorder`), viết kịch bản, mô phỏng, hàng loạt, bình luận, số liệu kênh và bài học, đổi hook, bản tiếng Anh. Trong Claude dùng `claude.use('sample'|'tts'|'db'|'downloads')`; ngoài Claude dùng các bản thay thế trong `src/ai.js`.
+- Thẻ **⚙️ Cài đặt** (`setupApiForm`, `setupVoiceForm`): API key + model, giọng xem trước + tốc độ, giọng VieNeu xuất video (nghe thử qua `/api/voice-sample`). Khi trang mở qua `gss.py`, hiện nút **🎬 Xuất MP4** (`exportVideo` → `/api/export`, theo dõi bằng `/api/job`).
 
 ### `src/scenarios/` — kịch bản viết tay đời đầu
 `toan-ly.js`, `gioi-kho.js` viết thẳng ở định dạng scenario của engine (máy quay, nhóm, đạo cụ từng giây). Hữu ích để xem engine hoạt động ở mức thấp nhất; kịch bản mới nên viết bằng story JSON.
@@ -101,6 +110,8 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 | File | Việc | Ghi chú |
 |---|---|---|
 | `gss.py` | **Trình chạy 1 chạm** (được `CHAY_GAME.bat` / `CHAY_GAME.command` gọi): tạo `.venv` rồi tự chạy lại trong đó; kiểm tra/cài thư viện Python (+ Visual C++ Runtime trên Windows nếu thiếu), Node.js và ffmpeg bản riêng vào `.runtime/`, `npm install` + build, trình duyệt quay (Chromium → Edge → Chrome, kiểm tra WebGL thật), mô hình giọng; lưu trạng thái ở `.runtime/settings.json` để lần sau chỉ kiểm tra nhanh; server web nội bộ; menu và các lệnh `make`, `vieneu`, `ab`, `web`, `setup`, `update` (pipeline viết lại bằng Python nên chạy được trên Windows không cần bash) | Lệnh: `python tools/gss.py [lệnh]` |
+| API nội bộ của `gss.py` | Trang web gọi khi mở qua `CHAY_GAME`: `GET /api/info`, `POST /api/export {story, engine: vieneu\|tam, voice}` (lưu `stories/<slug>.json` rồi xuất trong luồng nền, mỗi lúc 1 việc), `GET /api/job`, `GET /api/voice-sample?voice=…` (`vieneu/nghe_thu.py`, cache ở `.runtime/giong_mau/`), `POST /api/open-out` | Chỉ nhận yêu cầu có header `X-GSS: 1` và Host/Origin là localhost |
+| `vieneu/giong.json` | 25 giọng VieNeu v3 Turbo `{name, gender, region, style, featured}` — menu và trang web cùng đọc | Lấy từ `voices_v3_turbo.json` của gói `vieneu` |
 | `common.py`, `env.sh` | Đường dẫn gốc repo, cổng server, cách mở Chromium | Biến môi trường: `GSS_PORT` (8123), `CHROME_PATH`, `GSS_GPU=1` (dùng GPU thật thay SwiftShader), `GSS_TTS_MODEL`, `PYTHON` |
 | `shot.py` | Chụp vài khung hình để duyệt | `python tools/shot.py <id> 3,20,45 /tmp/thu` |
 | `dumplines.py` | Lấy danh sách câu thoại + thời điểm bắt đầu từ kịch bản đã biên dịch | → `timing/<id>.lines.json` |

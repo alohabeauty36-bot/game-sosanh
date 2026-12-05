@@ -19,7 +19,7 @@ Phần mềm làm video short 60 giây cho kênh TikTok **"Game So Sánh"**: t�
 | Âm thanh | Nhạc đổi theo không khí (vui/căng/buồn/hoành tráng), ~25 SFX tổng hợp, tiếng líu ríu cho bong bóng thoại, giọng đọc tạm offline hoặc VieNeu-TTS |
 | Mô phỏng | Monte Carlo 1.000 lần theo đặc điểm từng phe → tỉ lệ thắng + diễn biến thật làm nội dung video |
 | Sản xuất | Thử nhiều hook (A/B), chạy theo lô, caption TikTok/Shorts/Reels, bản YouTube 16:9 ghép nhiều video có chương, bản tiếng Anh |
-| Trang web | "Xưởng phim" chạy trong Claude: nhập ý tưởng → Claude viết kịch bản → xem game diễn, quay video, lọc ý tưởng từ bình luận, nhập số liệu kênh để AI rút bài học |
+| Trang web | "Xưởng phim": nhập ý tưởng → Claude viết kịch bản → xem game diễn, quay video, lọc ý tưởng từ bình luận, nhập số liệu kênh để AI rút bài học. Chạy trong Claude, hoặc ngoài Claude với API key riêng; ⚙️ Cài đặt có chọn giọng xem trước, chọn/nghe thử 25 giọng VieNeu và nút xuất MP4 thẳng từ trang |
 
 ## Chạy bằng 1 file (khuyên dùng)
 
@@ -86,11 +86,22 @@ python lam_giong.py jobs/toan-ly-v2.json --voice "Thiện Minh"   # -> giong_toa
 cd .. && tools/finish_vieneu.sh toan-ly-v2 vieneu/giong_toan-ly-v2.zip "Toan vs Ly (VieNeu).mp4"
 ```
 
-`python lam_giong.py --list` để xem 25 giọng Bắc/Trung/Nam. Phụ đề được căn lại theo độ dài thật của từng câu.
+`python lam_giong.py --list` để xem 25 giọng Bắc/Trung/Nam (danh sách cũng nằm trong `vieneu/giong.json`, dùng chung cho menu và trang web). Phụ đề được căn lại theo độ dài thật của từng câu.
+
+Cách dễ nhất: mở xưởng phim qua `CHAY_GAME` → **⚙️ Cài đặt → Giọng xuất video**, chọn giọng, bấm **▶ Nghe thử giọng này**, rồi bấm **🎬 Xuất MP4** dưới kịch bản — máy tự cài VieNeu (lần đầu), tạo giọng và xuất video vào `out/`. Giọng đã chọn được ghi vào kịch bản (trường `voice`) nên menu mục 3 và mục 5 cũng tự chọn sẵn giọng đó.
 
 ## Trang "xưởng phim" (web/)
 
-`npm run build:web` tạo `web/dist/game.js`. `web/index.html` tải three.js từ jsDelivr và font từ Google Fonts. Các nút gọi Claude (viết kịch bản, mô phỏng, lọc bình luận, rút bài học, dịch), giọng đọc trực tiếp, lưu file và cơ sở dữ liệu dùng API `window.claude.use(...)` của Claude artifacts — khi mở trang ngoài Claude, các nút đó tự ẩn/tắt, phần xem game vẫn chạy. Muốn có nhạc/giọng sẵn cho các video mẫu, đặt `audio/<id>.mp3` và `timing/<id>.json` vào `web/`.
+`npm run build:web` tạo `web/dist/game.js`. `web/index.html` tải three.js từ jsDelivr và font từ Google Fonts. Trang chạy được ở cả hai nơi:
+
+| Mở ở đâu | Viết kịch bản bằng Claude | Giọng đọc khi xem | Lưu dữ liệu | Xuất MP4 |
+|---|---|---|---|---|
+| Trong Claude (artifact) | `claude.use('sample')`, không cần key | Giọng Claude (buttery/airy/glassy/rounded) | `claude.use('db')` | Quay trong trình duyệt |
+| Ngoài Claude — `CHAY_GAME` mục 1 hoặc `npm run dev` | **API key** nhập ở ⚙️ Cài đặt, gọi thẳng `api.anthropic.com` | Giọng tiếng Việt của trình duyệt/Windows | `localStorage` | Nút 🎬 Xuất MP4 (giọng VieNeu hoặc giọng tạm) gọi `tools/gss.py` |
+
+**Cài API key:** vào [console.anthropic.com](https://console.anthropic.com/settings/keys) → nạp tín dụng (*Plans & Billing*) → *API Keys* → *Create Key*; dán vào ⚙️ Cài đặt → **Lưu & kiểm tra** (trang gửi 1 yêu cầu nhỏ để thử key). Chọn model: Sonnet 5.5 (mặc định), Opus 5.5 hoặc Haiku 5.5. Key chỉ lưu trong trình duyệt của máy đó (bỏ chọn "Nhớ key" để chỉ giữ trong tab) và chỉ gửi tới `api.anthropic.com`.
+
+Muốn có nhạc/giọng sẵn cho các video mẫu, đặt `audio/<id>.mp3` và `timing/<id>.json` vào `web/`.
 
 ## Cấu trúc thư mục
 
@@ -101,7 +112,7 @@ src/                  engine game (Three.js) + trình biên dịch kịch bản 
 stories/              kịch bản ở định dạng "story JSON" (định dạng chính)
 tools/                quay video, giọng đọc, âm thanh, A/B, lô, caption, bản YouTube; gss.py = trình chạy 1 chạm
 CHAY_GAME.bat         bấm đúp để tự cài + mở menu (Windows); CHAY_GAME.command cho Mac/Linux
-vieneu/               script tạo giọng VieNeu-TTS trên máy bạn
+vieneu/               script tạo giọng VieNeu-TTS trên máy bạn + giong.json (25 giọng)
 web/                  trang xưởng phim đăng lên Claude
 docs/                 hướng dẫn code và định dạng kịch bản
 ```
