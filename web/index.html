@@ -53,6 +53,9 @@ details.more textarea{min-height:80px;margin-top:6px}
 .two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:10px}@media(max-width:600px){.two{grid-template-columns:minmax(0,1fr)}}
 .field input[type=range]{border:0;background:transparent;padding:0;accent-color:var(--shell)}
 .how{margin-top:8px;font-size:14px}.how summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center}.how ol{margin:4px 0;padding-left:20px}.how a{color:var(--shell)}
+.free-steps{margin:6px 0;padding-left:22px;font-size:15px}.free-steps li{margin:2px 0}
+#p-paste,#p-text{min-height:110px;margin-top:8px;font:13px/1.4 ui-monospace,Consolas,monospace}
+.linkbtn{display:inline-flex;align-items:center;text-decoration:none}
 .note{font-size:14px;color:var(--muted);margin:6px 0 0}.note[data-kind=ok]{color:#7dff9e}.note[data-kind=err]{color:#ffb3b3}
 #vn-audio{width:100%;margin-top:8px}
 #pc-card h3{margin:16px 0 6px;font-size:18px}
@@ -144,6 +147,18 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
       </details>
       <div class="row"><button id="gen" class="btn primary">✨ Viết kịch bản &amp; chơi</button><label class="tog"><input type="checkbox" id="simulate"> 🎲 Mô phỏng 1.000 lần trước</label><label class="tog"><input type="checkbox" id="review"> 🎬 Đạo diễn duyệt &amp; nâng cấp</label></div>
       <p id="status" role="status" aria-live="polite"></p>
+      <details class="more" id="free-box"><summary>🆓 Viết kịch bản bằng ChatGPT (không tốn tiền API)</summary>
+        <ol class="free-steps">
+          <li>Nhập ý tưởng ở trên rồi bấm <b>📋 Chép prompt</b>.</li>
+          <li>Mở ChatGPT (hoặc Gemini…), dán vào ô chat rồi gửi.</li>
+          <li>Bấm <b>Copy code</b> ở khối JSON ChatGPT trả về, dán vào ô dưới đây, bấm <b>📥 Nhập kịch bản</b>.</li>
+        </ol>
+        <div class="row"><button id="p-copy" class="btn primary" type="button">📋 Chép prompt viết kịch bản</button><a class="btn linkbtn" href="https://chatgpt.com/" target="_blank" rel="noopener">↗ Mở ChatGPT</a></div>
+        <textarea id="p-text" readonly hidden aria-label="Prompt để chép"></textarea>
+        <textarea id="p-paste" placeholder="Dán câu trả lời của ChatGPT vào đây (cả khối ```json … ``` cũng được)…" aria-label="Câu trả lời của ChatGPT"></textarea>
+        <div class="row"><button id="p-import" class="btn primary" type="button">📥 Nhập kịch bản &amp; chơi</button><button id="p-review" class="btn" type="button" title="Gửi kịch bản đang mở cho ChatGPT chấm điểm và viết lại hay hơn">🎬 Chép prompt đạo diễn duyệt</button></div>
+        <p class="note" id="p-note" role="status" aria-live="polite">Cách này không dùng API key. Chưa hỗ trợ "🎲 Mô phỏng 1.000 lần" (bước đó cần Claude API).</p>
+      </details>
       <details class="more"><summary>📚 Làm hàng loạt</summary>
         <textarea id="batch" placeholder="Mỗi dòng một ý tưởng (tối đa 10)…"></textarea>
         <div class="row"><button id="batch-go" class="btn">📚 Viết tất cả kịch bản</button></div>

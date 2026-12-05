@@ -87,6 +87,7 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 - `directorReviewRequest(story, {bible})`: bước 2 — đạo diễn chấm 6 tiêu chí rồi trả về bản viết lại tốt hơn (+ `review`, `notes`). Trang bật bằng ô "🎬 Đạo diễn duyệt & nâng cấp" (mặc định bật) hoặc nút "🎬 Đạo diễn nâng cấp" cho kịch bản có sẵn.
 - `buildRequest(…, {bible})`: chèn "Nhân vật & bối cảnh cố định của kênh" người dùng nhập (lưu ở `prefs.bible`).
 - `buildRequest(idea, {sim, credit, lessons})`: ghép ý tưởng + kết quả mô phỏng + tên khán giả + bài học từ số liệu kênh.
+- `externalRequest(idea, o)` / `externalReviewRequest(story, o)`: như `buildRequest` / `directorReviewRequest` + `EXTERNAL_TAIL` (dặn ChatGPT/AI khác trả đúng một khối ```json hợp lệ) — cho thẻ "🆓 Viết kịch bản bằng ChatGPT".
 - `simSetupRequest`, `commentsRequest`, `lessonsRequest`, `translateRequest`: các bước phụ (chấm đặc điểm phe, lọc bình luận, rút bài học, dịch sang tiếng Anh).
 
 ### `src/audio.js` — âm thanh trong trình duyệt
@@ -97,7 +98,8 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 - `storyboardMarkdown`, `storyboardCSV` (có BOM để Excel đọc đúng tiếng Việt). Trang web hiện bảng (nút 🎞), chép Markdown, tải CSV; khi xuất MP4 qua máy, file `<tên video> - phan canh.md` nằm cạnh video.
 
 ### `src/ai.js` — kết nối Claude, giọng đọc, lưu trữ (trong và ngoài Claude)
-- `apiSampler(key, model)`: gọi Messages API trực tiếp từ trình duyệt (header `anthropic-dangerous-direct-browser-access`), stream để báo tiến độ, `json()` bóc JSON khỏi câu trả lời (`parseJson`). `testKey()` gửi 1 yêu cầu nhỏ để kiểm tra key/model. Lỗi 401/429/529/hết tín dụng được đổi thành câu tiếng Việt (`err.code`: `bad_key`, `rate_limited`, `billing`, `network`…).
+- `apiSampler(key, model)`: gọi Messages API trực tiếp từ trình duyệt (header `anthropic-dangerous-direct-browser-access`), stream để báo tiến độ, `json()` bóc JSON khỏi câu trả lời (`parseJson`). `max_tokens` 32.000 (model nào cho ít hơn thì tự hạ theo thông báo lỗi của API); bị cắt (`stop_reason: max_tokens`) thì tự gửi lại một lần kèm yêu cầu viết gọn (`SHORTER`, gọi `onRetry`). Các prompt xin JSON liền một dòng để đỡ tốn token. `testKey()` gửi 1 yêu cầu nhỏ để kiểm tra key/model. Lỗi 401/429/529/hết tín dụng được đổi thành câu tiếng Việt (`err.code`: `bad_key`, `rate_limited`, `billing`, `network`…).
+- `parsePastedJson(text)`: đọc kịch bản người dùng dán từ ChatGPT — bỏ chữ thừa và khối ```json, chấp nhận dấu phẩy thừa/chú thích dòng, báo riêng trường hợp bị thiếu đoạn cuối.
 - `apiKey`, `prefs`: key (localStorage nếu "Nhớ key", không thì sessionStorage) và tuỳ chọn `{model, rate, liveVoice, exportVoice}` trong `localStorage['gss.prefs']`.
 - `claudeTTS()` / `browserTTS()`: cùng giao diện `speak(lines) · stop() · onLine · onState` — bản Claude chèn `voice`/`rate`, bản trình duyệt dùng Web Speech API (ưu tiên giọng `vi-*`).
 - `claudeStore(db)` / `localStore()`: `listStories · putStory · getLessons · setLessons · listMetrics · putMetric`.

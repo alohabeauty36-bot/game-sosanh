@@ -64,6 +64,24 @@ export function parseJson(text) {
   catch (e) { throw new ApiError('bad_json', 'JSON của Claude bị lỗi hoặc bị cắt ngang — thử lại (hoặc chọn model khác).'); }
 }
 
+// Đọc JSON người dùng dán vào (từ ChatGPT/Gemini…): chấp nhận khối ```json, chữ thừa trước/sau, dấu phẩy thừa,
+// chú thích dòng; báo rõ khi bị thiếu đoạn cuối.
+export function parsePastedJson(text) {
+  let s = String(text || '').replace(/^\uFEFF/, '').replace(/\u00A0/g, ' ').trim();
+  const fence = /```(?:json|JSON)?\s*([\s\S]*?)```/.exec(s); if (fence && fence[1].includes('{')) s = fence[1];
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a < 0) throw new ApiError('bad_json', 'Không thấy kịch bản JSON trong đoạn đã dán. Hãy chép cả khối mã ```json mà ChatGPT trả về (nút "Copy code").');
+  const body = b > a ? s.slice(a, b + 1) : s.slice(a);
+  try { return JSON.parse(body); } catch (e) { }
+  const loose = body.replace(/^\s*\/\/.*$/gm, '').replace(/,(\s*[}\]])/g, '$1');
+  try { return JSON.parse(loose); } catch (e) { }
+  // Đếm ngoặc để đoán có bị cắt cụt không
+  let depth = 0, inStr = false, esc = false;
+  for (const c of body) { if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; } else if (c === '"') inStr = true; else if (c === '{' || c === '[') depth++; else if (c === '}' || c === ']') depth--; }
+  if (depth > 0 || inStr) throw new ApiError('bad_json', 'Kịch bản bị thiếu đoạn cuối (ChatGPT viết chưa xong). Nhắn ChatGPT "viết lại gọn hơn, đủ tới dấu } cuối" rồi dán lại.');
+  throw new ApiError('bad_json', 'JSON bị lỗi cú pháp. Nhắn ChatGPT "kiểm tra lại, trả về JSON hợp lệ trong một khối ```json" rồi dán lại.');
+}
+
 // Đọc luồng SSE của Messages API, gọi onText với toàn bộ chữ đã nhận.
 async function streamText(res, onText) {
   const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '', text = '', stop = null;
@@ -83,16 +101,32 @@ async function streamText(res, onText) {
   return { text, stop };
 }
 
+const SHORTER = '\n\nLƯU Ý: lần trước câu trả lời quá dài nên bị cắt ngang. Lần này viết GỌN: JSON liền một dòng, không thụt lề; rút các đoạn mô tả dài (shot.prompt ≤ 300 ký tự, shot.visual ≤ 150 ký tự) còn khoảng một nửa; notes tối đa 2 ý; variants tối đa 1. Giữ đủ mọi trường bắt buộc.';
+
 export function apiSampler(key, model = DEFAULT_MODEL) {
   return {
     kind: 'api', model,
-    async text(prompt, { onText, maxTokens = 16000, signal } = {}) {
-      const res = await post(key, { model, max_tokens: maxTokens, stream: true, messages: [{ role: 'user', content: prompt }] }, signal);
-      return streamText(res, onText);
+    async text(prompt, { onText, maxTokens = 32000, signal } = {}) {
+      let mt = maxTokens;
+      for (;;) {
+        try {
+          const res = await post(key, { model, max_tokens: mt, stream: true, messages: [{ role: 'user', content: prompt }] }, signal);
+          return await streamText(res, onText);
+        } catch (e) {
+          // Model nào cho viết ít hơn thì API báo "max_tokens: 32000 > 8192 …" → hạ xuống đúng mức đó rồi gửi lại.
+          const lim = e?.code === 'api_400' && /max_tokens:\s*\d+\s*>\s*(\d+)/.exec(e.message);
+          if (lim && +lim[1] < mt) { mt = +lim[1]; continue; }
+          throw e;
+        }
+      }
     },
     async json(prompt, opts = {}) {
-      const { text, stop } = await this.text(prompt, opts);
-      if (stop === 'max_tokens') throw new ApiError('too_long', 'Kịch bản quá dài, bị cắt ngang — thử lại.');
+      let { text, stop } = await this.text(prompt, opts);
+      if (stop === 'max_tokens') {   // bị cắt: tự viết lại một lần, gọn hơn
+        opts.onRetry?.();
+        ({ text, stop } = await this.text(prompt + SHORTER, opts));
+        if (stop === 'max_tokens') throw new ApiError('too_long', 'Kịch bản vẫn quá dài dù đã viết gọn — bỏ chọn "🎬 Đạo diễn duyệt & nâng cấp" hoặc rút ngắn ý tưởng rồi thử lại.');
+      }
       return parseJson(text);
     },
   };
