@@ -39,7 +39,7 @@ File này tự làm hết:
    - Dưới kịch bản: **🎬 Xuất MP4 — giọng VieNeu** · **Xuất nhanh (giọng tạm)** · **🔀 Xuất tất cả hook (A/B)**.
    - **🖥 Máy của bạn**: hàng đợi (xem tiến độ, xoá video đang chờ) · 📚 xuất nhiều video một lúc · 🎞 danh sách video đã xuất (xem, tải, caption) · 📺 ghép bản YouTube 16:9 · 📂 mở thư mục video · ⬆️ cập nhật từ GitHub (giữ kịch bản) · 🔧 kiểm tra/cài lại · ⏻ tắt phần mềm · 📜 nhật ký.
 
-Từ lần thứ 2 trên Windows, phần mềm **chạy ngầm** (không hiện cửa sổ đen); bấm đúp CHAY_GAME khi đang chạy chỉ mở lại trình duyệt. Tự tắt sau 20 phút không mở trang (nếu không có video đang xuất). Nhật ký: `.runtime/nhat-ky.txt` hoặc 📜 Nhật ký trên trang. Lần đầu (và trên Mac) vẫn có một cửa sổ dòng lệnh để hiện log — chỉ cần để đó, không phải gõ gì.
+Từ lần thứ 2 trên Windows, phần mềm **chạy ngầm** (không hiện cửa sổ đen); bấm đúp CHAY_GAME khi đang chạy chỉ mở lại trình duyệt. Tự tắt sau 20 phút không mở trang (nếu không có video đang xuất). Nhật ký: `.runtime/nhat-ky.txt` (mỗi dòng có ngày giờ) hoặc trang **📜 Xem nhật ký** (`/web/nhat-ky.html`): theo dõi trực tiếp, lọc ❌ lỗi / ⚠️ cảnh báo / ⏳ tiến độ, tìm kiếm không cần gõ dấu, nhảy tới lỗi, xem cả file gồm các lần chạy trước, chép hoặc tải .txt để gửi cho Claude. Lần đầu (và trên Mac) vẫn có một cửa sổ dòng lệnh để hiện log — chỉ cần để đó, không phải gõ gì.
 
 Video xuất ra nằm trong `out/`. Gỡ sạch: xoá thư mục phần mềm (mọi thứ cài thêm nằm trong `.runtime/` và `.venv/`). Cho người rành máy tính: `CHAY_GAME.bat hien` (giữ cửa sổ log), `CHAY_GAME.bat make <id>`, `CHAY_GAME.bat vieneu <id> "Hải Đăng"`, `CHAY_GAME.bat ab <id>`, `CHAY_GAME.bat setup`.
 
@@ -119,7 +119,7 @@ stories/              kịch bản ở định dạng "story JSON" (định dạ
 tools/                quay video, giọng đọc, âm thanh, A/B, lô, caption, bản YouTube; gss.py = trình chạy 1 chạm
 CHAY_GAME.bat         bấm đúp để tự cài + mở trình duyệt (Windows); CHAY_GAME.command cho Mac/Linux
 vieneu/               script tạo giọng VieNeu-TTS trên máy bạn + giong.json (25 giọng)
-web/                  trang xưởng phim (index.html) + trang khởi động/cài đặt (khoi-dong.html)
+web/                  trang xưởng phim (index.html) + trang khởi động/cài đặt (khoi-dong.html) + trang nhật ký (nhat-ky.html)
 docs/                 hướng dẫn code và định dạng kịch bản
 ```
 

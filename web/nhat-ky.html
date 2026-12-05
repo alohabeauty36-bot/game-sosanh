@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>📜 Nhật ký — Game So Sánh</title>
+<style>
+/* Trang xem nhật ký: không cần build. Đọc /api/log?since=… của tools/gss.py để theo dõi trực tiếp,
+   /api/log-file để xem cả file .runtime/nhat-ky.txt (gồm các phiên trước). Mở qua CHAY_GAME. */
+:root{--bg:#1d2a6b;--panel:#26357f;--deep:#0c1030;--shell:#ffd23f;--ink:#1b1b2a;--accent:#ff5d5d;--text:#f4f6ff;--muted:#c3cbef;
+  --err:#ff8a8a;--warn:#ffd23f;--ok:#7dff9e;--work:#8fd3ff;--job:#d9a8ff}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:radial-gradient(circle at 70% 10%,#3346a8 0,var(--bg) 60%) fixed;font:15px/1.45 "Baloo 2",system-ui,"Segoe UI",sans-serif;color:var(--text)}
+body{display:flex;flex-direction:column;padding:12px max(2vw,10px) 10px;gap:10px}
+button,input{font:inherit}
+:focus-visible{outline:3px solid var(--shell);outline-offset:2px}
+.top{background:var(--panel);border:3px solid var(--ink);border-radius:20px;padding:10px 12px;box-shadow:0 5px 0 var(--ink);display:flex;flex-direction:column;gap:8px}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+h1{margin:0;font-size:26px;line-height:1.1;font-weight:800}
+.pill{font-size:14px;font-weight:700;border-radius:999px;padding:2px 12px;background:rgba(255,255,255,.1)}
+.pill[data-s=live]{color:var(--ok)}.pill[data-s=pause]{color:var(--warn)}.pill[data-s=off]{color:#fff;background:#b3261e}.pill[data-s=file]{color:var(--work)}
+#job{margin:0;font-size:14px;color:var(--muted);flex:1 1 260px;overflow-wrap:anywhere}#job b{color:var(--shell)}
+.home{margin-left:auto;color:var(--shell);font-weight:700;text-decoration:none;min-height:36px;display:inline-flex;align-items:center}
+.home:hover{text-decoration:underline}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.btn{min-height:38px;border:3px solid var(--ink);border-radius:12px;padding:2px 12px;font-weight:800;background:#fff;color:var(--ink);cursor:pointer;white-space:nowrap}
+.btn[aria-pressed=true]{background:var(--shell)}
+.btn.warn[aria-pressed=true]{background:var(--accent);color:#fff}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.seg{display:inline-flex}.seg .btn{border-radius:0}.seg .btn:first-child{border-radius:12px 0 0 12px}.seg .btn:last-child{border-radius:0 12px 12px 0;margin-left:-3px}
+.chip{min-height:34px;border:2px solid rgba(255,255,255,.25);background:transparent;color:var(--text);border-radius:999px;padding:0 12px;font-weight:700;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.chip[aria-pressed=true]{background:var(--text);color:var(--ink);border-color:var(--text)}
+.chip small{font-size:12px;opacity:.75;font-variant-numeric:tabular-nums}
+#q{min-height:38px;border:3px solid var(--ink);border-radius:12px;padding:2px 10px;background:#fff;color:var(--ink);width:min(260px,100%)}
+.tog{display:inline-flex;gap:6px;align-items:center;min-height:34px;font-weight:700;font-size:14px;cursor:pointer;color:var(--muted)}.tog input{width:18px;height:18px;accent-color:var(--shell)}
+.sp{flex:1}
+.wrapbox{position:relative;flex:1;min-height:200px;display:flex}
+#out{flex:1;overflow:auto;background:var(--deep);border:3px solid var(--ink);border-radius:16px;padding:8px 0;font:13px/1.55 ui-monospace,"Cascadia Mono",Consolas,"Liberation Mono",monospace;color:#dfe6ff;tab-size:4}
+#out.nowrap .x{white-space:pre}
+.l{display:grid;grid-template-columns:5.6em minmax(0,1fr);gap:10px;padding:0 12px;border-left:4px solid transparent}
+.l:hover{background:rgba(255,255,255,.05)}
+.l .t{color:#6f7bb5;user-select:none;font-variant-numeric:tabular-nums}
+.l .x{white-space:pre-wrap;overflow-wrap:anywhere}
+.l.sub .x{color:#9aa5d6}
+.l[data-lv=err]{border-left-color:var(--err);background:rgba(255,93,93,.09)}.l[data-lv=err] .x{color:var(--err)}
+.l[data-lv=warn]{border-left-color:var(--warn)}.l[data-lv=warn] .x{color:var(--warn)}
+.l[data-lv=ok] .x{color:var(--ok)}
+.l[data-lv=work] .x{color:var(--work)}
+.l[data-lv=job] .x{color:var(--job);font-weight:700}
+.l.sess{margin-top:10px;padding-top:6px;border-top:1px dashed rgba(255,255,255,.25)}
+.l.flash{animation:fl 1.2s ease-out}@keyframes fl{from{background:rgba(255,210,63,.45)}}
+.day{padding:10px 12px 2px;color:var(--shell);font-weight:700;font-family:"Baloo 2",system-ui,sans-serif;font-size:14px}
+.note{padding:4px 12px;color:var(--muted);font-style:italic}
+mark{background:var(--shell);color:var(--ink);border-radius:3px;padding:0 1px}
+.empty{padding:30px 16px;text-align:center;color:var(--muted);font-family:"Baloo 2",system-ui,sans-serif;font-size:16px}
+#newbtn{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:var(--accent);color:#fff;box-shadow:0 4px 0 var(--ink)}
+#foot{font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 14px}
+@media (prefers-reduced-motion:reduce){.l.flash{animation:none}}
+@media (max-width:640px){html,body{height:auto}.wrapbox{flex:none;height:78vh}.l{grid-template-columns:minmax(0,1fr);gap:0}.l .t{font-size:11px}.sp,#bottom{display:none}}
+</style></head>
+<body>
+<header class="top">
+  <div class="head">
+    <h1>📜 Nhật ký</h1>
+    <span id="conn" class="pill" role="status" aria-live="polite">Đang kết nối…</span>
+    <p id="job" aria-live="polite"></p>
+    <a class="home" href="/web/">← Về xưởng phim</a>
+  </div>
+  <div class="bar">
+    <div class="seg" role="group" aria-label="Nguồn nhật ký">
+      <button class="btn" data-src="live" aria-pressed="true" title="Theo dõi trực tiếp phiên đang chạy">🟢 Trực tiếp</button>
+      <button class="btn" data-src="file" aria-pressed="false" title="Cả file .runtime/nhat-ky.txt, gồm các lần chạy trước">📄 Cả file</button>
+    </div>
+    <input id="q" type="search" placeholder="Tìm… (phím /)" aria-label="Tìm trong nhật ký" autocomplete="off">
+    <div class="bar" role="group" aria-label="Lọc theo loại" id="chips">
+      <button class="chip" data-lv="all" aria-pressed="true">Tất cả <small id="n-all">0</small></button>
+      <button class="chip" data-lv="err" aria-pressed="false">❌ Lỗi <small id="n-err">0</small></button>
+      <button class="chip" data-lv="warn" aria-pressed="false">⚠️ Cảnh báo <small id="n-warn">0</small></button>
+      <button class="chip" data-lv="work" aria-pressed="false">⏳ Tiến độ <small id="n-work">0</small></button>
+      <button class="chip" data-lv="ok" aria-pressed="false">✅ Xong <small id="n-ok">0</small></button>
+      <button class="chip" data-lv="job" aria-pressed="false">🎬 Việc <small id="n-job">0</small></button>
+    </div>
+  </div>
+  <div class="bar">
+    <button class="btn warn" id="pause" aria-pressed="false">⏸️ Tạm dừng</button>
+    <button class="btn" id="reload" hidden>🔄 Tải lại file</button>
+    <button class="btn" id="prev-err" title="Lỗi phía trên">⬆ Lỗi trước</button>
+    <button class="btn" id="next-err" title="Lỗi phía dưới">⬇ Lỗi sau</button>
+    <button class="btn" id="bottom">⤓ Xuống cuối</button>
+    <label class="tog"><input type="checkbox" id="sub" checked> Đầu ra lệnh con</label>
+    <label class="tog"><input type="checkbox" id="wrap" checked> Xuống dòng</label>
+    <span class="sp"></span>
+    <button class="btn" id="copy">📋 Chép</button>
+    <button class="btn" id="save">💾 Tải .txt</button>
+    <button class="btn" id="clear" title="Chỉ xoá trên màn hình, file nhật ký vẫn giữ">🧹 Xoá màn hình</button>
+  </div>
+</header>
+<div class="wrapbox">
+  <div id="out" role="log" aria-live="off" aria-label="Nội dung nhật ký" tabindex="0"><p class="empty">Đang tải nhật ký…</p></div>
+  <button class="btn" id="newbtn" hidden>↓ Dòng mới</button>
+</div>
+<div id="foot"><span id="shown"></span><span id="tip">Gặp lỗi khi xuất video? Bấm ❌ Lỗi → 📋 Chép, rồi dán vào chat cho Claude.</span></div>
+<script>
+const $ = id => document.getElementById(id);
+const api = p => fetch('/api/' + p, { headers: { 'X-GSS': '1' } }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r; });
+const LIVE_MAX = 6000, FILE_MAX = 30000;
+const LV = ['err', 'warn', 'work', 'ok', 'job'];
+
+// ---- trạng thái
+let src = 'live', lv = 'all', query = '', showSub = true, paused = false, follow = true, newCount = 0;
+let rows = [], since = null, boot = null, fails = 0, fileRaw = '', pollTimer = null, noApi = false;
+
+// ---- phân loại một dòng
+function classify(x) {
+  if (/❌|Traceback|Exception\b|\b(error|failed|fatal)\b|lỗi|không (được|tạo được|mở được|cài được)/i.test(x)) return 'err';
+  if (/⚠|\bwarn(ing)?\b|cảnh báo|deprecat/i.test(x)) return 'warn';
+  if (/✅|🎉/.test(x)) return 'ok';
+  if (/⏳/.test(x)) return 'work';
+  if (/🌐|🎬|📺|▶▶|⏻/.test(x)) return 'job';
+  return 'info';
+}
+const RE = /^(?:(\d{4}-\d\d-\d\d) )?(\d\d:\d\d:\d\d) ?(.*)$/;
+function parse(line) {
+  const m = RE.exec(line);
+  const d = m ? m[1] || '' : '', t = m ? m[2] : '', x = m ? m[3] : line;
+  return { d, t, x, lv: classify(x), sub: x.startsWith('     '), sess: x.startsWith('▶▶') };
+}
+
+// ---- tìm kiếm không phân biệt hoa/thường và dấu (giữ nguyên độ dài để tô đúng chỗ)
+const fold = s => { let o = ''; for (const c of s) { const b = c === 'đ' || c === 'Đ' ? 'd' : c.normalize('NFD')[0].toLowerCase(); o += b.length === c.length ? b : c.toLowerCase().slice(0, c.length).padEnd(c.length, ' '); } return o; };
+const visible = r => (lv === 'all' || r.lv === lv) && (showSub || !r.sub || r.lv === 'err' || r.lv === 'warn') && (!query || fold(r.x).includes(query));
+
+function lineEl(r) {
+  const div = document.createElement('div'); div.className = 'l' + (r.sub ? ' sub' : '') + (r.sess ? ' sess' : ''); div.dataset.lv = r.lv;
+  const t = document.createElement('span'); t.className = 't'; t.textContent = r.t;
+  const x = document.createElement('span'); x.className = 'x';
+  if (query) {
+    const f = fold(r.x); let i = 0, j;
+    while ((j = f.indexOf(query, i)) >= 0) { x.append(r.x.slice(i, j)); const mk = document.createElement('mark'); mk.textContent = r.x.slice(j, j + query.length); x.append(mk); i = j + query.length; }
+    x.append(r.x.slice(i));
+  } else x.textContent = r.x || ' ';
+  div.append(t, x); return div;
+}
+let lastDay = '';
+function pushRows(list, frag) {
+  let n = 0;
+  for (const r of list) {
+    if (r.note) { const p = document.createElement('div'); p.className = 'note'; p.textContent = r.note; frag.append(p); continue; }
+    if (!visible(r)) continue;
+    if (r.d && r.d !== lastDay) { lastDay = r.d; const h = document.createElement('div'); h.className = 'day'; h.textContent = '📅 ' + new Date(r.d + 'T00:00').toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }); frag.append(h); }
+    frag.append(lineEl(r)); n++;
+  }
+  return n;
+}
+function counts() {
+  const c = { all: 0, err: 0, warn: 0, work: 0, ok: 0, job: 0 };
+  for (const r of rows) if (!r.note) { c.all++; if (c[r.lv] !== undefined) c[r.lv]++; }
+  for (const k in c) $('n-' + k).textContent = c[k].toLocaleString('vi-VN');
+}
+function footer() {
+  const n = $('out').querySelectorAll('.l').length;
+  $('shown').textContent = rows.length ? `Đang hiện ${n.toLocaleString('vi-VN')} / ${rows.filter(r => !r.note).length.toLocaleString('vi-VN')} dòng` : '';
+}
+function render() {
+  const out = $('out'); out.textContent = ''; lastDay = '';
+  const frag = document.createDocumentFragment(); const n = pushRows(rows, frag); out.append(frag);
+  if (!n) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = noApi ? '' : rows.length ? 'Không có dòng nào khớp bộ lọc.' : 'Chưa có dòng nhật ký nào.'; if (!noApi) out.append(p); }
+  counts(); footer(); toBottom();
+}
+function append(list) {
+  if (!list.length) return;
+  if (rows.length + list.length > LIVE_MAX) { rows = rows.concat(list).slice(-LIVE_MAX + 1000); render(); return; }
+  rows.push(...list);
+  const out = $('out'); out.querySelector('.empty')?.remove();
+  const frag = document.createDocumentFragment(); const n = pushRows(list, frag); out.append(frag);
+  counts(); footer();
+  if (follow) toBottom(); else if (n) { newCount += n; $('newbtn').textContent = `↓ ${newCount} dòng mới`; $('newbtn').hidden = false; }
+}
+function toBottom() { const o = $('out'); o.scrollTop = o.scrollHeight; follow = true; newCount = 0; $('newbtn').hidden = true; }
+$('out').addEventListener('scroll', () => { const o = $('out'); follow = o.scrollHeight - o.scrollTop - o.clientHeight < 40; if (follow) { newCount = 0; $('newbtn').hidden = true; } });
+
+// ---- trạng thái kết nối
+function conn(s, text) { const c = $('conn'); c.dataset.s = s; c.textContent = text; }
+function connState() {
+  if (noApi) return;
+  if (fails >= 2) return conn('off', '🔴 Mất kết nối — phần mềm đã tắt?');
+  if (src === 'file') return conn('file', '📄 Đang xem cả file');
+  if (paused) return conn('pause', '⏸️ Đã tạm dừng');
+  conn('live', '🟢 Đang theo dõi');
+}
+
+// ---- nguồn: trực tiếp
+async function poll() {
+  clearTimeout(pollTimer);
+  if (src !== 'live' || paused) return;
+  try {
+    const q = since === null ? 'log?n=3000' : `log?since=${since}&n=3000`;
+    const j = await (await api(q)).json(); fails = 0;
+    if (boot && j.boot !== boot) { append([{ note: '— Phần mềm vừa khởi động lại —' }]); since = null; boot = j.boot; connState(); return schedule(200); }
+    if (j.gap && since !== null) append([{ note: '… (một số dòng cũ đã trôi khỏi bộ nhớ — xem 📄 Cả file) …' }]);
+    const first = since === null && !rows.length; boot = j.boot; since = j.seq;
+    const list = j.lines.map(parse);
+    if (first) { rows = list; render(); } else append(list);
+  } catch (e) {
+    fails++;
+    if (boot === null && fails >= 2) return showNoApi();
+  }
+  connState(); schedule();
+}
+function schedule(ms) { pollTimer = setTimeout(poll, ms ?? (document.hidden ? 5000 : 1000)); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && src === 'live' && !paused) poll(); });
+
+// ---- nguồn: cả file
+async function loadFile() {
+  conn('file', '📄 Đang tải file…');
+  try {
+    fileRaw = await (await api('log-file?old=1')).text(); fails = 0;
+    let lines = fileRaw.split(/\r?\n/); if (lines[lines.length - 1] === '') lines.pop();
+    const cut = lines.length > FILE_MAX ? lines.length - FILE_MAX : 0;
+    rows = (cut ? [{ note: `… bỏ ${cut.toLocaleString('vi-VN')} dòng đầu, chỉ hiện ${FILE_MAX.toLocaleString('vi-VN')} dòng cuối (bấm 💾 Tải .txt để có đủ) …` }] : []).concat(lines.slice(cut).map(parse));
+    render();
+  } catch (e) { fails = 2; }
+  connState();
+}
+
+function setSrc(s) {
+  src = s; document.querySelectorAll('[data-src]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.src === s)));
+  $('pause').hidden = s !== 'live'; $('reload').hidden = s !== 'file';
+  rows = []; since = null; boot = null; clearTimeout(pollTimer);
+  $('out').innerHTML = '<p class="empty">Đang tải nhật ký…</p>';
+  if (s === 'live') poll(); else loadFile();
+  connState();
+}
+
+// ---- việc đang làm
+async function pollJob() {
+  if (noApi) return;
+  try {
+    const j = await (await api('job')).json(); const r = j.running, el = $('job'); el.textContent = '';
+    const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (r) { const b = document.createElement('b'); b.textContent = r.title; el.append('⏳ Đang xuất ', b, `: ${r.step || '…'} (${mmss(r.elapsed || 0)})${j.queue.length ? ` · còn ${j.queue.length} video chờ` : ''}`); }
+    else { const h = j.history?.[0]; el.textContent = h ? (h.state === 'done' ? `Không có video đang xuất · lần gần nhất: ✅ ${h.title}` : `Không có video đang xuất · lần gần nhất: ❌ ${h.title}`) : 'Không có video đang xuất.'; }
+  } catch (e) { }
+  setTimeout(pollJob, document.hidden ? 8000 : 3000);
+}
+
+function showNoApi() {
+  noApi = true; clearTimeout(pollTimer);
+  conn('off', '⚠️ Chưa kết nối phần mềm');
+  $('out').innerHTML = '';
+  const p = document.createElement('p'); p.className = 'empty';
+  p.textContent = 'Trang nhật ký chỉ dùng được khi phần mềm chạy trên máy: bấm đúp file CHAY_GAME rồi mở 🖥 Máy của bạn → 📜 Nhật ký. Nếu vừa tắt phần mềm, bấm đúp CHAY_GAME để mở lại.';
+  $('out').append(p);
+  const retry = async () => { try { await api('ping'); location.reload(); } catch (e) { setTimeout(retry, 3000); } };
+  setTimeout(retry, 3000);
+}
+
+// ---- đi tới lỗi
+function jumpErr(dir) {
+  const out = $('out'); const errs = [...out.querySelectorAll('.l[data-lv=err]')];
+  if (!errs.length) { conn(paused ? 'pause' : src === 'file' ? 'file' : 'live', '✅ Không có lỗi nào trong phần đang hiện'); setTimeout(connState, 2500); return; }
+  const top = out.scrollTop, mid = top + out.clientHeight / 2, base = out.getBoundingClientRect().top - top;
+  const pos = e => e.getBoundingClientRect().top - base;
+  const target = dir > 0 ? errs.find(e => pos(e) > mid + 4) || errs[0] : [...errs].reverse().find(e => pos(e) < mid - 4) || errs[errs.length - 1];
+  target.scrollIntoView({ block: 'center' }); target.classList.remove('flash'); void target.offsetWidth; target.classList.add('flash');
+}
+
+// ---- văn bản đang hiện (để chép / tải)
+const shownText = () => rows.filter(r => r.note || visible(r)).map(r => r.note || [r.d, r.t, r.x].filter(Boolean).join(' ')).join('\n');
+const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
+
+// ---- gắn sự kiện
+document.querySelectorAll('[data-src]').forEach(b => b.onclick = () => { if (b.dataset.src !== src) setSrc(b.dataset.src); });
+document.querySelectorAll('#chips .chip').forEach(b => b.onclick = () => { lv = b.dataset.lv; document.querySelectorAll('#chips .chip').forEach(c => c.setAttribute('aria-pressed', String(c === b))); render(); });
+let qTimer; $('q').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(() => { query = fold($('q').value.trim()); render(); }, 150); };
+$('q').onkeydown = e => { if (e.key === 'Escape') { $('q').value = ''; query = ''; render(); $('out').focus(); } };
+$('sub').onchange = () => { showSub = $('sub').checked; render(); };
+$('wrap').onchange = () => $('out').classList.toggle('nowrap', !$('wrap').checked);
+$('pause').onclick = () => { paused = !paused; $('pause').setAttribute('aria-pressed', String(paused)); $('pause').textContent = paused ? '▶ Tiếp tục' : '⏸️ Tạm dừng'; connState(); if (!paused) poll(); };
+$('reload').onclick = loadFile;
+$('prev-err').onclick = () => jumpErr(-1); $('next-err').onclick = () => jumpErr(1);
+$('bottom').onclick = toBottom; $('newbtn').onclick = toBottom;
+$('clear').onclick = () => { rows = []; render(); };
+$('copy').onclick = async () => {
+  const txt = shownText(); if (!txt) return;
+  try { await navigator.clipboard.writeText(txt); $('copy').textContent = '✅ Đã chép'; }
+  catch (e) { $('copy').textContent = '❌ Không chép được'; }
+  setTimeout(() => $('copy').textContent = '📋 Chép', 1800);
+};
+$('save').onclick = () => {
+  const full = src === 'file' && lv === 'all' && !query && showSub;
+  const blob = new Blob(['\ufeff' + (full ? fileRaw : shownText())], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `nhat-ky-game-sosanh-${stamp()}.txt`; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input')) return;
+  if (e.key === '/') { e.preventDefault(); $('q').focus(); }
+  else if (e.key === 'End' && document.activeElement !== $('out')) toBottom();
+});
+
+// ---- tham số URL: ?lv=err&q=…&src=file
+const P = new URLSearchParams(location.search);
+if (LV.includes(P.get('lv'))) { lv = P.get('lv'); document.querySelectorAll('#chips .chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.lv === lv))); }
+if (P.get('q')) { $('q').value = P.get('q'); query = fold(P.get('q').trim()); }
+setSrc(P.get('src') === 'file' ? 'file' : 'live');
+pollJob();
+</script>
+</body></html>
