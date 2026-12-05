@@ -107,7 +107,7 @@ export function buildRequest(idea, o = {}) {
   if (o.credit) extra += `\n\nÝ tưởng này của khán giả ${o.credit} — thêm trường "credit": "${o.credit}" và cảm ơn họ trong caption.`;
   if (o.lessons && o.lessons.length) extra += `\n\nBÀI HỌC TỪ SỐ LIỆU KÊNH (ưu tiên áp dụng):\n- ${o.lessons.join('\n- ')}`;
   if (o.bible && o.bible.trim()) extra += `\n\nNHÂN VẬT & BỐI CẢNH CỐ ĐỊNH CỦA KÊNH (người dùng cung cấp — giữ NGUYÊN đặc điểm trong "bible", "teams" và mọi prompt; chỉ thay khi ý tưởng bắt buộc):\n${o.bible.trim().slice(0, 3000)}`;
-  return `${SYSTEM}${extra}\n\nÝ TƯỞNG: ${idea}\n\nTrả về JSON.`;
+  return `${SYSTEM}${extra}\n\nÝ TƯỞNG: ${idea}\n\nTrả về JSON viết liền một dòng, không thụt lề, không xuống dòng, không kèm chữ nào khác.`;
 }
 
 export function simSetupRequest(idea) {
@@ -126,7 +126,7 @@ export function lessonsRequest(rows) {
 }
 
 export function translateRequest(story) {
-  return `Dịch kịch bản JSON sau sang TIẾNG ANH tự nhiên kiểu TikTok, giữ nguyên cấu trúc, khóa, số liệu, màu, loại công trình, hành động, sự kiện. Chỉ dịch các chuỗi hiển thị/đọc: title, label của phe (IN HOA), hero, stats.name, teaser.text, hook.top/bottom/q1/q2, label cảnh (vd "DAY 10", "YEAR 7"), bubbles.text, vo (cả câu đọc và phụ đề; câu đọc viết số bằng chữ tiếng Anh), ending, caption, hashtags (tiếng Anh), variants, notes, shot.angle/shot.visual/shot.sfx (giữ nguyên shot.prompt, shot.cam và bible vì đã là tiếng Anh). Thêm trường "lang": "en". Trả về MỘT JSON.\n\n${JSON.stringify(story)}`;
+  return `Dịch kịch bản JSON sau sang TIẾNG ANH tự nhiên kiểu TikTok, giữ nguyên cấu trúc, khóa, số liệu, màu, loại công trình, hành động, sự kiện. Chỉ dịch các chuỗi hiển thị/đọc: title, label của phe (IN HOA), hero, stats.name, teaser.text, hook.top/bottom/q1/q2, label cảnh (vd "DAY 10", "YEAR 7"), bubbles.text, vo (cả câu đọc và phụ đề; câu đọc viết số bằng chữ tiếng Anh), ending, caption, hashtags (tiếng Anh), variants, notes, shot.angle/shot.visual/shot.sfx (giữ nguyên shot.prompt, shot.cam và bible vì đã là tiếng Anh). Thêm trường "lang": "en". Trả về JSON viết liền một dòng, không thụt lề, không xuống dòng, không kèm chữ nào khác.\n\n${JSON.stringify(story)}`;
 }
 
 // Bước 2: đạo diễn duyệt kịch bản theo 5 nguyên tắc rồi viết lại bản tốt hơn.
@@ -145,5 +145,5 @@ Sau đó SỬA mọi điểm yếu (dưới 8 điểm) và trả về MỘT JSON
 KỊCH BẢN CẦN DUYỆT:
 ${JSON.stringify({ ...story, sim: undefined })}
 
-Trả về JSON.`;
+Trả về JSON viết liền một dòng, không thụt lề, không xuống dòng, không kèm chữ nào khác.`;
 }

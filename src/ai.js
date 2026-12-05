@@ -83,16 +83,32 @@ async function streamText(res, onText) {
   return { text, stop };
 }
 
+const SHORTER = '\n\nLƯU Ý: lần trước câu trả lời quá dài nên bị cắt ngang. Lần này viết GỌN: JSON liền một dòng, không thụt lề; rút các đoạn mô tả dài (shot.prompt ≤ 300 ký tự, shot.visual ≤ 150 ký tự) còn khoảng một nửa; notes tối đa 2 ý; variants tối đa 1. Giữ đủ mọi trường bắt buộc.';
+
 export function apiSampler(key, model = DEFAULT_MODEL) {
   return {
     kind: 'api', model,
-    async text(prompt, { onText, maxTokens = 16000, signal } = {}) {
-      const res = await post(key, { model, max_tokens: maxTokens, stream: true, messages: [{ role: 'user', content: prompt }] }, signal);
-      return streamText(res, onText);
+    async text(prompt, { onText, maxTokens = 32000, signal } = {}) {
+      let mt = maxTokens;
+      for (;;) {
+        try {
+          const res = await post(key, { model, max_tokens: mt, stream: true, messages: [{ role: 'user', content: prompt }] }, signal);
+          return await streamText(res, onText);
+        } catch (e) {
+          // Model nào cho viết ít hơn thì API báo "max_tokens: 32000 > 8192 …" → hạ xuống đúng mức đó rồi gửi lại.
+          const lim = e?.code === 'api_400' && /max_tokens:\s*\d+\s*>\s*(\d+)/.exec(e.message);
+          if (lim && +lim[1] < mt) { mt = +lim[1]; continue; }
+          throw e;
+        }
+      }
     },
     async json(prompt, opts = {}) {
-      const { text, stop } = await this.text(prompt, opts);
-      if (stop === 'max_tokens') throw new ApiError('too_long', 'Kịch bản quá dài, bị cắt ngang — thử lại.');
+      let { text, stop } = await this.text(prompt, opts);
+      if (stop === 'max_tokens') {   // bị cắt: tự viết lại một lần, gọn hơn
+        opts.onRetry?.();
+        ({ text, stop } = await this.text(prompt + SHORTER, opts));
+        if (stop === 'max_tokens') throw new ApiError('too_long', 'Kịch bản vẫn quá dài dù đã viết gọn — bỏ chọn "🎬 Đạo diễn duyệt & nâng cấp" hoặc rút ngắn ý tưởng rồi thử lại.');
+      }
       return parseJson(text);
     },
   };

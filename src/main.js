@@ -193,7 +193,10 @@ async function getSample() {
   status('Chưa kết nối Claude. Nhập API key trong ⚙️ Cài đặt (ở trên) rồi bấm lại.', 'err');
   openSettings(true); return null;
 }
-async function ask(sample, prompt, label) { return sample.json(prompt, { modelTier: 'default', onText: ({ text }) => status(`${label}… (${text.length} ký tự)`) }); }
+async function ask(sample, prompt, label) {
+  let note = '';
+  return sample.json(prompt, { modelTier: 'default', onText: ({ text }) => status(`${label}${note}… (${text.length} ký tự)`), onRetry: () => { note = ' — bản trước dài quá, đang viết lại gọn hơn'; status(label + note + '…'); } });
+}
 function errText(e) { return e?.message || e?.code || 'lỗi'; }
 
 async function generateOne(idea, opts = {}) {
