@@ -45,7 +45,7 @@ BPM = 112 if sid == 'toan-ly' else 118
 beat = 60 / BPM; bar = beat * 4
 PROG = {'happy': [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]], 'epic': [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]],
         'tense': [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59]], 'sad': [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]}
-ROOT = {'happy': [48, 43, 45, 41], 'epic': [48, 43, 45, 41], 'tense': [45, 41, 38, 40], 'sad': [45, 41, 36, 43]}
+CHORD_ROOT = {'happy': [48, 43, 45, 41], 'epic': [48, 43, 45, 41], 'tense': [45, 41, 38, 40], 'sad': [45, 41, 36, 43]}
 music = np.zeros(N + SR * 2)
 pluck_cache = {}
 def pl(m):
@@ -63,7 +63,7 @@ def pad(freqs, t, dur, g):
 pent = {'happy': [72, 74, 76, 79, 81, 84], 'epic': [72, 74, 76, 79, 81, 84], 'tense': [69, 71, 72, 76, 77], 'sad': [69, 72, 74, 76]}
 nb = int(DUR / bar) + 1
 for b in range(nb):
-    t0 = b * bar; md = mood_at(t0 + .05); ch = PROG[md][b % 4]; r = ROOT[md][b % 4]
+    t0 = b * bar; md = mood_at(t0 + .05); ch = PROG[md][b % 4]; r = CHORD_ROOT[md][b % 4]
     if md in ('happy', 'epic'):
         pat = [(0, 0), (1, 0), (1.5, 1), (2.5, 1), (3, 0), (3.5, 1)] if md == 'happy' else [(x / 2, x % 2) for x in range(8)]
         for pos, up in pat:
