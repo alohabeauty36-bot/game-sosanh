@@ -21,7 +21,23 @@ Phần mềm làm video short 60 giây cho kênh TikTok **"Game So Sánh"**: t�
 | Sản xuất | Thử nhiều hook (A/B), chạy theo lô, caption TikTok/Shorts/Reels, bản YouTube 16:9 ghép nhiều video có chương, bản tiếng Anh |
 | Trang web | "Xưởng phim" chạy trong Claude: nhập ý tưởng → Claude viết kịch bản → xem game diễn, quay video, lọc ý tưởng từ bình luận, nhập số liệu kênh để AI rút bài học |
 
-## Cài đặt
+## Chạy bằng 1 file (khuyên dùng)
+
+| Máy | Làm gì |
+|---|---|
+| **Windows 10/11** | Tải **[CHAY_GAME.bat](https://raw.githubusercontent.com/alohabeauty36-bot/game-sosanh/main/CHAY_GAME.bat)** (chuột phải → *Save link as…*), đặt vào thư mục bất kỳ (vd `D:\GameSoSanh`), **bấm đúp**. |
+| **macOS** | Tải `CHAY_GAME.command`, bấm đúp (lần đầu: chuột phải → *Open*). Cần Python 3.10+ từ python.org. |
+| **Linux** | `bash CHAY_GAME.command` |
+
+File này tự làm hết:
+1. Nếu chỉ có mỗi file → tự tải phần mềm từ GitHub vào thư mục `game-sosanh` bên cạnh.
+2. Nếu máy chưa có Python 3.10+ → (Windows) tự tải Python 3.12 cài riêng vào `.runtime\python`, không cần quyền admin.
+3. `tools/gss.py` kiểm tra và cài: môi trường Python riêng `.venv` + thư viện, Node.js (bản riêng nếu máy chưa có), ffmpeg (bản riêng), trình duyệt quay video (Chromium của Playwright; nếu không tải được thì dùng Edge/Chrome có sẵn), giọng đọc tạm, build game. Lần sau chỉ kiểm tra nhanh vài giây.
+4. Mở **menu**: mở xưởng phim trên trình duyệt · xuất video (giọng tạm) · xuất video **giọng VieNeu-TTS** (tự cài và tự tạo giọng) · thử nhiều hook · lấy kịch bản vừa chép từ trang web · xuất hàng loạt · ghép bản YouTube · mở thư mục video · cài lại môi trường · cập nhật phần mềm từ GitHub (giữ nguyên kịch bản của bạn).
+
+Video xuất ra nằm trong `out/`. Gỡ sạch: xoá thư mục phần mềm (mọi thứ cài thêm nằm trong `.runtime/` và `.venv/`). Lệnh nhanh không qua menu: `CHAY_GAME.bat make <id>`, `CHAY_GAME.bat vieneu <id> "Hải Đăng"`, `CHAY_GAME.bat ab <id>`, `CHAY_GAME.bat setup`.
+
+## Cài đặt thủ công (cho lập trình viên)
 
 Cần **Node.js 18+**, **Python 3.10+**, **ffmpeg**.
 
@@ -83,13 +99,14 @@ index.html            trang quay (capture) dùng bởi tools/
 src/                  engine game (Three.js) + trình biên dịch kịch bản + AI prompt + mô phỏng
   scenarios/          2 kịch bản viết tay đời đầu (định dạng engine thô)
 stories/              kịch bản ở định dạng "story JSON" (định dạng chính)
-tools/                quay video, giọng đọc, âm thanh, A/B, lô, caption, bản YouTube
+tools/                quay video, giọng đọc, âm thanh, A/B, lô, caption, bản YouTube; gss.py = trình chạy 1 chạm
+CHAY_GAME.bat         bấm đúp để tự cài + mở menu (Windows); CHAY_GAME.command cho Mac/Linux
 vieneu/               script tạo giọng VieNeu-TTS trên máy bạn
 web/                  trang xưởng phim đăng lên Claude
 docs/                 hướng dẫn code và định dạng kịch bản
 ```
 
-Sinh ra khi chạy (không commit): `dist/`, `web/dist/`, `timing/`, `audio/`, `render/`, `out/`, `models/`.
+Sinh ra khi chạy (không commit): `dist/`, `web/dist/`, `timing/`, `audio/`, `render/`, `out/`, `models/`, `.runtime/`, `.venv/`.
 
 ## Tài liệu
 

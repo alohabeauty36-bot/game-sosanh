@@ -100,6 +100,7 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 
 | File | Việc | Ghi chú |
 |---|---|---|
+| `gss.py` | **Trình chạy 1 chạm** (được `CHAY_GAME.bat` / `CHAY_GAME.command` gọi): tạo `.venv` rồi tự chạy lại trong đó; kiểm tra/cài thư viện Python (+ Visual C++ Runtime trên Windows nếu thiếu), Node.js và ffmpeg bản riêng vào `.runtime/`, `npm install` + build, trình duyệt quay (Chromium → Edge → Chrome, kiểm tra WebGL thật), mô hình giọng; lưu trạng thái ở `.runtime/settings.json` để lần sau chỉ kiểm tra nhanh; server web nội bộ; menu và các lệnh `make`, `vieneu`, `ab`, `web`, `setup`, `update` (pipeline viết lại bằng Python nên chạy được trên Windows không cần bash) | Lệnh: `python tools/gss.py [lệnh]` |
 | `common.py`, `env.sh` | Đường dẫn gốc repo, cổng server, cách mở Chromium | Biến môi trường: `GSS_PORT` (8123), `CHROME_PATH`, `GSS_GPU=1` (dùng GPU thật thay SwiftShader), `GSS_TTS_MODEL`, `PYTHON` |
 | `shot.py` | Chụp vài khung hình để duyệt | `python tools/shot.py <id> 3,20,45 /tmp/thu` |
 | `dumplines.py` | Lấy danh sách câu thoại + thời điểm bắt đầu từ kịch bản đã biên dịch | → `timing/<id>.lines.json` |

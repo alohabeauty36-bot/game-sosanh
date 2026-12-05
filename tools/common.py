@@ -9,7 +9,12 @@ MODEL_DIR = os.environ.get('GSS_TTS_MODEL', os.path.join(ROOT, 'models', 'vits-p
 for d in (RENDER, OUT, os.path.join(ROOT, 'timing'), os.path.join(ROOT, 'audio')): os.makedirs(d, exist_ok=True)
 
 async def launch(p):
-    """Start Chromium for frame capture. CHROME_PATH = custom browser; GSS_GPU=1 = use the real GPU instead of SwiftShader."""
-    args = [] if os.environ.get('GSS_GPU') == '1' else ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
-    exe = os.environ.get('CHROME_PATH')
-    return await p.chromium.launch(executable_path=exe, args=args) if exe else await p.chromium.launch(args=args)
+    """Start Chromium for frame capture.
+    CHROME_PATH = browser executable; GSS_CHANNEL = installed browser channel (msedge, chrome);
+    GSS_GPU=1 = prefer the real GPU (falls back to SwiftShader), otherwise force SwiftShader (servers without GPU)."""
+    if os.environ.get('GSS_GPU') == '1': args = ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--enable-webgl']
+    else: args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+    exe, ch = os.environ.get('CHROME_PATH'), os.environ.get('GSS_CHANNEL')
+    if exe: return await p.chromium.launch(executable_path=exe, args=args)
+    if ch: return await p.chromium.launch(channel=ch, args=args)
+    return await p.chromium.launch(args=args)
