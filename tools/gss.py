@@ -454,6 +454,14 @@ def restart():
     QUIT.set()
 
 # ---------------------------------------------------------------- máy chủ nội bộ + API cho trang web
+def no_lone_surrogates(x):
+    """Bỏ "nửa emoji" lẻ (\\ud83c…) trong dữ liệu trang web gửi lên: chúng không ghi được ra file UTF-8
+    ('utf-8' codec can't encode character … surrogates not allowed). Emoji nguyên vẹn giữ nguyên."""
+    if isinstance(x, str): return re.sub('[\ud800-\udfff]', '', x)
+    if isinstance(x, list): return [no_lone_surrogates(v) for v in x]
+    if isinstance(x, dict): return {no_lone_surrogates(k): no_lone_surrogates(v) for k, v in x.items()}
+    return x
+
 def start_server(wait_port=None):
     global PORT
     if PORT: return PORT
@@ -490,7 +498,7 @@ def start_server(wait_port=None):
             if method == 'POST':
                 n = int(self.headers.get('Content-Length') or 0)
                 if n > 4_000_000: return self.send_json(413, {'error': 'Dữ liệu quá lớn'})
-                try: body = json.loads(self.rfile.read(n) or b'{}')
+                try: body = no_lone_surrogates(json.loads(self.rfile.read(n) or b'{}'))
                 except Exception: return self.send_json(400, {'error': 'JSON không hợp lệ'})
             try:
                 h = getattr(self, f'{method.lower()}_{name.replace("-", "_")}', None)

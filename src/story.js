@@ -30,7 +30,11 @@ export function padScenario(scn, total = VIDEO_SECONDS) {
   return { ...scn, scenes: [...scn.scenes.slice(0, -1), end] };
 }
 
-const str = (v, n = 80, d = '') => (typeof v === 'string' ? v : d).replace(/[<>]/g, '').slice(0, n);
+// Cắt chuỗi theo độ dài mà không chẻ đôi emoji (emoji = 2 đơn vị UTF-16; chẻ đôi sẽ để lại "nửa ký tự" như \ud83c
+// làm máy lưu kịch bản báo lỗi "surrogates not allowed"). Bỏ luôn nửa emoji lẻ có sẵn trong chữ dán vào.
+const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+export const cut = (s, n) => { s = String(s ?? '').replace(LONE, ''); if (s.length <= n) return s; s = s.slice(0, n); return /[\uD800-\uDBFF]$/.test(s) ? s.slice(0, -1) : s; };
+const str = (v, n = 80, d = '') => cut((typeof v === 'string' ? v : d).replace(/[<>]/g, ''), n);
 const num = (v, a, b, d) => { const x = Number(v); return Number.isFinite(x) ? Math.min(b, Math.max(a, x)) : d; };
 const color = (v, d) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : d);
 const pick = (v, list, d) => (list.includes(v) ? v : d);

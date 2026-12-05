@@ -1,7 +1,7 @@
 import { Engine } from './engine.js';
 import toanLy from './scenarios/toan-ly.js';
 import gioiKho from './scenarios/gioi-kho.js';
-import { compileStory, padScenario } from './story.js';
+import { compileStory, padScenario, cut } from './story.js';
 import { EXAMPLE, buildRequest, simSetupRequest, commentsRequest, lessonsRequest, translateRequest, directorReviewRequest, externalRequest, externalReviewRequest, externalSimSetupRequest } from './prompt.js';
 import { storyboard, storyboardMarkdown, storyboardCSV, COLUMNS } from './storyboard.js';
 import { renderSoundtrack } from './audio.js';
@@ -256,7 +256,7 @@ async function pickComments() {
     const box = $('picked'); box.textContent = '';
     for (const it of (r.ideas || []).slice(0, 5)) {
       const b = el('button', 'chip', `${it.user ? it.user + ': ' : ''}${it.idea}`); b.title = it.why || '';
-      b.onclick = () => { $('idea').value = String(it.idea || ''); pendingCredit = String(it.user || '').slice(0, 30); $('idea').focus(); status(pendingCredit ? `Đã chọn ý tưởng của ${pendingCredit} — bấm "Viết kịch bản & chơi".` : 'Đã chọn ý tưởng.', 'ok'); };
+      b.onclick = () => { $('idea').value = String(it.idea || ''); pendingCredit = cut(it.user || '', 30); $('idea').focus(); status(pendingCredit ? `Đã chọn ý tưởng của ${pendingCredit} — bấm "Viết kịch bản & chơi".` : 'Đã chọn ý tưởng.', 'ok'); };
       box.append(b);
     }
     status('💬 Chọn một ý tưởng bên dưới.', 'ok');
@@ -312,7 +312,7 @@ async function importSimSetup(setup) {
   if (Object.keys(teams).length < 2) { pnote('❌ Câu trả lời bước 1 cần ít nhất 2 phe (A, B) có "traits". Nhắn ChatGPT trả lại đúng mẫu JSON.', 'err'); return; }
   const sim = simulate({ teams, steps: setup.steps, hazards: setup.hazards, runs: 1000, seed: Math.floor(Math.random() * 1e6) });
   sim.biome = setup.biome;
-  const ps = { idea, sim, labels: Object.fromEntries(Object.entries(teams).map(([k, t]) => [k, String(t.label || k).slice(0, 16)])) };
+  const ps = { idea, sim, labels: Object.fromEntries(Object.entries(teams).map(([k, t]) => [k, cut(t.label || k, 16)])) };
   pendingSim.set(ps); $('p-paste').value = '';
   status(`🎲 Mô phỏng xong: ${winText(ps)}.`, 'ok');
   await copyPrompt(storyPromptFor(idea, sim), 'prompt bước 2/2');
@@ -366,7 +366,7 @@ async function learn() {
   try {
     const rows = metrics.map(m => { const e = allEntries().find(x => x.id === m.id); const s = e?.story; return { ...m, teaser: s?.teaser?.text, hook: s?.hook?.vo?.map(v => v[1]), sim: !!s?.sim, teams: s ? Object.keys(s.teams).length : 2, biome: s?.biome, events: s?.scenes?.flatMap(x => x.events || []), ending: s?.ending?.question }; });
     const r = await ask(sample, lessonsRequest(rows), '🧠 Claude đang phân tích số liệu');
-    lessons = (r.lessons || []).map(x => String(x).slice(0, 200)).slice(0, 8);
+    lessons = (r.lessons || []).map(x => cut(x, 200)).slice(0, 8);
     await store.setLessons(lessons);
     renderMetrics(); status('🧠 Đã rút bài học — các kịch bản sau sẽ tự áp dụng.', 'ok');
   } catch (e) { status('Không phân tích được: ' + errText(e), 'err'); } finally { busy(false); }
