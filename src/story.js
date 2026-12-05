@@ -14,7 +14,21 @@ export const CAM_MOVES = ['static', 'dollyIn', 'dollyOut', 'pan', 'orbit', 'cran
 const STRUCT = new Set(['home', 'hutMessy', 'hutNeat', 'house', 'tent']);
 const KEYS = ['A', 'B', 'C', 'D'];
 const COLORS = ['#3d7dd8', '#ff8c1a', '#2fbf5f', '#c04bd8'];
-const MIDDLE = 46.4, HOOK = 6, TEASER = 1.6, END = 6;
+// Độ dài video: > 60 giây để đủ điều kiện TikTok Creator Rewards (chỉ tính video dài hơn 1 phút).
+export const VIDEO_SECONDS = 63;
+const TEASER = 1.6, HOOK = 6, END = 7, MIDDLE = Math.round((VIDEO_SECONDS - TEASER - HOOK - END) * 10) / 10;   // phần giữa 48,4 s
+
+// Kéo dài cảnh cuối của kịch bản viết tay đời đầu (src/scenarios/, dài 60 s) cho đủ VIDEO_SECONDS.
+// Không sửa đối tượng gốc: máy quay và chữ lớn của cảnh cuối giãn theo thời lượng mới.
+export function padScenario(scn, total = VIDEO_SECONDS) {
+  const cur = scn.scenes.reduce((a, s) => a + s.dur, 0), extra = Math.round((total - cur) * 100) / 100;
+  if (extra <= 0) return scn;
+  const last = scn.scenes.at(-1), d0 = last.dur, d1 = d0 + extra, k = d1 / d0;
+  const end = { ...last, dur: d1 };
+  if (Array.isArray(last.cam)) end.cam = last.cam.map(c => ({ ...c, t: c.t * k }));
+  if (Array.isArray(last.big)) end.big = last.big.map(b => Array.isArray(b.at) && b.at[1] >= d0 - .5 ? { ...b, at: [b.at[0], d1 + .1] } : b);
+  return { ...scn, scenes: [...scn.scenes.slice(0, -1), end] };
+}
 
 const str = (v, n = 80, d = '') => (typeof v === 'string' ? v : d).replace(/[<>]/g, '').slice(0, n);
 const num = (v, a, b, d) => { const x = Number(v); return Number.isFinite(x) ? Math.min(b, Math.max(a, x)) : d; };

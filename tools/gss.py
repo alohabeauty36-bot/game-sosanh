@@ -659,14 +659,14 @@ def final(sid, name):
 def make_video(sid, name=None, voice_zip=None, only_teaser=False):
     start_server()
     name = name or safe_name(dict((s, t) for s, t, _ in stories()).get(sid, sid)) + '.mp4'
-    t0 = time.time(); say(f'\n🎬 Xuất "{name}" (quay khoảng 1.800 khung hình — vài phút đến ~15 phút tuỳ máy)…')
+    t0 = time.time(); say(f'\n🎬 Xuất "{name}" (quay khoảng 1.900 khung hình — vài phút đến ~15 phút tuỳ máy)…')
     tj = os.path.join(ROOT, 'timing', sid + '.json')
     if os.path.exists(tj): os.remove(tj)
     progress('Đọc lời thoại từ kịch bản…'); py('dumplines.py', sid)
     progress('Ghép giọng VieNeu, căn phụ đề…' if voice_zip else 'Tạo giọng đọc tạm…')
     py('vo_from_wavs.py', sid, voice_zip) if voice_zip else py('vo.py', sid)
-    progress('Quay ~1.800 khung hình (bước lâu nhất)…'); py('capture.py', sid, *(['0,1'] if only_teaser else []))
-    progress('Trộn nhạc, hiệu ứng, giọng…'); py('audio.py', sid, 60)
+    progress('Quay ~1.900 khung hình (bước lâu nhất)…'); py('capture.py', sid, *(['0,1'] if only_teaser else []))
+    progress('Trộn nhạc, hiệu ứng, giọng…'); py('audio.py', sid)
     progress('Ghép video cuối…'); dest = final(sid, name)
     try: py('caption.py', sid, os.path.splitext(dest)[0] + ' - caption.txt')
     except Exception: pass
@@ -689,7 +689,7 @@ def make_variants(sid, base=None):
         for f in glob.glob(os.path.join(ROOT, 'render', sid, 's*.mp4')):
             b = os.path.basename(f)
             if b not in ('s00.mp4', 's01.mp4') and not b.endswith('.tmp.mp4'): shutil.copy(f, os.path.join(make_video_part, b))
-        py('audio.py', vid, 60); dest = final(vid, f'{base} - hook {i + 2}.mp4'); say(f'✅ {dest}'); dests.append(dest)
+        py('audio.py', vid); dest = final(vid, f'{base} - hook {i + 2}.mp4'); say(f'✅ {dest}'); dests.append(dest)
     return dests
 
 def ensure_vieneu():
@@ -719,12 +719,22 @@ def compile_long(files, name):
              '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', '30', '-c:a', 'aac', '-b:a', '192k', '-shortest', card])
         run(['ffmpeg', '-v', 'error', '-y', '-i', f, '-filter_complex', '[0:v]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,boxblur=30:5,eq=brightness=-0.15[bg];[0:v]scale=-2:1080[fg];[bg][fg]overlay=(W-w)/2:0',
              '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', '30', '-c:a', 'aac', '-b:a', '192k', '-ar', '44100', vid])
-        parts += [card, vid]; chapters.append(f'{t // 60:02d}:{t % 60:02d} {title}'); t += 62
+        parts += [card, vid]; chapters.append(f'{t // 60:02d}:{t % 60:02d} {title}'); t += 2 + int(media_seconds(f))
     lst = os.path.join(tmp, 'list.txt'); open(lst, 'w', encoding='utf-8').write(''.join(f"file '{p.replace(chr(92), '/')}'\n" for p in parts))
     dest = os.path.join(ROOT, 'out', name)
     run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-c', 'copy', '-movflags', '+faststart', dest])
     open(os.path.splitext(dest)[0] + ' - chuong.txt', 'w', encoding='utf-8').write('\n'.join(chapters) + '\n')
     say(f'✅ {dest}\n' + '\n'.join(chapters)); return dest
+
+def media_seconds(path):
+    """Độ dài (giây) của file video/âm thanh: ffprobe, không có thì đọc dòng "Duration:" của ffmpeg."""
+    r = out(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path])
+    try: return float(r)
+    except ValueError: pass
+    try: info = subprocess.run(['ffmpeg', '-i', path], cwd=ROOT, env=env(), capture_output=True, text=True, errors='replace', timeout=60, creationflags=NO_WINDOW).stderr
+    except Exception: info = ''
+    m = re.search(r'Duration: (\d+):(\d+):([\d.]+)', info)
+    return int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]) if m else 63.0
 
 def save_story(d):
     """Lưu kịch bản vào stories/<slug>.json; trùng nội dung với file cũ thì dùng lại file đó."""

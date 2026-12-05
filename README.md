@@ -1,9 +1,9 @@
 # Game So Sánh — xưởng phim chibi 3D
 
-Phần mềm làm video short 60 giây cho kênh TikTok **"Game So Sánh"**: từ một ý tưởng như *"10 người giỏi vs 100 kẻ khờ, 20 năm sau ai còn sống?"*, Claude viết kịch bản, game 3D chibi (Three.js) tự dựng đảo, nhân vật, công trình và diễn theo kịch bản, rồi bộ công cụ quay lại thành MP4 dọc 1080×1920 có lời đọc, phụ đề chạy từng chữ, nhạc và hiệu ứng âm thanh.
+Phần mềm làm video short **63 giây** (hơn 1 phút — đủ điều kiện TikTok Creator Rewards) cho kênh TikTok **"Game So Sánh"**: từ một ý tưởng như *"10 người giỏi vs 100 kẻ khờ, 20 năm sau ai còn sống?"*, Claude viết kịch bản, game 3D chibi (Three.js) tự dựng đảo, nhân vật, công trình và diễn theo kịch bản, rồi bộ công cụ quay lại thành MP4 dọc 1080×1920 có lời đọc, phụ đề chạy từng chữ, nhạc và hiệu ứng âm thanh.
 
 ```
-Ý tưởng ──► Kịch bản (story JSON) ──► Engine 3D diễn ──► Quay 1800 khung hình ──► Giọng đọc + nhạc + SFX ──► MP4 60s
+Ý tưởng ──► Kịch bản (story JSON) ──► Engine 3D diễn ──► Quay ~1.900 khung hình ──► Giọng đọc + nhạc + SFX ──► MP4 63s
             (Claude / tự viết)        (src/)              (tools/capture.py)        (tools/vo.py, audio.py)    (out/)
 ```
 
@@ -20,7 +20,7 @@ Phần mềm làm video short 60 giây cho kênh TikTok **"Game So Sánh"**: t�
 | Âm thanh | Nhạc đổi theo không khí (vui/căng/buồn/hoành tráng), ~25 SFX tổng hợp, tiếng líu ríu cho bong bóng thoại, giọng đọc tạm offline hoặc VieNeu-TTS |
 | Mô phỏng | Monte Carlo 1.000 lần theo đặc điểm từng phe → tỉ lệ thắng + diễn biến thật làm nội dung video |
 | Sản xuất | Thử nhiều hook (A/B), chạy theo lô, caption TikTok/Shorts/Reels, bản YouTube 16:9 ghép nhiều video có chương, bản tiếng Anh |
-| Không tốn API | Thẻ **🆓 Viết kịch bản bằng ChatGPT**: chép prompt (kèm nhân vật cố định của kênh, bài học từ số liệu) → dán vào ChatGPT/Gemini → dán câu trả lời về trang là có kịch bản; có cả prompt "đạo diễn duyệt" để nâng cấp |
+| Không tốn API | Thẻ **🆓 Viết kịch bản bằng ChatGPT**: chép prompt (kèm nhân vật cố định của kênh, bài học từ số liệu) → dán vào ChatGPT/Gemini → dán câu trả lời về trang là có kịch bản; có cả prompt "đạo diễn duyệt" để nâng cấp; tích 🎲 Mô phỏng thì làm 2 lượt (ChatGPT chấm điểm các phe → máy tự mô phỏng 1.000 lần → ChatGPT viết kịch bản theo kết quả) |
 | Trang web | "Xưởng phim": nhập ý tưởng → Claude viết kịch bản → xem game diễn, quay video, lọc ý tưởng từ bình luận, nhập số liệu kênh để AI rút bài học. Chạy trong Claude, hoặc ngoài Claude với API key riêng; ⚙️ Cài đặt có chọn giọng xem trước, chọn/nghe thử 25 giọng VieNeu và nút xuất MP4 thẳng từ trang |
 
 ## Chạy bằng 1 file — mọi thao tác trên trình duyệt (khuyên dùng)

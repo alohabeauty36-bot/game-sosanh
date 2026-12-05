@@ -1,11 +1,11 @@
 import { Engine } from './engine.js';
 import toanLy from './scenarios/toan-ly.js';
 import gioiKho from './scenarios/gioi-kho.js';
-import { compileStory } from './story.js';
-import { EXAMPLE, buildRequest, simSetupRequest, commentsRequest, lessonsRequest, translateRequest, directorReviewRequest, externalRequest, externalReviewRequest } from './prompt.js';
+import { compileStory, padScenario } from './story.js';
+import { EXAMPLE, buildRequest, simSetupRequest, commentsRequest, lessonsRequest, translateRequest, directorReviewRequest, externalRequest, externalReviewRequest, externalSimSetupRequest } from './prompt.js';
 import { storyboard, storyboardMarkdown, storyboardCSV, COLUMNS } from './storyboard.js';
 import { renderSoundtrack } from './audio.js';
-import { simulate } from './simulate.js';
+import { simulate, pct100 } from './simulate.js';
 import { MODELS, DEFAULT_MODEL, prefs, apiKey, maskKey, apiSampler, testKey, browserVoices, onVoicesChanged, browserTTS, claudeTTS, CLAUDE_VOICES, claudeStore, localStore, browserDownloads, local, parsePastedJson } from './ai.js';
 import vieneuVoices from '../vieneu/giong.json';
 import nuiLua from '../stories/nui-lua-4phe.json';
@@ -20,7 +20,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 async function bootCapture() {
   const id = qs.get('s') || 'toan-ly';
   let scn;
-  if (id === 'toan-ly') scn = toanLy; else if (id === 'gioi-kho') scn = gioiKho; else if (id === 'example') scn = compileStory(EXAMPLE);
+  if (id === 'toan-ly') scn = padScenario(toanLy); else if (id === 'gioi-kho') scn = padScenario(gioiKho); else if (id === 'example') scn = compileStory(EXAMPLE);
   else scn = compileStory(await (await fetch(`stories/${id}.json`)).json());
   try { const r = await fetch(`timing/${id}.json`); if (r.ok) applyTiming(scn, await r.json()); } catch (e) { }
   await fonts();
@@ -39,8 +39,8 @@ const BUILTIN = [
   { id: 'gioi-kho-sim', title: '10 Giỏi vs 100 Khờ — mô phỏng 1.000 lần (mẫu GĐ 3)', story: gioiKhoSim, audio: 'audio/gioi-kho-sim.mp3', timing: 'timing/gioi-kho-sim.json', builtin: true },
   { id: 'nui-lua-4phe', title: '4 nghề trên đảo núi lửa (mẫu GĐ 2)', story: nuiLua, audio: 'audio/nui-lua-4phe.mp3', timing: 'timing/nui-lua-4phe.json', builtin: true },
   { id: 'toan-ly-v2', title: 'Toán vs Lý — bản 2 (mẫu GĐ 1)', story: EXAMPLE, audio: 'audio/toan-ly-v2.mp3', timing: 'timing/toan-ly-v2.json', builtin: true },
-  { id: 'toan-ly', title: 'Toán vs Lý — bản 1', make: () => toanLy, audio: 'audio/toan-ly.mp3', timing: 'timing/toan-ly.json', builtin: true },
-  { id: 'gioi-kho', title: '10 Giỏi vs 100 Khờ — bản 1', make: () => gioiKho, audio: 'audio/gioi-kho.mp3', timing: 'timing/gioi-kho.json', builtin: true },
+  { id: 'toan-ly', title: 'Toán vs Lý — bản 1', make: () => padScenario(toanLy), audio: 'audio/toan-ly.mp3', timing: 'timing/toan-ly.json', builtin: true },
+  { id: 'gioi-kho', title: '10 Giỏi vs 100 Khờ — bản 1', make: () => padScenario(gioiKho), audio: 'audio/gioi-kho.mp3', timing: 'timing/gioi-kho.json', builtin: true },
 ];
 let store = localStore(), saved = [], lessons = [], metrics = [];
 let claudeSample = null, inClaude = false, claudeInit = null, localSrv = null, downloads = browserDownloads();
@@ -274,16 +274,49 @@ async function translateCurrent() {
 }
 // ---- 🆓 viết kịch bản bằng ChatGPT/AI khác: chép prompt → dán câu trả lời về
 let reviewBase = null;   // kịch bản gốc khi người dùng chép prompt "đạo diễn duyệt"
+// Mô phỏng qua ChatGPT: bước 1 ChatGPT chấm đặc điểm phe → máy chạy simulate() → bước 2 prompt kịch bản kèm kết quả.
+// Giữ trong sessionStorage để tải lại trang giữa 2 bước không mất.
+const SIM_KEY = 'gss.freeSim';
+const pendingSim = {
+  get() { try { return JSON.parse(sessionStorage.getItem(SIM_KEY) || 'null'); } catch (e) { return null; } },
+  set(v) { try { v ? sessionStorage.setItem(SIM_KEY, JSON.stringify(v)) : sessionStorage.removeItem(SIM_KEY); } catch (e) { } renderFreeSteps(); },
+};
+function renderFreeSteps() {
+  const ps = pendingSim.get(), sim = $('simulate')?.checked;
+  $('p-copy').textContent = ps ? '📋 Chép lại prompt bước 2/2 (viết kịch bản)' : sim ? '📋 Chép prompt bước 1/2 (chấm điểm các phe)' : '📋 Chép prompt viết kịch bản';
+  $('p-sim').hidden = !ps;
+  if (ps) $('p-sim-text').textContent = `🎲 Đã mô phỏng ${ps.sim.runs.toLocaleString('vi-VN')} lần cho "${ps.idea.slice(0, 60)}": ${winText(ps)}. Đang chờ kịch bản bước 2.`;
+}
+const winText = ps => { const p = pct100(ps.sim.winRate); return Object.keys(p).map(k => `${ps.labels?.[k] || k} ${p[k]}%`).join(' · '); };
 function pnote(msg, kind = '') { const e = $('p-note'); e.textContent = msg; e.dataset.kind = kind; }
 async function copyPrompt(text, what) {
   try { await navigator.clipboard.writeText(text); $('p-text').hidden = true; pnote(`📋 Đã chép ${what} (${text.length.toLocaleString('vi-VN')} ký tự). Dán vào ChatGPT rồi gửi.`, 'ok'); }
   catch (e) { const t = $('p-text'); t.value = text; t.hidden = false; t.focus(); t.select(); pnote('Trình duyệt không cho chép tự động — prompt đang được bôi đen ở ô trên, bấm Ctrl+C (Mac: ⌘C) để chép.', ''); }
 }
+const storyPromptFor = (idea, sim) => externalRequest(idea, { sim, lessons, credit: pendingCredit, bible: prefs.get().bible || '' });
 function copyStoryPrompt() {
+  const ps = pendingSim.get();
+  if (ps) { reviewBase = null; copyPrompt(storyPromptFor(ps.idea, ps.sim), 'prompt bước 2/2 — viết kịch bản theo kết quả mô phỏng'); return; }
   const idea = $('idea').value.trim();
   if (idea.length < 8) { pnote('Nhập ý tưởng (ở ô phía trên) cụ thể hơn một chút rồi bấm lại.', 'err'); $('idea').focus(); return; }
   reviewBase = null;
-  copyPrompt(externalRequest(idea, { lessons, credit: pendingCredit, bible: prefs.get().bible || '' }), 'prompt viết kịch bản');
+  if ($('simulate').checked) { pendingSim.set(null); freeSimIdea = idea; copyPrompt(externalSimSetupRequest(idea), 'prompt bước 1/2 — ChatGPT chấm điểm các phe'); return; }
+  copyPrompt(storyPromptFor(idea, null), 'prompt viết kịch bản');
+}
+let freeSimIdea = '';
+// Câu trả lời bước 1: {biome, steps, hazards, teams: {A: {label, count, era, traits}}} → chạy mô phỏng, chép luôn prompt bước 2.
+async function importSimSetup(setup) {
+  const idea = freeSimIdea || $('idea').value.trim();
+  if (idea.length < 8) { pnote('Nhập lại ý tưởng ở ô phía trên (giống lúc chép prompt bước 1) rồi bấm 📥 lần nữa.', 'err'); return; }
+  const teams = Object.fromEntries(Object.entries(setup.teams).filter(([k, t]) => /^[A-D]$/.test(k) && t && typeof t === 'object'));
+  if (Object.keys(teams).length < 2) { pnote('❌ Câu trả lời bước 1 cần ít nhất 2 phe (A, B) có "traits". Nhắn ChatGPT trả lại đúng mẫu JSON.', 'err'); return; }
+  const sim = simulate({ teams, steps: setup.steps, hazards: setup.hazards, runs: 1000, seed: Math.floor(Math.random() * 1e6) });
+  sim.biome = setup.biome;
+  const ps = { idea, sim, labels: Object.fromEntries(Object.entries(teams).map(([k, t]) => [k, String(t.label || k).slice(0, 16)])) };
+  pendingSim.set(ps); $('p-paste').value = '';
+  status(`🎲 Mô phỏng xong: ${winText(ps)}.`, 'ok');
+  await copyPrompt(storyPromptFor(idea, sim), 'prompt bước 2/2');
+  if ($('p-text').hidden) pnote(`🎲 Mô phỏng 1.000 lần xong: ${winText(ps)}. Đã chép prompt bước 2/2 — dán vào ChatGPT (cùng cuộc trò chuyện cũng được), rồi dán kịch bản về đây.`, 'ok');
 }
 function copyReviewPrompt() {
   if (!cur?.story) { pnote('Mở một kịch bản (dạng JSON) trong danh sách trước, rồi bấm lại.', 'err'); return; }
@@ -296,11 +329,14 @@ async function importPasted() {
   let story;
   try { story = parsePastedJson(raw); } catch (e) { pnote('❌ ' + errText(e), 'err'); return; }
   if (story && !story.scenes && story.story?.scenes) story = story.story;   // có AI bọc thêm một lớp
+  if (story && !story.scenes && story.teams && Object.values(story.teams).some(t => t?.traits)) return importSimSetup(story);
   if (!story || typeof story !== 'object' || !story.teams || !Array.isArray(story.scenes)) { pnote('❌ Đây không phải kịch bản Game So Sánh (thiếu "teams" hoặc "scenes"). Kiểm tra đã dán đúng câu trả lời chưa.', 'err'); return; }
-  if (reviewBase && story.review) { for (const k of ['sim', 'credit', 'lang']) if (reviewBase[k] != null && story[k] == null) story[k] = reviewBase[k]; }
+  const ps = reviewBase ? null : pendingSim.get();
+  if (reviewBase && story.review) { for (const k of ['sim', 'credit', 'lang']) if (reviewBase[k] != null && story[k] == null) story[k] = reviewBase[k]; if (reviewBase.sim) story.simulate = true; }
   else if (pendingCredit && !story.credit) story.credit = pendingCredit;
+  if (ps) { story.sim = { runs: ps.sim.runs, winRate: ps.sim.winRate, timeline: ps.sim.timeline }; story.simulate = true; if (!story.biome) story.biome = ps.sim.biome; }
   try { compileStory(story); } catch (e) { pnote('❌ Kịch bản chưa dùng được: ' + errText(e) + '. Nhắn ChatGPT sửa lại rồi dán lại.', 'err'); return; }
-  const e = await saveStory(story); pendingCredit = ''; reviewBase = null; $('p-paste').value = '';
+  const e = await saveStory(story); pendingCredit = ''; reviewBase = null; freeSimIdea = ''; if (ps) pendingSim.set(null); $('p-paste').value = '';
   await load(e);
   const sc = story.scenes.length;
   pnote(`✅ Đã nhập "${e.title}" (${sc} cảnh) vào danh sách. Bấm ▶ để xem${localSrv ? ', rồi 🎬 Xuất MP4' : ''}. Muốn hay hơn: bấm 🎬 Chép prompt đạo diễn duyệt.`, 'ok');
@@ -354,7 +390,7 @@ async function record() {
     catch (e) { status(e?.code === 'declined' ? 'Bạn đã huỷ lưu.' : 'Không lưu được: ' + (e?.code || ''), 'err'); }
   };
   stop(); t = 0; rec.start(1000); play(); $('rec').textContent = '⏹ Đang quay…';
-  status('Đang quay 60 giây (nhạc + hiệu ứng, chưa gồm giọng đọc)… giữ tab này mở.');
+  status(`Đang quay ${Math.round(eng.duration)} giây (nhạc + hiệu ứng, chưa gồm giọng đọc)… giữ tab này mở.`);
 }
 
 // ---------------- ⚙️ cài đặt: Claude API + giọng đọc ----------------
@@ -590,6 +626,8 @@ async function bootStudio() {
   const p0 = prefs.get(); $('bible').value = p0.bible || ''; $('review').checked = p0.review !== false; $('bible-badge').hidden = !(p0.bible || '').trim();
   $('bible').oninput = () => { prefs.set({ bible: $('bible').value }); $('bible-badge').hidden = !$('bible').value.trim(); };
   $('review').onchange = () => prefs.set({ review: $('review').checked });
+  $('p-sim-cancel').onclick = () => { pendingSim.set(null); pnote('Đã huỷ mô phỏng đang chờ. Bấm 📋 để bắt đầu lại.', ''); };
+  $('simulate').addEventListener('change', renderFreeSteps); renderFreeSteps();
   $('p-copy').onclick = copyStoryPrompt; $('p-review').onclick = copyReviewPrompt; $('p-import').onclick = () => importPasted().catch(e => pnote('❌ ' + errText(e), 'err'));
   $('batch-go').onclick = generateBatch; $('c-go').onclick = pickComments; $('learn').onclick = learn; $('m-form').onsubmit = saveMetric;
   $('export-vn').onclick = () => exportVideo('vieneu'); $('export-tam').onclick = () => exportVideo('tam'); $('export-ab').onclick = () => exportVideo('ab');

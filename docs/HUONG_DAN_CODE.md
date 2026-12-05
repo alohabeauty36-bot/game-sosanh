@@ -69,7 +69,7 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 - `validateStory(raw)`: làm sạch mọi trường (giới hạn độ dài, danh sách giá trị cho phép, màu hex), chuẩn hóa tổng thời lượng cảnh giữa = 46,4 s; nếu có `sim` thì **ghi đè** chỉ số, dân số, thời đại, sự kiện bằng số liệu mô phỏng.
 - `CAM_MOVES` + `move()`: chuyển động máy theo `shot.cam` của đạo diễn, áp lên góc máy của từng đoạn `focus`.
 - `compileStory(raw)` → scenario của engine:
-  - Cấu trúc 60 s: **teaser 1,6 s** (`mirror` cảnh cao trào + `rewind`) → **hook 6 s** (rơi từ trời, chữ đối đầu, câu hỏi, huy hiệu mô phỏng/ý tưởng khán giả) → **6–8 cảnh** → **kết 6 s** (pháo hoa, bảng % mô phỏng, câu hỏi bình luận).
+  - Cấu trúc `VIDEO_SECONDS` = 63 s (hơn 1 phút cho TikTok Creator Rewards): **teaser 1,6 s** (`mirror` cảnh cao trào + `rewind`) → **hook 6 s** (rơi từ trời, chữ đối đầu, câu hỏi, huy hiệu mô phỏng/ý tưởng khán giả) → **6–8 cảnh** → **kết 7 s** (pháo hoa, bảng % mô phỏng, câu hỏi bình luận).
   - `zonesFor(n)`: vị trí đám đông + 8–12 ô xây dựng cho từng phe (2/3/4 phe); `crossings(n)`: vị trí cầu.
   - Máy quay theo `focus`: cảnh phe (`A`…`D`), cận mặt nhân vật chính (`heroA`…), toàn cảnh (`both`), giữa đảo (`mid`); di chuyển 0,45 s giữa các đoạn.
   - Công trình **giữ lại** qua các cảnh (`kept`), nâng cấp thời đại, sập khi thảm họa; tự gắn quay chậm/zoom/rung, cho phe bị ảnh hưởng hoảng loạn, chọn nhạc (`autoMood`).
@@ -78,6 +78,7 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 
 ### `src/simulate.js` — mô phỏng Monte Carlo
 - `simulate({teams, steps, hazards, runs, seed})`: mỗi phe có `count`, `era`, `traits {smart, strong, teamwork, luck}` (1–10). Mỗi bước: lương thực tăng theo sức lao động × đoàn kết × hiệu quả quy mô (`P/(P+8)`) × công nghệ, trừ tiêu thụ; công nghệ tăng theo trí tuệ × √dân số; dân số tăng khi no, giảm khi đói; thảm họa ngẫu nhiên gây thiệt hại giảm dần theo công nghệ/may mắn/thể lực. Điểm cuối = 40% dân số giữ được + 30% lương thực + 30% công nghệ.
+- `winRate` là phần trăm nguyên chia 100, tổng đúng 100% (`pct100`, chia phần dư lớn nhất) — trang, prompt và bảng cuối video hiện cùng số.
 - Trả về `{runs, winRate, winner, timeline}` — `timeline` là một lần chạy tiêu biểu của phe thắng nhiều nhất (ưu tiên lần có thảm họa để video có kịch tính).
 - `simEvents(step, biome)` đổi thảm họa mô phỏng thành sự kiện của engine.
 - Các hệ số là lựa chọn thiết kế cho game, chỉnh trong `runOnce` nếu muốn cân bằng lại.
@@ -87,7 +88,7 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 - `directorReviewRequest(story, {bible})`: bước 2 — đạo diễn chấm 6 tiêu chí rồi trả về bản viết lại tốt hơn (+ `review`, `notes`). Trang bật bằng ô "🎬 Đạo diễn duyệt & nâng cấp" (mặc định bật) hoặc nút "🎬 Đạo diễn nâng cấp" cho kịch bản có sẵn.
 - `buildRequest(…, {bible})`: chèn "Nhân vật & bối cảnh cố định của kênh" người dùng nhập (lưu ở `prefs.bible`).
 - `buildRequest(idea, {sim, credit, lessons})`: ghép ý tưởng + kết quả mô phỏng + tên khán giả + bài học từ số liệu kênh.
-- `externalRequest(idea, o)` / `externalReviewRequest(story, o)`: như `buildRequest` / `directorReviewRequest` + `EXTERNAL_TAIL` (dặn ChatGPT/AI khác trả đúng một khối ```json hợp lệ) — cho thẻ "🆓 Viết kịch bản bằng ChatGPT".
+- `externalRequest(idea, o)` / `externalReviewRequest(story, o)`: như `buildRequest` / `directorReviewRequest` + `EXTERNAL_TAIL` (dặn ChatGPT/AI khác trả đúng một khối ```json hợp lệ) — cho thẻ "🆓 Viết kịch bản bằng ChatGPT". `externalSimSetupRequest(idea)`: lượt 1/2 khi tích 🎲 Mô phỏng — ChatGPT chỉ chấm đặc điểm các phe; trang (`importSimSetup` trong `src/main.js`) chạy `simulate()` 1.000 lần trên máy, giữ kết quả trong `sessionStorage['gss.freeSim']` và chép prompt lượt 2 (`buildRequest` kèm `sim`); kịch bản dán về được gắn `sim` như cách dùng Claude API.
 - `simSetupRequest`, `commentsRequest`, `lessonsRequest`, `translateRequest`: các bước phụ (chấm đặc điểm phe, lọc bình luận, rút bài học, dịch sang tiếng Anh).
 
 ### `src/audio.js` — âm thanh trong trình duyệt
@@ -145,7 +146,7 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 
 - **Thêm hành động nhân vật**: thêm `case 'ten':` trong `computeCrowd` (`src/engine.js`) đặt các trường `pose`, thêm vào `ACTIONS` (`src/story.js`) và prompt.
 - **Thêm thảm họa**: (1) đạo cụ/hiệu ứng trong `props.js` hoặc tham số cảnh trong `engine.js`; (2) nhánh `if (ev.has('ten'))` trong `compileStory` đặt thời điểm, `slowmo`, `punch`, `panicAt`; (3) âm thanh trong `sfxEvents` + `tools/audio.py` + `src/audio.js`; (4) thêm vào regex `DISASTER`, prompt, và (tuỳ chọn) `HAZ` của `simulate.js`.
-- **Đổi khung thời gian**: hằng số `MIDDLE, HOOK, TEASER, END` trong `src/story.js` (tổng phải bằng 60 nếu muốn video 60 s).
+- **Đổi khung thời gian**: `VIDEO_SECONDS` và `TEASER, HOOK, END` trong `src/story.js` (`MIDDLE` tự tính = phần còn lại); sửa cả câu "KHUNG … GIÂY" trong `src/prompt.js`. 2 kịch bản viết tay đời đầu được `padScenario()` kéo dài cảnh cuối cho đủ. `tools/capture.py` ghi `render/<id>/duration.txt`, `tools/audio.py` đọc file đó nên nhạc/giọng luôn khớp độ dài video.
 - **Đổi độ phân giải/fps**: `W, H` trong `src/hud.js`, `FPS` trong `tools/capture.py`.
 - **Kiểm tra nhanh sau khi sửa**: `npm run build && npm run serve`, rồi `python tools/shot.py <id> <các mốc giây> /tmp/thu` và xem ảnh.
 
