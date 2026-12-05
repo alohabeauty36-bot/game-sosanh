@@ -110,6 +110,17 @@ export function buildRequest(idea, o = {}) {
   return `${SYSTEM}${extra}\n\nÝ TƯỞNG: ${idea}\n\nTrả về JSON viết liền một dòng, không thụt lề, không xuống dòng, không kèm chữ nào khác.`;
 }
 
+// Dán prompt sang ChatGPT/Gemini… (cách miễn phí): nhắc thêm để câu trả lời chép về trang là dùng được ngay.
+export const EXTERNAL_TAIL = `
+
+QUAN TRỌNG — cách trả lời (bạn là ChatGPT hoặc một AI khác, không phải Claude):
+- Chỉ trả lời bằng MỘT khối mã \`\`\`json … \`\`\` chứa đúng một đối tượng JSON hợp lệ, không viết gì trước hay sau khối mã.
+- Dùng dấu ngoặc kép thẳng ("), không chú thích (// hay /* */), không dấu phẩy thừa trước } hoặc ].
+- Viết đủ tới dấu } cuối cùng. Nếu sợ quá dài thì viết gọn các mô tả (shot.prompt ≤ 300 ký tự, shot.visual ≤ 150 ký tự) nhưng giữ đủ mọi trường.
+- Giữ đúng tên khóa và giá trị cho phép như đặc tả ở trên (engine game đọc trực tiếp JSON này).`;
+export function externalRequest(idea, o = {}) { return buildRequest(idea, o) + EXTERNAL_TAIL; }
+export function externalReviewRequest(story, o = {}) { return directorReviewRequest(story, o) + EXTERNAL_TAIL; }
+
 export function simSetupRequest(idea) {
   return `Bạn thiết kế thông số cho một mô phỏng sinh tồn "Game So Sánh" (các phe sống trên một hòn đảo).
 Từ Ý TƯỞNG, trả về MỘT JSON: {"biome": "island|desert|snow|jungle|volcano|mars", "steps": 6 hoặc 7, "hazards": [chọn 2–4 trong "storm","meteor","quake","flood","slime","volcano","collapse" hợp bối cảnh; "volcano" chỉ khi biome volcano], "teams": {"A": {"label": "TÊN PHE IN HOA ≤14 ký tự", "count": số người đúng ý tưởng (1–150; 3–4 phe thì ≤ 80), "era": 0–4 thời đại ban đầu, "traits": {"smart": 1–10 trí tuệ, "strong": 1–10 sức lao động/thể lực, "teamwork": 1–10 đoàn kết, "luck": 1–10 may mắn}}, "B": {...}, ... tối đa "D"}}.

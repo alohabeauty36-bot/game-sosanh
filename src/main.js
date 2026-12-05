@@ -2,11 +2,11 @@ import { Engine } from './engine.js';
 import toanLy from './scenarios/toan-ly.js';
 import gioiKho from './scenarios/gioi-kho.js';
 import { compileStory } from './story.js';
-import { EXAMPLE, buildRequest, simSetupRequest, commentsRequest, lessonsRequest, translateRequest, directorReviewRequest } from './prompt.js';
+import { EXAMPLE, buildRequest, simSetupRequest, commentsRequest, lessonsRequest, translateRequest, directorReviewRequest, externalRequest, externalReviewRequest } from './prompt.js';
 import { storyboard, storyboardMarkdown, storyboardCSV, COLUMNS } from './storyboard.js';
 import { renderSoundtrack } from './audio.js';
 import { simulate } from './simulate.js';
-import { MODELS, DEFAULT_MODEL, prefs, apiKey, maskKey, apiSampler, testKey, browserVoices, onVoicesChanged, browserTTS, claudeTTS, CLAUDE_VOICES, claudeStore, localStore, browserDownloads, local } from './ai.js';
+import { MODELS, DEFAULT_MODEL, prefs, apiKey, maskKey, apiSampler, testKey, browserVoices, onVoicesChanged, browserTTS, claudeTTS, CLAUDE_VOICES, claudeStore, localStore, browserDownloads, local, parsePastedJson } from './ai.js';
 import vieneuVoices from '../vieneu/giong.json';
 import nuiLua from '../stories/nui-lua-4phe.json';
 import gioiKhoSim from '../stories/gioi-kho-sim.json';
@@ -272,6 +272,41 @@ async function translateCurrent() {
   try { const en = await ask(sample, translateRequest(cur.story), '🇬🇧 Claude đang dịch'); en.lang = 'en'; if (cur.story.sim) en.sim = cur.story.sim; compileStory(en); const e = await saveStory(en); await load(e); status('🇬🇧 Đã tạo bản tiếng Anh.', 'ok'); }
   catch (e) { status('Không dịch được: ' + errText(e), 'err'); } finally { busy(false); }
 }
+// ---- 🆓 viết kịch bản bằng ChatGPT/AI khác: chép prompt → dán câu trả lời về
+let reviewBase = null;   // kịch bản gốc khi người dùng chép prompt "đạo diễn duyệt"
+function pnote(msg, kind = '') { const e = $('p-note'); e.textContent = msg; e.dataset.kind = kind; }
+async function copyPrompt(text, what) {
+  try { await navigator.clipboard.writeText(text); $('p-text').hidden = true; pnote(`📋 Đã chép ${what} (${text.length.toLocaleString('vi-VN')} ký tự). Dán vào ChatGPT rồi gửi.`, 'ok'); }
+  catch (e) { const t = $('p-text'); t.value = text; t.hidden = false; t.focus(); t.select(); pnote('Trình duyệt không cho chép tự động — prompt đang được bôi đen ở ô trên, bấm Ctrl+C (Mac: ⌘C) để chép.', ''); }
+}
+function copyStoryPrompt() {
+  const idea = $('idea').value.trim();
+  if (idea.length < 8) { pnote('Nhập ý tưởng (ở ô phía trên) cụ thể hơn một chút rồi bấm lại.', 'err'); $('idea').focus(); return; }
+  reviewBase = null;
+  copyPrompt(externalRequest(idea, { lessons, credit: pendingCredit, bible: prefs.get().bible || '' }), 'prompt viết kịch bản');
+}
+function copyReviewPrompt() {
+  if (!cur?.story) { pnote('Mở một kịch bản (dạng JSON) trong danh sách trước, rồi bấm lại.', 'err'); return; }
+  reviewBase = cur.story;
+  copyPrompt(externalReviewRequest(cur.story, { bible: prefs.get().bible || '' }), `prompt đạo diễn duyệt cho "${cur.title}"`);
+}
+async function importPasted() {
+  const raw = $('p-paste').value;
+  if (!raw.trim()) { pnote('Dán câu trả lời của ChatGPT vào ô trên trước đã.', 'err'); return; }
+  let story;
+  try { story = parsePastedJson(raw); } catch (e) { pnote('❌ ' + errText(e), 'err'); return; }
+  if (story && !story.scenes && story.story?.scenes) story = story.story;   // có AI bọc thêm một lớp
+  if (!story || typeof story !== 'object' || !story.teams || !Array.isArray(story.scenes)) { pnote('❌ Đây không phải kịch bản Game So Sánh (thiếu "teams" hoặc "scenes"). Kiểm tra đã dán đúng câu trả lời chưa.', 'err'); return; }
+  if (reviewBase && story.review) { for (const k of ['sim', 'credit', 'lang']) if (reviewBase[k] != null && story[k] == null) story[k] = reviewBase[k]; }
+  else if (pendingCredit && !story.credit) story.credit = pendingCredit;
+  try { compileStory(story); } catch (e) { pnote('❌ Kịch bản chưa dùng được: ' + errText(e) + '. Nhắn ChatGPT sửa lại rồi dán lại.', 'err'); return; }
+  const e = await saveStory(story); pendingCredit = ''; reviewBase = null; $('p-paste').value = '';
+  await load(e);
+  const sc = story.scenes.length;
+  pnote(`✅ Đã nhập "${e.title}" (${sc} cảnh) vào danh sách. Bấm ▶ để xem${localSrv ? ', rồi 🎬 Xuất MP4' : ''}. Muốn hay hơn: bấm 🎬 Chép prompt đạo diễn duyệt.`, 'ok');
+  status('Đã nhập kịch bản từ ChatGPT — bấm ▶ để xem game diễn.', 'ok');
+}
+
 // ---- channel metrics & lessons
 function renderMetrics() {
   const box = $('m-list'); box.textContent = '';
@@ -548,6 +583,7 @@ async function bootStudio() {
   const p0 = prefs.get(); $('bible').value = p0.bible || ''; $('review').checked = p0.review !== false; $('bible-badge').hidden = !(p0.bible || '').trim();
   $('bible').oninput = () => { prefs.set({ bible: $('bible').value }); $('bible-badge').hidden = !$('bible').value.trim(); };
   $('review').onchange = () => prefs.set({ review: $('review').checked });
+  $('p-copy').onclick = copyStoryPrompt; $('p-review').onclick = copyReviewPrompt; $('p-import').onclick = () => importPasted().catch(e => pnote('❌ ' + errText(e), 'err'));
   $('batch-go').onclick = generateBatch; $('c-go').onclick = pickComments; $('learn').onclick = learn; $('m-form').onsubmit = saveMetric;
   $('export-vn').onclick = () => exportVideo('vieneu'); $('export-tam').onclick = () => exportVideo('tam'); $('export-ab').onclick = () => exportVideo('ab');
   $('job-open').onclick = () => local.call('open-out', { method: 'POST', body: '{}' }).catch(() => { });
