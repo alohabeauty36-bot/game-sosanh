@@ -67,6 +67,7 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 
 ### `src/story.js` — trình biên dịch kịch bản
 - `validateStory(raw)`: làm sạch mọi trường (giới hạn độ dài, danh sách giá trị cho phép, màu hex), chuẩn hóa tổng thời lượng cảnh giữa = 46,4 s; nếu có `sim` thì **ghi đè** chỉ số, dân số, thời đại, sự kiện bằng số liệu mô phỏng.
+- `CAM_MOVES` + `move()`: chuyển động máy theo `shot.cam` của đạo diễn, áp lên góc máy của từng đoạn `focus`.
 - `compileStory(raw)` → scenario của engine:
   - Cấu trúc 60 s: **teaser 1,6 s** (`mirror` cảnh cao trào + `rewind`) → **hook 6 s** (rơi từ trời, chữ đối đầu, câu hỏi, huy hiệu mô phỏng/ý tưởng khán giả) → **6–8 cảnh** → **kết 6 s** (pháo hoa, bảng % mô phỏng, câu hỏi bình luận).
   - `zonesFor(n)`: vị trí đám đông + 8–12 ô xây dựng cho từng phe (2/3/4 phe); `crossings(n)`: vị trí cầu.
@@ -82,12 +83,18 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 - Các hệ số là lựa chọn thiết kế cho game, chỉnh trong `runOnce` nếu muốn cân bằng lại.
 
 ### `src/prompt.js` — chỉ dẫn cho Claude
-- `SYSTEM`: vai trò đạo diễn/biên kịch, khung 60 s, đặc tả JSON, nguyên tắc nội dung; `EXAMPLE`: kịch bản mẫu Toán vs Lý.
+- `DIRECTOR`: 5 nguyên tắc đạo diễn (hook 3 giây, kể bằng hình ảnh, nhất quán tạo hình, chuẩn sản xuất, nhịp phim). `SYSTEM`: vai trò Đạo diễn sáng tạo / 3D Animation Director, khung 60 s, đặc tả JSON (cả `bible`, `shot`, `notes`), nguyên tắc nội dung; `EXAMPLE`: kịch bản mẫu Toán vs Lý có đủ phân cảnh.
+- `directorReviewRequest(story, {bible})`: bước 2 — đạo diễn chấm 6 tiêu chí rồi trả về bản viết lại tốt hơn (+ `review`, `notes`). Trang bật bằng ô "🎬 Đạo diễn duyệt & nâng cấp" (mặc định bật) hoặc nút "🎬 Đạo diễn nâng cấp" cho kịch bản có sẵn.
+- `buildRequest(…, {bible})`: chèn "Nhân vật & bối cảnh cố định của kênh" người dùng nhập (lưu ở `prefs.bible`).
 - `buildRequest(idea, {sim, credit, lessons})`: ghép ý tưởng + kết quả mô phỏng + tên khán giả + bài học từ số liệu kênh.
 - `simSetupRequest`, `commentsRequest`, `lessonsRequest`, `translateRequest`: các bước phụ (chấm đặc điểm phe, lọc bình luận, rút bài học, dịch sang tiếng Anh).
 
 ### `src/audio.js` — âm thanh trong trình duyệt
 - `renderSoundtrack(duration, events, seed)`: dùng `OfflineAudioContext` tổng hợp nhạc theo `mood` + SFX theo `events` thành một `AudioBuffer` (dùng khi xem trên trang và khi quay video trong trình duyệt). Bản Python tương ứng (chất lượng cao hơn) là `tools/audio.py`.
+
+### `src/storyboard.js` — bảng phân cảnh chuẩn sản xuất
+- `storyboard(scn)` → các dòng 5 cột *Cảnh số / Thời lượng · Góc máy & Chuyển động Camera · Mô tả hình ảnh & Hành động 3D · Âm thanh / SFX / Lời thoại · Prompt AI tiếng Anh* cho teaser, hook, từng cảnh, kết. Lấy từ `shot` đạo diễn viết; thiếu thì tự dựng từ hành động/sự kiện/bối cảnh (prompt tiếng Anh ghép từ `bible`).
+- `storyboardMarkdown`, `storyboardCSV` (có BOM để Excel đọc đúng tiếng Việt). Trang web hiện bảng (nút 🎞), chép Markdown, tải CSV; khi xuất MP4 qua máy, file `<tên video> - phan canh.md` nằm cạnh video.
 
 ### `src/ai.js` — kết nối Claude, giọng đọc, lưu trữ (trong và ngoài Claude)
 - `apiSampler(key, model)`: gọi Messages API trực tiếp từ trình duyệt (header `anthropic-dangerous-direct-browser-access`), stream để báo tiến độ, `json()` bóc JSON khỏi câu trả lời (`parseJson`). `testKey()` gửi 1 yêu cầu nhỏ để kiểm tra key/model. Lỗi 401/429/529/hết tín dụng được đổi thành câu tiếng Việt (`err.code`: `bad_key`, `rate_limited`, `billing`, `network`…).

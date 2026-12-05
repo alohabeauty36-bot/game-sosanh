@@ -2,7 +2,8 @@ import { Engine } from './engine.js';
 import toanLy from './scenarios/toan-ly.js';
 import gioiKho from './scenarios/gioi-kho.js';
 import { compileStory } from './story.js';
-import { EXAMPLE, buildRequest, simSetupRequest, commentsRequest, lessonsRequest, translateRequest } from './prompt.js';
+import { EXAMPLE, buildRequest, simSetupRequest, commentsRequest, lessonsRequest, translateRequest, directorReviewRequest } from './prompt.js';
+import { storyboard, storyboardMarkdown, storyboardCSV, COLUMNS } from './storyboard.js';
 import { renderSoundtrack } from './audio.js';
 import { simulate } from './simulate.js';
 import { MODELS, DEFAULT_MODEL, prefs, apiKey, maskKey, apiSampler, testKey, browserVoices, onVoicesChanged, browserTTS, claudeTTS, CLAUDE_VOICES, claudeStore, localStore, browserDownloads, local } from './ai.js';
@@ -73,6 +74,7 @@ async function load(entry, keepVariant = false) {
   const nv = entry.story?.variants?.length || 0;
   $('variant').hidden = !nv; $('variant').textContent = `🔀 Hook ${variant + 1}/${nv + 1}`;
   $('copy').hidden = !entry.story; $('english').hidden = !entry.story || entry.story.lang === 'en';
+  $('direct').hidden = !entry.story; $('sb-toggle').hidden = false; curScn = scn; if (!$('sb-wrap').hidden) renderStoryboard();
   updateExportButtons();
   status(entry.story ? 'Sẵn sàng. Bấm ▶ để xem game diễn kịch bản.' : 'Sẵn sàng.', 'ok');
 }
@@ -113,16 +115,34 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
+// ---- 🎞 bảng phân cảnh 5 cột (chuẩn sản xuất)
+let curScn = null;
+function renderStoryboard() {
+  const box = $('sb'); box.textContent = ''; if (!curScn?.story) { box.append(el('p', 'muted', 'Kịch bản mẫu đời đầu không có bảng phân cảnh.')); return; }
+  const tb = el('table'); const head = el('tr'); COLUMNS.forEach(c => head.append(el('th', null, c))); const th = el('thead'); th.append(head); tb.append(th);
+  const body = el('tbody'); for (const r of storyboard(curScn)) { const tr = el('tr'); r.forEach(c => tr.append(el('td', null, c))); body.append(tr); } tb.append(body); box.append(tb);
+}
+const fileBase = () => (cur?.title || 'kich-ban').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 60) || 'kich-ban';
 function renderScript(scn, entry) {
   const box = $('script'); box.textContent = '';
   box.append(el('h2', null, scn.title || entry.title));
   const sim = entry.story?.sim;
   if (sim) box.append(simCard(sim, scn.teams));
   if (entry.story?.caption) box.append(el('p', 'cap', '📝 ' + entry.story.caption + ' ' + (entry.story.hashtags || []).join(' ')));
+  const S = scn.story;
+  if (S?.review) {
+    const rv = el('div', 'review'); rv.append(el('b', null, '🎬 Đạo diễn chấm:'));
+    const NAME = { hook: 'Hook', visual: 'Hình ảnh', consistency: 'Nhất quán', camera: 'Góc máy', pacing: 'Nhịp', ending: 'Kết' };
+    for (const [k, v] of Object.entries(S.review)) { const sp = el('span', null, `${NAME[k] || k} ${v}/10`); if (v < 8) sp.dataset.low = ''; rv.append(sp); }
+    box.append(rv);
+  }
+  if (S?.notes?.length) { box.append(el('b', null, '💡 Gợi ý làm cảnh đắt giá hơn')); const ul = el('ul', 'dnotes'); S.notes.forEach(n => ul.append(el('li', null, n))); box.append(ul); }
   scn.scenes.forEach((s, i) => {
     const d = el('div', 'sc'); const head = el('div', 'sch');
     head.append(el('b', null, s.label || (i === 0 ? 'TEASER' : i === 1 ? 'MỞ ĐẦU' : `CẢNH ${i + 1}`)), el('span', null, `${s.start.toFixed(0)}–${(s.start + s.dur).toFixed(0)}s`));
     d.append(head);
+    const sh = i >= 2 && i < scn.scenes.length - 1 ? S?.scenes?.[i - 2]?.shot : null;
+    if (sh?.visual) d.append(el('p', 'bub', '🎥 ' + [sh.angle, sh.visual].filter(Boolean).join(' — ')));
     for (const c of s.voTiming?.chunks || []) d.append(el('p', null, '🎙 ' + c.text));
     for (const b of s.bubbles || []) d.append(el('p', 'bub', `💬 ${scn.teams[b.team]?.label || b.team}: ${b.text}`));
     d.onclick = () => { t = s.start + .01; if (playing) { stop(); play(); } };
@@ -185,11 +205,22 @@ async function generateOne(idea, opts = {}) {
     status(`🎲 Mô phỏng xong: ${Object.entries(sim.winRate).map(([k, v]) => `${setup.teams[k]?.label || k} ${Math.round(v * 100)}%`).join(' · ')} — Claude đang viết kịch bản…`);
     sim.biome = setup.biome;
   }
-  const story = await ask(sample, buildRequest(idea, { sim, lessons, credit: opts.credit }), opts.simulate ? '🎲 Claude đang viết kịch bản theo kết quả mô phỏng' : 'Claude đang viết kịch bản');
+  const bible = prefs.get().bible || '';
+  let story = await ask(sample, buildRequest(idea, { sim, lessons, credit: opts.credit, bible }), opts.simulate ? '🎲 Claude đang viết kịch bản theo kết quả mô phỏng' : '🎬 Đạo diễn đang viết kịch bản');
   if (sim) { story.sim = { runs: sim.runs, winRate: sim.winRate, timeline: sim.timeline }; if (!story.biome) story.biome = sim.biome; }
   if (opts.credit && !story.credit) story.credit = opts.credit;
   compileStory(story); // validates
+  if (opts.review) story = await reviewStory(sample, story, opts.label);
   return saveStory(story);
+}
+// Bước đạo diễn duyệt: chấm 6 tiêu chí rồi viết lại bản tốt hơn; lỗi thì giữ bản gốc.
+async function reviewStory(sample, story, label = '') {
+  try {
+    const r = await ask(sample, directorReviewRequest(story, { bible: prefs.get().bible || '' }), `🎬 Đạo diễn đang duyệt & nâng cấp${label}`);
+    for (const k of ['sim', 'credit', 'lang']) if (story[k] != null) r[k] = story[k];
+    if (story.sim) r.simulate = true;
+    compileStory(r); return r;
+  } catch (e) { if (['bad_key', 'billing', 'network', 'rate_limited'].includes(e?.code)) throw e; return story; }
 }
 async function generate() {
   const idea = $('idea').value.trim();
@@ -197,7 +228,7 @@ async function generate() {
   if (claudeInit) await claudeInit;
   if (!aiReady()) { await getSample(); return; }
   busy(true);
-  try { const e = await generateOne(idea, { simulate: $('simulate').checked, credit: pendingCredit }); if (e) { pendingCredit = ''; await load(e); status('Xong! Bấm ▶ để xem game diễn kịch bản mới.', 'ok'); } }
+  try { const e = await generateOne(idea, { simulate: $('simulate').checked, review: $('review').checked, credit: pendingCredit }); if (e) { pendingCredit = ''; await load(e); status('Xong! Bấm ▶ để xem game diễn kịch bản mới.', 'ok'); } }
   catch (e) { status(e?.code === 'rate_limited' ? 'Claude đang bận, thử lại sau ít phút.' : 'Không tạo được kịch bản: ' + errText(e), 'err'); if (e?.code === 'bad_key' || e?.code === 'billing') openSettings(true); }
   finally { busy(false); }
 }
@@ -209,7 +240,7 @@ async function generateBatch() {
   busy(true); let ok = 0, lastErr = null;
   for (let i = 0; i < ideas.length; i++) {
     status(`📚 Đang làm ${i + 1}/${ideas.length}: ${ideas[i].slice(0, 60)}`);
-    try { if (await generateOne(ideas[i], { simulate: $('simulate').checked })) ok++; }
+    try { if (await generateOne(ideas[i], { simulate: $('simulate').checked, review: $('review').checked, label: ` (${i + 1}/${ideas.length})` })) ok++; }
     catch (e) { lastErr = e; if (['rate_limited', 'bad_key', 'billing', 'network'].includes(e?.code)) { status(errText(e) + ' — dừng lô tại đây.', 'err'); break; } }
   }
   busy(false); status(`📚 Xong ${ok}/${ideas.length} kịch bản — đã thêm vào danh sách.${lastErr && ok < ideas.length ? ' Lỗi gần nhất: ' + errText(lastErr) : ''}`, ok ? 'ok' : 'err');
@@ -227,6 +258,11 @@ async function pickComments() {
     }
     status('💬 Chọn một ý tưởng bên dưới.', 'ok');
   } catch (e) { status('Không đọc được bình luận: ' + errText(e), 'err'); } finally { busy(false); }
+}
+async function directCurrent() {
+  if (!cur?.story) return; const sample = await getSample(); if (!sample) return; busy(true);
+  try { const r = await reviewStory(sample, cur.story); if (r === cur.story) throw new Error('Đạo diễn chưa trả về bản mới — thử lại.'); const e = await saveStory(r); await load(e); status('🎬 Đã có bản nâng cấp của đạo diễn (xem điểm & gợi ý ở đầu kịch bản).', 'ok'); }
+  catch (e) { status('Không nâng cấp được: ' + errText(e), 'err'); } finally { busy(false); }
 }
 async function translateCurrent() {
   if (!cur?.story) return; const sample = await getSample(); if (!sample) return; busy(true);
@@ -262,7 +298,7 @@ async function learn() {
   } catch (e) { status('Không phân tích được: ' + errText(e), 'err'); } finally { busy(false); }
 }
 
-function busy(b) { ['gen', 'batch-go', 'c-go', 'learn', 'english'].forEach(id => { if ($(id)) $(id).disabled = b; }); }
+function busy(b) { ['gen', 'batch-go', 'c-go', 'learn', 'english', 'direct'].forEach(id => { if ($(id)) $(id).disabled = b; }); }
 
 async function record() {
   if (!eng || rec) return;
@@ -381,7 +417,8 @@ function updateExportButtons() {
   if ($('bvoice')) $('bvoice').textContent = exportVoice();
 }
 async function sendExport(story, engine, v = 0) {
-  return local.call('export', { method: 'POST', body: JSON.stringify({ story: { ...story, voice: exportVoice() }, voice: engine === 'vieneu' ? exportVoice() : null, engine, variant: v }) });
+  let sb = ''; try { sb = storyboardMarkdown(compileStory(story)); } catch (e) { }
+  return local.call('export', { method: 'POST', body: JSON.stringify({ story: { ...story, voice: exportVoice() }, voice: engine === 'vieneu' ? exportVoice() : null, engine, variant: v, storyboard: sb }) });
 }
 async function exportVideo(engine) {
   if (!cur?.story || !localSrv) return;
@@ -421,7 +458,7 @@ async function loadVideos() {
     const view = el('a', null, '▶ Xem'); view.href = url; view.target = '_blank'; view.rel = 'noopener';
     const dl = el('a', null, '⬇ Tải'); dl.href = url; dl.download = x.name;
     acts.append(view, dl);
-    for (const f of x.files || []) { const a = el('a', null, f.includes('caption') ? '📝 Caption' : '📑 Chương'); a.href = '/out/' + encodeURIComponent(f); a.target = '_blank'; a.rel = 'noopener'; acts.append(a); }
+    for (const f of x.files || []) { const a = el('a', null, f.includes('caption') ? '📝 Caption' : f.includes('phan canh') ? '🎞 Phân cảnh' : '📑 Chương'); a.href = '/out/' + encodeURIComponent(f); a.target = '_blank'; a.rel = 'noopener'; acts.append(a); }
     row.append(cb, nm, acts); box.append(row);
   }
 }
@@ -501,7 +538,13 @@ async function bootStudio() {
   $('voice').onclick = () => { voiceOn = !voiceOn; $('voice').textContent = voiceOn ? '🔊 Giọng đọc' : '🔇 Giọng đọc'; $('voice').setAttribute('aria-pressed', String(voiceOn)); if (!voiceOn && tts) { try { tts.stop(); } catch (e) { } if (eng) eng.liveCaption = undefined; } };
   $('copy').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify({ ...storyOf(cur), voice: exportVoice() }, null, 1)); status(`Đã chép kịch bản JSON (kèm giọng ${exportVoice()}) — dán vào chat để Claude xuất MP4.`, 'ok'); } catch (e) { status('Không chép được.', 'err'); } };
   $('variant').onclick = () => { const nv = cur?.story?.variants?.length || 0; if (!nv) return; variant = (variant + 1) % (nv + 1); load(cur, true); };
-  $('english').onclick = translateCurrent;
+  $('english').onclick = translateCurrent; $('direct').onclick = directCurrent;
+  $('sb-toggle').onclick = () => { const show = $('sb-wrap').hidden; $('sb-wrap').hidden = !show; $('script').hidden = show; $('sb-toggle').setAttribute('aria-pressed', String(show)); $('sb-toggle').textContent = show ? '📜 Xem kịch bản' : '🎞 Bảng phân cảnh'; if (show) renderStoryboard(); };
+  $('sb-copy').onclick = async () => { try { await navigator.clipboard.writeText(storyboardMarkdown(curScn)); status('📋 Đã chép bảng phân cảnh (Markdown) — dán vào Notion, Google Docs hoặc chat.', 'ok'); } catch (e) { status('Không chép được.', 'err'); } };
+  $('sb-csv').onclick = () => { try { downloads.save({ filename: `${fileBase()} - phan canh.csv`, data: new Blob([storyboardCSV(curScn)], { type: 'text/csv' }) }); } catch (e) { status('Không tải được.', 'err'); } };
+  const p0 = prefs.get(); $('bible').value = p0.bible || ''; $('review').checked = p0.review !== false; $('bible-badge').hidden = !(p0.bible || '').trim();
+  $('bible').oninput = () => { prefs.set({ bible: $('bible').value }); $('bible-badge').hidden = !$('bible').value.trim(); };
+  $('review').onchange = () => prefs.set({ review: $('review').checked });
   $('batch-go').onclick = generateBatch; $('c-go').onclick = pickComments; $('learn').onclick = learn; $('m-form').onsubmit = saveMetric;
   $('export-vn').onclick = () => exportVideo('vieneu'); $('export-tam').onclick = () => exportVideo('tam'); $('export-ab').onclick = () => exportVideo('ab');
   $('job-open').onclick = () => local.call('open-out', { method: 'POST', body: '{}' }).catch(() => { });

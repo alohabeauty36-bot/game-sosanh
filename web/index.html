@@ -65,6 +65,13 @@ details.more textarea{min-height:80px;margin-top:6px}
 #long-name{min-height:44px;border:3px solid var(--ink);border-radius:12px;padding:4px 10px;font-size:16px;flex:1 1 180px}
 #pc-log{background:#0c1030;border-radius:12px;padding:10px;max-height:300px;overflow:auto;font-size:12px;white-space:pre-wrap;color:#dfe6ff}
 #offline{position:sticky;top:0;z-index:5;background:var(--accent);color:#fff;font-weight:800;text-align:center;padding:8px 12px;border-bottom:3px solid var(--ink)}
+#bible{min-height:110px}
+.review{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.review span{background:rgba(255,255,255,.1);border-radius:999px;padding:1px 10px;font-size:14px}.review span[data-low]{background:rgba(255,93,93,.35)}
+.dnotes{margin:4px 0 8px;padding-left:20px;font-size:14px;color:var(--muted)}
+.sbwrap{overflow:auto;max-height:560px;margin-top:8px;border-radius:12px;border:2px solid var(--ink);background:#fff}
+.sbwrap table{border-collapse:collapse;min-width:980px;font-size:13px;line-height:1.35;color:var(--ink)}
+.sbwrap th{position:sticky;top:0;background:var(--shell);text-align:left;padding:6px 8px;border-bottom:2px solid var(--ink)}
+.sbwrap td{vertical-align:top;padding:6px 8px;border-bottom:1px solid #d9dcef}.sbwrap td:first-child{font-weight:800;white-space:nowrap}.sbwrap td:last-child{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#334}
 #job{margin-top:10px;background:rgba(255,210,63,.1);border:2px solid var(--shell);border-radius:14px;padding:8px 12px;font-size:15px}
 #status{margin:10px 0 0;font-size:15px;color:var(--muted);min-height:24px}
 #status[data-kind=ok]{color:#7dff9e}#status[data-kind=err]{color:#ffb3b3}
@@ -131,7 +138,11 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
         <button class="chip">50 đầu bếp vs 50 nông dân chia đôi hòn đảo, 30 ngày sau bên nào no hơn?</button>
         <button class="chip">1 thiên tài vs 100 người bình thường, 10 năm sau ai xây được thành phố?</button>
       </div>
-      <div class="row"><button id="gen" class="btn primary">✨ Viết kịch bản &amp; chơi</button><label class="tog"><input type="checkbox" id="simulate"> 🎲 Mô phỏng 1.000 lần trước</label></div>
+      <details class="more" id="bible-box"><summary>🎨 Nhân vật &amp; bối cảnh cố định của kênh <span class="badge" id="bible-badge" hidden>đang dùng</span></summary>
+        <p class="muted">Mô tả một lần, Claude giữ nguyên ở mọi kịch bản và mọi prompt AI (ngoại hình, màu áo, phụ kiện, tính cách, phong cách hình, bối cảnh). Tự lưu trên máy này.</p>
+        <textarea id="bible" placeholder="Ví dụ: Phong cách chibi 3D kiểu Pixar, màu tươi. Nhân vật chính 'Bé Lười': áo vàng, mũ lưỡi trai đỏ, hay ngáp. 'Anh Chăm': áo xanh lá, băng đô trắng, lúc nào cũng cầm búa. Bối cảnh: đảo nhiệt đới, sông xanh chia đôi…"></textarea>
+      </details>
+      <div class="row"><button id="gen" class="btn primary">✨ Viết kịch bản &amp; chơi</button><label class="tog"><input type="checkbox" id="simulate"> 🎲 Mô phỏng 1.000 lần trước</label><label class="tog"><input type="checkbox" id="review"> 🎬 Đạo diễn duyệt &amp; nâng cấp</label></div>
       <p id="status" role="status" aria-live="polite"></p>
       <details class="more"><summary>📚 Làm hàng loạt</summary>
         <textarea id="batch" placeholder="Mỗi dòng một ý tưởng (tối đa 10)…"></textarea>
@@ -145,7 +156,11 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
       <div class="label">Kịch bản đã có</div>
       <div id="list"></div>
       <div id="script"></div>
-      <div class="row"><button id="variant" class="btn" hidden>🔀 Hook</button><button id="english" class="btn" hidden>🇬🇧 Bản tiếng Anh</button><button id="copy" class="btn" hidden>📋 Chép kịch bản JSON</button></div>
+      <div class="row"><button id="variant" class="btn" hidden>🔀 Hook</button><button id="english" class="btn" hidden>🇬🇧 Bản tiếng Anh</button><button id="copy" class="btn" hidden>📋 Chép kịch bản JSON</button><button id="direct" class="btn" hidden>🎬 Đạo diễn nâng cấp</button><button id="sb-toggle" class="btn" hidden aria-pressed="false">🎞 Bảng phân cảnh</button></div>
+      <div id="sb-wrap" hidden>
+        <div class="row"><button id="sb-copy" class="btn">📋 Chép bảng (Markdown)</button><button id="sb-csv" class="btn">⬇ Tải CSV (Excel/Sheets)</button></div>
+        <div id="sb" class="sbwrap"></div>
+      </div>
       <div class="row"><button id="export-vn" class="btn primary" hidden>🎬 Xuất MP4 — giọng VieNeu</button><button id="export-tam" class="btn" hidden>🎬 Xuất nhanh (giọng tạm)</button><button id="export-ab" class="btn" hidden>🔀 Xuất tất cả hook (A/B)</button></div>
       <div id="job" role="status" aria-live="polite" hidden><span id="job-text"></span> <button id="job-open" class="btn" hidden>📂 Mở thư mục video</button></div>
     </div>

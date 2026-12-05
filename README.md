@@ -11,6 +11,7 @@ Phần mềm làm video short 60 giây cho kênh TikTok **"Game So Sánh"**: t�
 
 | Nhóm | Có gì |
 |---|---|
+| Đạo diễn 3D | Claude viết như một 3D Animation Director theo 5 nguyên tắc (hook 3 giây, kể bằng hình ảnh, nhất quán tạo hình, chuẩn sản xuất, nhịp phim) → **bước đạo diễn duyệt** chấm 6 tiêu chí rồi viết lại bản tốt hơn → **bảng phân cảnh 5 cột** (góc máy, hình ảnh 3D, âm thanh, prompt AI tiếng Anh) xem trên trang / chép Markdown / tải CSV / xuất kèm video. 8 chuyển động máy thật trong game (dolly, pan, orbit, crane, góc thấp, từ trên xuống). Ô "🎨 Nhân vật & bối cảnh cố định" để giữ nhân vật của kênh qua mọi video |
 | Công thức giữ chân | Mở đầu bằng cảnh cao trào + tua ngược, hook "Đoán trước đi 👇", 6–8 cảnh 5–7 giây, câu mở vòng, cú lật ~70%, kết bằng câu hỏi tranh cãi |
 | Nhân vật | Chibi instanced (tới 200 nhân vật), nhân vật chính có tên, 7 biểu cảm (vui, khóc, sốc, mắt tim, giận, ngủ, đắc ý), 10 phụ kiện, 17 hành động |
 | Thế giới | 6 bối cảnh (đảo, sa mạc, băng tuyết, rừng rậm, núi lửa, sao Hỏa), 2–4 phe chia bằng sông hoặc hàng rào, ngày/hoàng hôn/đêm/bão |

@@ -352,7 +352,11 @@ def worker():
             it = QUEUE.pop(0)
         CUR.clear(); CUR.update(it, step='Bắt đầu…', started=time.time(), thread=threading.current_thread().name)
         res = {k: it.get(k) for k in ('title', 'kind', 'voice')}
-        try: res.update(state='done', outs=[os.path.basename(p) for p in do_item(it) if p])
+        try:
+            outs = [p for p in do_item(it) if p]
+            for p in outs:   # bảng phân cảnh (trang web gửi kèm) nằm cạnh video
+                if it.get('storyboard'): open(os.path.splitext(p)[0] + ' - phan canh.md', 'w', encoding='utf-8').write(it['storyboard'])
+            res.update(state='done', outs=[os.path.basename(p) for p in outs])
         except Exception as ex: res.update(state='error', error=str(ex)[:400]); bad(str(ex))
         res.update(ended=time.time(), secs=round(time.time() - CUR.get('started', time.time())))
         HIST.insert(0, res); del HIST[12:]; CUR.clear()
@@ -387,7 +391,7 @@ def list_videos():
     vids = []
     for p in glob.glob(os.path.join(ROOT, 'out', '*.mp4')):
         n = os.path.basename(p); base = os.path.splitext(p)[0]
-        extra = [os.path.basename(x) for x in (base + ' - caption.txt', base + ' - chuong.txt') if os.path.exists(x)]
+        extra = [os.path.basename(x) for x in (base + ' - caption.txt', base + ' - chuong.txt', base + ' - phan canh.md') if os.path.exists(x)]
         vids.append({'name': n, 'size': os.path.getsize(p), 'mtime': os.path.getmtime(p), 'files': extra})
     return sorted(vids, key=lambda v: -v['mtime'])
 
@@ -500,7 +504,8 @@ def start_server(wait_port=None):
                 if voice not in VOICE_NAMES: return self.send_json(400, {'error': f'Không có giọng "{voice}"'})
                 story['voice'] = voice; remember_voice(voice)
             sid = save_story(story); v = int(body.get('variant') or 0)
-            it = {'kind': kind, 'sid': sid, 'title': str(story.get('title', sid))[:80], 'voice': voice if kind == 'vieneu' else None, 'name': video_name(story, kind, voice, v)}
+            it = {'kind': kind, 'sid': sid, 'title': str(story.get('title', sid))[:80], 'voice': voice if kind == 'vieneu' else None, 'name': video_name(story, kind, voice, v),
+                  'storyboard': str(body.get('storyboard') or '')[:200_000]}
             enqueue(it)
             return self.send_json(200, {'ok': True, 'id': sid, 'name': it['name'], 'position': len(QUEUE) + (1 if CUR else 0)})
         def post_compile(self, body):
