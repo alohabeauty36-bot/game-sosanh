@@ -347,6 +347,7 @@ LAST_SEEN = [time.time()]
 SERVER = [None]
 UPDATE = {'state': 'idle'}
 LOCAL_HOSTS = ('localhost', '127.0.0.1')
+OLD_SCENARIOS = {'toan-ly': 'Toán vs Lý - bản 1', 'gioi-kho': '10 Giỏi vs 100 Khờ - bản 1'}   # index.html?s=<id> dựng sẵn
 
 def progress(msg):
     """Báo bước đang làm: ghi nhật ký và (nếu là việc trong hàng đợi) hiện trên trang."""
@@ -370,8 +371,8 @@ def worker():
         with QCOND:
             while not QUIT.is_set() and (not QUEUE or SETUP.get('state') not in ('ready', 'partial')): QCOND.wait(2)
             if QUIT.is_set(): return
-            it = QUEUE.pop(0)
-        CUR.clear(); CUR.update(it, step='Bắt đầu…', started=time.time(), thread=threading.current_thread().name)
+            it = QUEUE.pop(0)   # lấy việc và đánh dấu "đang làm" trong cùng một khoá: trang web không bao giờ thấy khoảng trống
+            CUR.clear(); CUR.update(it, step='Bắt đầu…', started=time.time(), thread=threading.current_thread().name)
         res = {k: it.get(k) for k in ('title', 'kind', 'voice')}
         try:
             outs = [p for p in do_item(it) if p]
@@ -380,12 +381,13 @@ def worker():
             res.update(state='done', outs=[os.path.basename(p) for p in outs])
         except Exception as ex: res.update(state='error', error=str(ex)[:400]); bad(str(ex))
         res.update(ended=time.time(), secs=round(time.time() - CUR.get('started', time.time())))
-        HIST.insert(0, res); del HIST[12:]; CUR.clear()
+        with QCOND: HIST.insert(0, res); del HIST[12:]; CUR.clear()
 
 def job_view():
-    run_ = None
-    if CUR: run_ = {k: CUR.get(k) for k in ('title', 'kind', 'voice', 'step')}; run_['elapsed'] = round(time.time() - CUR.get('started', time.time()))
-    return {'running': run_, 'queue': [{k: q.get(k) for k in ('title', 'kind', 'voice')} for q in QUEUE], 'history': HIST[:6]}
+    with QCOND:
+        run_ = None
+        if CUR: run_ = {k: CUR.get(k) for k in ('title', 'kind', 'voice', 'step')}; run_['elapsed'] = round(time.time() - CUR.get('started', time.time()))
+        return {'running': run_, 'queue': [{k: q.get(k) for k in ('title', 'kind', 'voice')} for q in QUEUE], 'history': HIST[:6]}
 
 def busy(): return bool(CUR) or bool(QUEUE)
 
@@ -523,8 +525,21 @@ def start_server(wait_port=None):
 
         # ---- POST
         def post_export(self, body):
-            """{story, engine: vieneu|tam|ab, voice?, variant?} → thêm vào hàng đợi."""
+            """{story, engine: vieneu|tam|ab, voice?, variant?} → thêm vào hàng đợi.
+            {builtin: 'toan-ly'|'gioi-kho', engine: vieneu|tam} → xuất 2 kịch bản mẫu đời đầu (src/scenarios/, không có story JSON)."""
             story, kind = body.get('story'), body.get('engine')
+            old = body.get('builtin')
+            if old:
+                if old not in OLD_SCENARIOS: return self.send_json(400, {'error': f'Không có kịch bản mẫu "{old}"'})
+                if kind not in ('vieneu', 'tam'): return self.send_json(400, {'error': 'Kịch bản mẫu đời đầu chỉ xuất được giọng VieNeu hoặc giọng tạm'})
+                voice = body.get('voice') or default_voice()
+                if kind == 'vieneu':
+                    if voice not in VOICE_NAMES: return self.send_json(400, {'error': f'Không có giọng "{voice}"'})
+                    remember_voice(voice)
+                it = {'kind': kind, 'sid': old, 'title': OLD_SCENARIOS[old], 'voice': voice if kind == 'vieneu' else None,
+                      'name': video_name({'title': OLD_SCENARIOS[old]}, kind, voice)}
+                enqueue(it)
+                return self.send_json(200, {'ok': True, 'id': old, 'name': it['name'], 'position': len(QUEUE) + (1 if CUR else 0)})
             if not isinstance(story, dict) or 'scenes' not in story or 'teams' not in story: return self.send_json(400, {'error': 'Không phải kịch bản Game So Sánh'})
             if kind not in ('vieneu', 'tam', 'ab'): return self.send_json(400, {'error': 'engine phải là vieneu, tam hoặc ab'})
             if kind == 'ab' and not story.get('variants'): return self.send_json(400, {'error': 'Kịch bản này không có phương án hook khác'})

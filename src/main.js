@@ -410,9 +410,11 @@ let serverStories = [];
 const KIND = { vieneu: 'giọng VieNeu', tam: 'giọng tạm', ab: 'thử hook A/B', long: 'bản YouTube' };
 const mmss = s => `${Math.floor(s / 60)} phút ${Math.round(s % 60)} giây`;
 function exportVoice() { return $('vn-voice').value || prefs.get().exportVoice; }
+const OLD_IDS = new Set(['toan-ly', 'gioi-kho']);   // 2 kịch bản mẫu đời đầu: không có story JSON nhưng máy vẫn xuất được
+const exportable = e => !!e?.story || OLD_IDS.has(e?.id);
 function updateExportButtons() {
-  const can = !!localSrv && !!cur?.story;
-  $('export-vn').hidden = !can; $('export-tam').hidden = !can; $('export-ab').hidden = !can || !cur.story.variants?.length;
+  const can = !!localSrv && exportable(cur);
+  $('export-vn').hidden = !can; $('export-tam').hidden = !can; $('export-ab').hidden = !can || !cur.story?.variants?.length;
   if (can) $('export-vn').textContent = `🎬 Xuất MP4 — giọng ${exportVoice()}`;
   if ($('bvoice')) $('bvoice').textContent = exportVoice();
 }
@@ -421,14 +423,15 @@ async function sendExport(story, engine, v = 0) {
   return local.call('export', { method: 'POST', body: JSON.stringify({ story: { ...story, voice: exportVoice() }, voice: engine === 'vieneu' ? exportVoice() : null, engine, variant: v, storyboard: sb }) });
 }
 async function exportVideo(engine) {
-  if (!cur?.story || !localSrv) return;
+  if (!exportable(cur) || !localSrv) return;
   try {
-    const r = await sendExport(engine === 'ab' ? cur.story : storyOf(cur), engine, engine === 'ab' ? 0 : variant);
+    const r = cur.story ? await sendExport(engine === 'ab' ? cur.story : storyOf(cur), engine, engine === 'ab' ? 0 : variant)
+      : await local.call('export', { method: 'POST', body: JSON.stringify({ builtin: cur.id, engine, voice: engine === 'vieneu' ? exportVoice() : null }) });
     status(r.position > 1 ? `🎬 Đã thêm vào hàng đợi (thứ ${r.position}): ${r.name}` : `🎬 Máy đang bắt đầu xuất: ${r.name}`, 'ok');
     pollJob(true);
   } catch (e) { status('Không xuất được: ' + errText(e), 'err'); }
 }
-let jobTimer = null, lastDone = null;
+let jobTimer = null, lastDone;   // undefined = chưa hỏi máy lần nào; null = máy chưa làm xong video nào
 async function pollJob(now) {
   clearTimeout(jobTimer);
   let j; try { j = await local.call('job'); } catch (e) { jobTimer = setTimeout(pollJob, 5000); return; }
@@ -444,8 +447,12 @@ async function pollJob(now) {
     : h?.state === 'done' ? `✅ Xong: ${(h.outs || []).join(', ')}` : h ? `❌ ${h.error}` : '';
   $('job-open').hidden = !!r || h?.state !== 'done';
   const key = h ? h.ended : null;
-  if (key !== lastDone) { if (lastDone !== null || now) loadVideos(); lastDone = key; }
-  if (r || j.queue.length) jobTimer = setTimeout(pollJob, 2000);
+  if (key !== lastDone) {
+    if (lastDone !== undefined || now) loadVideos();
+    if (lastDone !== undefined && h?.state === 'done' && !r) status(`✅ Xong video "${h.title}". Làm video tiếp: chọn kịch bản khác trong danh sách (hoặc viết ý tưởng mới) rồi bấm 🎬 Xuất MP4 — có thể bấm nhiều video, máy làm lần lượt.`, 'ok');
+    lastDone = key;
+  }
+  jobTimer = setTimeout(pollJob, r || j.queue.length ? 2000 : 10000);   // rảnh vẫn hỏi thưa: không bỏ lỡ việc vừa thêm (kể cả từ tab khác)
 }
 async function loadVideos() {
   let v; try { v = (await local.call('videos')).videos; } catch (e) { return; }
@@ -555,7 +562,13 @@ async function bootStudio() {
   await load(start); renderMetrics();
 
   const ttsOpts = () => ({ voice: prefs.get().liveVoice, rate: prefs.get().rate });
-  local.info().then(info => {
+  // Máy đang bận (quay video) có thể trả lời chậm/lỗi lúc mở trang → thử lại vài lần thay vì ẩn hẳn nút xuất.
+  const connectLocal = async () => {
+    let info = await local.info();
+    for (let i = 0; !info && i < 5 && /^(localhost|127\.0\.0\.1)$/.test(location.hostname); i++) { await new Promise(r => setTimeout(r, 3000)); info = await local.info(); }
+    return info;
+  };
+  connectLocal().then(info => {
     localSrv = info; updateExportButtons();
     $('vn-note').textContent = info ? `Nghe thử rồi bấm "🎬 Xuất MP4" dưới kịch bản — máy tự làm video.${info.vieneu ? '' : ' (VieNeu tự cài ở lần dùng đầu, vài phút.)'}`
       : 'Nghe thử & xuất MP4 cần mở trang bằng cách bấm đúp file CHAY_GAME trên máy tính. Cách khác: bấm "📋 Chép kịch bản JSON" rồi dán vào chat để Claude xuất.';
