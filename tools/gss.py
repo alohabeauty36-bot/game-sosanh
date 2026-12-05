@@ -9,7 +9,7 @@ Bấm đúp CHAY_GAME.bat (Windows) / CHAY_GAME.command (Mac) → file này:
      ghép bản YouTube, mở thư mục video, cập nhật, cài lại, tắt phần mềm) đều bấm trên trang (xem /api/... ở dưới).
 
 Từ lần thứ 2 trên Windows, phần mềm chạy ngầm (không hiện cửa sổ đen); nhật ký ở .runtime/nhat-ky.txt và
-xem được trên trang (🖥 Máy của bạn → Nhật ký). Tự tắt sau 20 phút không mở trang (nếu không có video đang xuất).
+xem được trên trang /web/nhat-ky.html (🖥 Máy của bạn → 📜 Xem nhật ký). Tự tắt sau 20 phút không mở trang (nếu không có video đang xuất).
 
 Lệnh cho người rành máy tính (không bắt buộc):
     python tools/gss.py              # = app: như trên
@@ -48,17 +48,38 @@ except Exception: pass
 
 # ---------------------------------------------------------------- helpers
 LOG_LOCK = threading.Lock()
-TAIL = collections.deque(maxlen=400)          # nhật ký gần nhất, trang web đọc qua /api/log
+TAIL = collections.deque(maxlen=3000)         # (số thứ tự, 'HH:MM:SS dòng') — trang web đọc qua /api/log?since=…
+LOG_SEQ = [0]
 def say(msg=''):
     msg = str(msg)
     try: print(msg, flush=True)
     except Exception: pass
     with LOG_LOCK:
-        for line in msg.splitlines() or ['']: TAIL.append(time.strftime('%H:%M:%S ') + line)
+        day, clock = time.strftime('%Y-%m-%d '), time.strftime('%H:%M:%S ')
+        lines = msg.splitlines() or ['']
+        for line in lines: LOG_SEQ[0] += 1; TAIL.append((LOG_SEQ[0], clock + line))
         try:
             os.makedirs(RT, exist_ok=True)
-            with open(LOG, 'a', encoding='utf-8') as f: f.write(msg + '\n')
+            with open(LOG, 'a', encoding='utf-8') as f: f.write(''.join(day + clock + line + '\n' for line in lines))
         except Exception: pass
+
+def log_since(since=None, limit=300):
+    """Dòng nhật ký mới hơn số thứ tự `since` (không có → `limit` dòng cuối). gap=True khi đã trôi mất dòng."""
+    with LOG_LOCK: items = list(TAIL)
+    first = items[0][0] if items else LOG_SEQ[0] + 1
+    if since is None: pick = items[-limit:]
+    else: pick = [x for x in items if x[0] > since][-limit:]
+    gap = since is not None and since < first - 1 and since < LOG_SEQ[0]
+    return {'lines': [t for _, t in pick], 'seq': LOG_SEQ[0], 'gap': gap, 'boot': BOOT}
+
+def log_file_text(old=False, max_bytes=3_000_000):
+    """Nội dung file nhật ký (kèm bản cũ .cu nếu old=True), tối đa max_bytes cuối."""
+    data = b''
+    for p in ([LOG + '.cu'] if old else []) + [LOG]:
+        try: data += open(p, 'rb').read()
+        except OSError: pass
+    if len(data) > max_bytes: data = data[-max_bytes:]; data = data[data.find(b'\n') + 1:]
+    return data.decode('utf-8', 'replace')
 def ok(msg): say(f'  ✅ {msg}')
 def work(msg): say(f'  ⏳ {msg}'); setup_msg(msg)
 def bad(msg): say(f'  ❌ {msg}')
@@ -485,7 +506,15 @@ def start_server(wait_port=None):
         def get_job(self, q): return self.send_json(200, job_view())
         def get_videos(self, q): return self.send_json(200, {'videos': list_videos()})
         def get_stories(self, q): return self.send_json(200, {'stories': [{'id': sid, 'title': t, 'story': d} for sid, t, d in stories()]})
-        def get_log(self, q): return self.send_json(200, {'lines': list(TAIL)[-300:]})
+        def get_log(self, q):
+            """?since=<seq> → chỉ dòng mới (trang nhật ký theo dõi trực tiếp); ?n= số dòng tối đa (≤3000)."""
+            since = (q.get('since') or [None])[0]
+            n = max(1, min(3000, int((q.get('n') or ['300'])[0] or 300)))
+            return self.send_json(200, log_since(int(since) if since not in (None, '') else None, n))
+        def get_log_file(self, q):
+            """Toàn bộ file .runtime/nhat-ky.txt (?old=1 kèm bản cũ trước lần xoay vòng) dạng text."""
+            b = log_file_text(old=(q.get('old') or ['0'])[0] == '1').encode('utf-8')
+            self.send_response(200); self.send_header('Content-Type', 'text/plain; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
         def get_voice_sample(self, q):
             voice = (q.get('voice') or [''])[0]
             if voice not in VOICE_NAMES: return self.send_json(400, {'error': f'Không có giọng "{voice}"'})
@@ -567,6 +596,7 @@ def app(restarting=False, port=None):
         p = find_running()
         if p: say(f'Phần mềm đang chạy sẵn — mở lại trình duyệt: http://localhost:{p}/web/'); webbrowser.open(f'http://localhost:{p}/web/'); return
     port = start_server(wait_port=port if restarting else None)
+    say(f'\n▶▶ Phiên mới {time.strftime("%d/%m/%Y %H:%M")} — {"khởi động lại" if restarting else "bật phần mềm"}, cổng {port}, {"chạy ngầm" if HIDDEN else "có cửa sổ"}')
     threading.Thread(target=setup, daemon=True, name='setup').start()
     url = f'http://localhost:{port}/web/khoi-dong.html'
     if not restarting: webbrowser.open(url)
