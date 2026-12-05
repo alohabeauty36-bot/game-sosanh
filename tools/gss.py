@@ -423,24 +423,78 @@ def video_name(story, kind, voice, variant=0):
     if kind == 'ab': return base
     return base + (f' - hook {variant + 1}' if variant else '') + (f' ({voice})' if kind == 'vieneu' else ' (giong tam)') + '.mp4'
 
+def git_cmd(*args, check=True, root=None):
+    """Chạy git trong thư mục phần mềm (không bật cửa sổ). Lỗi → RuntimeError với dòng cuối của git."""
+    exe = tool('git') or 'git'
+    r = subprocess.run([exe, '-C', root or ROOT, *args], env=env(), capture_output=True, text=True, encoding='utf-8', errors='replace',
+                       stdin=subprocess.DEVNULL, timeout=300, creationflags=NO_WINDOW)
+    if check and r.returncode:
+        msg = ((r.stderr or '') + (r.stdout or '')).strip().splitlines()
+        raise RuntimeError(f'git {args[0]}: ' + (msg[-1][:220] if msg else f'mã lỗi {r.returncode}'))
+    return (r.stdout or '').strip()
+
+def is_git_install(root=None):
+    """Thư mục phần mềm là bản clone Git (và máy có lệnh git) → cập nhật bằng git, không chép đè file zip."""
+    return os.path.isdir(os.path.join(root or ROOT, '.git')) and bool(tool('git'))
+
+def git_update(root=None, progress_=None):
+    """Cập nhật bản clone Git lên bản mới nhất của nhánh đang theo dõi, không bao giờ làm mất việc của người dùng:
+    - thay đổi trong file của phần mềm (vd do nút cập nhật kiểu cũ chép đè) → cất vào git stash;
+    - file chưa theo dõi trùng tên với file sắp tải về: giống hệt thì bỏ, khác thì dời vào .runtime/sao-luu/<giờ>/;
+    - chỉ fast-forward; thư mục có commit riêng thì dừng và báo.
+    Trả về True nếu có bản mới, False nếu đã là bản mới nhất."""
+    root = root or ROOT; note = progress_ or (lambda m: None); g = lambda *a, **k: git_cmd(*a, root=root, **k)
+    note('Đang hỏi GitHub có bản mới không…')
+    up = g('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}', check=False) or 'origin/main'
+    g('fetch', '--quiet', up.split('/')[0])
+    if int(g('rev-list', '--count', f'HEAD..{up}') or 0) == 0: return False
+    mine = int(g('rev-list', '--count', f'{up}..HEAD') or 0)
+    if mine: raise RuntimeError(f'Thư mục phần mềm có {mine} commit riêng chưa có trên GitHub — không tự cập nhật để khỏi mất việc của bạn. '
+                                f'Mở PowerShell ở thư mục phần mềm và chạy: git pull')
+    if g('status', '--porcelain', '--untracked-files=no'):
+        name = 'tu-dong-truoc-cap-nhat-' + time.strftime('%Y%m%d-%H%M%S')
+        g('stash', 'push', '-m', name)
+        say(f'  📦 Đã cất thay đổi cũ trong file của phần mềm vào git stash "{name}" (lấy lại: git stash list / git stash pop).')
+    bk = os.path.join(root, '.runtime', 'sao-luu', time.strftime('%Y%m%d-%H%M%S'))
+    for rel in g('diff', '--name-only', '--diff-filter=A', 'HEAD', up).splitlines():
+        p = os.path.join(root, *rel.split('/'))
+        if not os.path.isfile(p): continue
+        if g('hash-object', p) == g('rev-parse', f'{up}:{rel}'): os.remove(p); continue
+        dst = os.path.join(bk, *rel.split('/')); os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.move(p, dst)
+        say(f'  📦 File {rel} trùng tên với file mới — bản của bạn được dời vào {os.path.relpath(dst, root)}')
+    note('Đang lấy bản mới bằng git…')
+    g('merge', '--ff-only', '--quiet', up)
+    say('  ✅ ' + g('log', '-1', '--format=Bản mới: %h %s'))
+    return True
+
+def zip_update():
+    """Cách cũ cho bản tải bằng file zip (không có Git): chép đè file mới, giữ kịch bản đã có trong stories/."""
+    tmp = tempfile.mkdtemp(); arc = os.path.join(tmp, 'main.zip'); download(REPO_ZIP, arc, 'bản cập nhật')
+    UPDATE['msg'] = 'Đang chép file mới…'
+    extract(arc, tmp); src = [os.path.join(tmp, d) for d in os.listdir(tmp) if os.path.isdir(os.path.join(tmp, d))][0]
+    for dp, dns, fns in os.walk(src):
+        rel = os.path.relpath(dp, src)
+        for fn in fns:
+            dst = os.path.join(ROOT, rel, fn)
+            if rel.split(os.sep)[0] == 'stories' and os.path.exists(dst): continue   # giữ kịch bản của bạn
+            os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copy2(os.path.join(dp, fn), dst)
+    shutil.rmtree(tmp, ignore_errors=True)
+
 def do_update():
-    """Tải bản mới từ GitHub (giữ kịch bản trong stories/), rồi khởi động lại phần mềm."""
+    """Tải bản mới từ GitHub (giữ kịch bản và video của bạn), rồi khởi động lại phần mềm.
+    Bản clone Git → git_update(); bản tải zip → zip_update()."""
     UPDATE.update(state='running', msg='Đang tải bản mới nhất từ GitHub…', error=None)
     try:
-        tmp = tempfile.mkdtemp(); arc = os.path.join(tmp, 'main.zip'); download(REPO_ZIP, arc, 'bản cập nhật')
-        UPDATE['msg'] = 'Đang chép file mới…'
-        extract(arc, tmp); src = [os.path.join(tmp, d) for d in os.listdir(tmp) if os.path.isdir(os.path.join(tmp, d))][0]
-        for dp, dns, fns in os.walk(src):
-            rel = os.path.relpath(dp, src)
-            for fn in fns:
-                dst = os.path.join(ROOT, rel, fn)
-                if rel.split(os.sep)[0] == 'stories' and os.path.exists(dst): continue   # giữ kịch bản của bạn
-                os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copy2(os.path.join(dp, fn), dst)
-        shutil.rmtree(tmp, ignore_errors=True); ok('Đã cập nhật. Khởi động lại…')
+        if is_git_install():
+            say('\n⬆️ Cập nhật bằng git (thư mục phần mềm là bản clone Git)…')
+            if not git_update(progress_=lambda m: UPDATE.update(msg=m)):
+                ok('Đã là bản mới nhất.'); UPDATE.update(state='uptodate', msg='Đã là bản mới nhất — không cần cập nhật.'); return
+        else: zip_update()
+        ok('Đã cập nhật. Khởi động lại…')
         UPDATE.update(state='restarting', msg='Đã cập nhật — đang khởi động lại…')
         time.sleep(1); restart()
     except Exception as ex:
-        UPDATE.update(state='error', error=str(ex)[:300]); bad(f'Cập nhật lỗi: {ex}')
+        UPDATE.update(state='error', error=str(ex)[:400]); bad(f'Cập nhật lỗi: {ex}')
 
 def restart():
     """Tắt máy chủ này rồi chạy lại phần mềm ngầm (dùng sau khi cập nhật)."""
