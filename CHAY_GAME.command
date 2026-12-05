@@ -1,6 +1,6 @@
 #!/bin/bash
 # GAME SO SÁNH — Mac: bấm đúp file này. Linux: chạy  bash CHAY_GAME.command
-# Tự tải phần mềm (nếu chỉ có file này), tự kiểm tra/cài môi trường, rồi mở menu.
+# Tự tải phần mềm (nếu chỉ có file này), tự kiểm tra/cài môi trường, rồi mở TRÌNH DUYỆT — mọi thao tác làm trên trang web.
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$HERE"
 if [ ! -f "$APP/src/engine.js" ]; then
@@ -26,5 +26,5 @@ if [ -z "$PY" ]; then
   read -r -p "Enter để đóng"; exit 1
 fi
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
+echo "Trình duyệt sẽ tự mở. Mọi thao tác làm trên trang web — giữ cửa sổ này mở (có thể thu nhỏ)."
 "$PY" tools/gss.py "$@"
-read -r -p "Enter để đóng"

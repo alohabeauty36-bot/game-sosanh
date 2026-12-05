@@ -9,6 +9,8 @@ const ACCS = ['glasses', 'cap', 'goggles', 'hardhat', 'sprout', 'crown', 'bow', 
 const TODS = ['day', 'sunset', 'night', 'storm'];
 const MOODS = ['happy', 'tense', 'sad', 'epic'];
 const BIOMES = ['island', 'desert', 'snow', 'jungle', 'volcano', 'mars'];
+// Chuyển động máy quay đạo diễn chọn cho từng cảnh (áp lên góc máy theo "focus").
+export const CAM_MOVES = ['static', 'dollyIn', 'dollyOut', 'pan', 'orbit', 'crane', 'lowAngle', 'topDown'];
 const STRUCT = new Set(['home', 'hutMessy', 'hutNeat', 'house', 'tent']);
 const KEYS = ['A', 'B', 'C', 'D'];
 const COLORS = ['#3d7dd8', '#ff8c1a', '#2fbf5f', '#c04bd8'];
@@ -19,6 +21,8 @@ const num = (v, a, b, d) => { const x = Number(v); return Number.isFinite(x) ? M
 const color = (v, d) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : d);
 const pick = (v, list, d) => (list.includes(v) ? v : d);
 const lines = v => (Array.isArray(v) ? v : []).slice(0, 6).map(l => Array.isArray(l) ? [str(l[0], 140), str(l[1] ?? l[0], 90)] : [str(l, 140), str(l, 90)]).filter(l => l[0]);
+// Phân cảnh của đạo diễn: góc máy, mô tả hình ảnh, âm thanh, prompt AI tiếng Anh (chỉ để làm bảng phân cảnh, trừ "cam").
+const shotOf = x => x && typeof x === 'object' ? { cam: pick(x.cam, CAM_MOVES, null), angle: str(x.angle, 120), visual: str(x.visual, 400), sfx: str(x.sfx, 200), prompt: str(x.prompt, 700) } : null;
 
 export function validateStory(raw) {
   const s = raw || {};
@@ -37,6 +41,10 @@ export function validateStory(raw) {
     teaser: { text: str(s.teaser?.text, 30), vo: lines(s.teaser?.vo).slice(0, 1) },
     climax: s.climax == null ? null : Math.round(num(s.climax, 0, 7, 0)),
     hook: { top: str(s.hook?.top, 28), bottom: str(s.hook?.bottom, 28), q1: str(s.hook?.q1, 24), q2: str(s.hook?.q2, 24), vo: lines(s.hook?.vo) },
+    bible: s.bible && typeof s.bible === 'object' ? { style: str(s.bible.style, 400), setting: str(s.bible.setting, 300), characters: Object.fromEntries(keys.map(k => [k, str(s.bible.characters?.[k], 300)])) } : null,
+    notes: (Array.isArray(s.notes) ? s.notes : []).slice(0, 6).map(n => str(n, 220)).filter(Boolean),
+    review: s.review && typeof s.review === 'object' ? Object.fromEntries(Object.entries(s.review).slice(0, 8).map(([k, v]) => [str(k, 20), num(v, 0, 10, 0)])) : null,
+    shots: { teaser: shotOf(s.teaser?.shot), hook: shotOf(s.hook?.shot), ending: shotOf(s.ending?.shot) },
     ending: { question: str(s.ending?.question, 26, s.lang === 'en' ? 'WHICH SIDE ARE YOU?' : 'BẠN CHỌN PHE NÀO?'), options: keys.map(k => str(s.ending?.[k], 16)), big: str(s.ending?.big, 28), vo: lines(s.ending?.vo) },
     scenes: (Array.isArray(s.scenes) ? s.scenes : []).slice(0, 8).map(sc => {
       const side = k => { const x = sc?.[k] || {};
@@ -51,7 +59,7 @@ export function validateStory(raw) {
         focus: (Array.isArray(sc?.focus) ? sc.focus : keys.slice(0, 2)).map(f => f === 'all' ? 'both' : f).filter(f => keys.includes(f) || ['both', 'mid'].includes(f) || (f?.startsWith?.('hero') && keys.includes(f.slice(4)))).slice(0, 3),
         sides, events: (Array.isArray(sc?.events) ? sc.events : []).map(e => str(e, 20)),
         bubbles: (Array.isArray(sc?.bubbles) ? sc.bubbles : []).slice(0, 4).map(b => ({ team: keys.includes(b?.team) ? b.team : keys[0], text: str(b?.text, 40) })).filter(b => b.text),
-        pop, stats: st, vo: lines(sc?.vo) };
+        pop, stats: st, vo: lines(sc?.vo), shot: shotOf(sc?.shot) };
     }),
   };
   while (out.stats.length < 2) out.stats.push({ name: 'Chỉ số', icon: out.stats.length ? '⚡' : '🍖' });
@@ -123,6 +131,21 @@ export function compileStory(raw) {
     return g;
   };
   const centerOf = () => (nT === 2 ? [0, 0] : [0, rzf(0)]);
+  // Chuyển động máy quay theo lựa chọn của đạo diễn (k: 0 → 1 trong đoạn).
+  function move(sh, mv, k) {
+    if (!mv) return sh;
+    const [lx, ly, lz] = sh.look; let dx = sh.pos[0] - lx, dy = sh.pos[1] - ly, dz = sh.pos[2] - lz;
+    let f = 1, ang = 0, side = 0;
+    if (mv === 'dollyIn') f = 1.22 - .4 * k;
+    else if (mv === 'dollyOut') f = .82 + .4 * k;
+    else if (mv === 'orbit') ang = -.38 + .76 * k;
+    else if (mv === 'pan') side = -3.2 + 6.4 * k;
+    else if (mv === 'crane') { dy *= .55 + .9 * k; f = 1.05; }
+    else if (mv === 'lowAngle') { const far = Math.hypot(dx, dz) > 14; dy = far ? dy * .55 : Math.max(.6, dy * .25); f = (far ? .95 : .85) - .08 * k; }
+    else if (mv === 'topDown') { const h = Math.max(16, Math.hypot(dx, dy, dz)); dx *= .15; dz = Math.sign(dz || 1) * Math.max(1.5, Math.abs(dz) * .2); dy = h * (1 - .1 * k); }
+    const c = Math.cos(ang), sn = Math.sin(ang); const rx_ = dx * c - dz * sn, rz_ = dx * sn + dz * c;
+    return { ...sh, pos: [lx + rx_ * f + side, ly + dy * f, lz + rz_ * f], look: [lx + side, ly, lz] };
+  }
   function shot(f, k, hAt) {
     const L = (a, b) => a + (b - a) * k;
     if (f.startsWith('hero')) { const t = f.slice(4); const [hx, hz, hy = 0] = hAt[t]; const s = hx <= 0 ? 1 : -1; return { pos: [hx + s * .8, hy + L(2.1, 1.95), hz + L(5.6, 4.8)], look: [hx, hy + 1.5, hz], ground: hAt[t].length > 2 ? undefined : [hx, hz] }; }
@@ -251,7 +274,8 @@ export function compileStory(raw) {
     const used = {}; keys.forEach(k => used[k] = new Set());
     for (const k of keys) { const s = segOf(k); if (!s) continue; const list = sc.bubbles.filter(b => b.team === k); const span = (s.t1 - s.t0 - .8) / Math.max(1, list.length);
       list.forEach((b, i) => { const t0 = s.t0 + .6 + i * span; bubbles.push({ team: k, i: i === 0 && teams[k].hero ? 0 : frontIdx(Math.min(teams[k].base, pop[k] || 1), used[k]), text: b.text, at: [t0, t0 + Math.max(1.3, span - .15)] }); }); }
-    const cam = []; seg.forEach((s, i) => { cam.push({ t: i ? s.t0 + .45 : 0, ...shot(s.f, 0, hAt) }); cam.push({ t: s.t1, ...shot(s.f, 1, hAt) }); });
+    const mv = sc.shot?.cam, kk = k => mv === 'static' ? .5 : k;
+    const cam = []; seg.forEach((s, i) => { cam.push({ t: i ? s.t0 + .45 : 0, ...move(shot(s.f, kk(0), hAt), mv === 'static' ? null : mv, 0) }); cam.push({ t: s.t1, ...move(shot(s.f, kk(1), hAt), mv === 'static' ? null : mv, 1) }); });
     const shakeT = climaxT;
     mids.push({ dur: d, label: sc.label, tod, cam, props, groups, fx, bubbles, punch, slowmo, mood: autoMood(sc), flood, quake, blackoutAt,
       gateOpen: gate ? (ev.has('bridgeBuild') ? m0 + .4 : 0) : undefined,

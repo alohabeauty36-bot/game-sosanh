@@ -1,0 +1,177 @@
+[
+ {
+  "name": "Adam bựa",
+  "gender": "nam",
+  "region": "Bắc",
+  "style": "tự nhiên",
+  "featured": true
+ },
+ {
+  "name": "Trúc Ly",
+  "gender": "nữ",
+  "region": "Bắc",
+  "style": "tự nhiên",
+  "featured": true
+ },
+ {
+  "name": "Thiện Minh",
+  "gender": "nam",
+  "region": "Bắc",
+  "style": "kể chuyện",
+  "featured": true
+ },
+ {
+  "name": "Mai Anh",
+  "gender": "nữ",
+  "region": "Bắc",
+  "style": "tin tức",
+  "featured": true
+ },
+ {
+  "name": "Hải Đăng",
+  "gender": "nam",
+  "region": "Bắc",
+  "style": "tự nhiên",
+  "featured": true
+ },
+ {
+  "name": "Thùy Dung",
+  "gender": "nữ",
+  "region": "Nam",
+  "style": "tin tức",
+  "featured": true
+ },
+ {
+  "name": "Thiền Tâm Đức",
+  "gender": "nam",
+  "region": "Bắc",
+  "style": "kể chuyện",
+  "featured": true
+ },
+ {
+  "name": "Ngọc Huyền",
+  "gender": "nữ",
+  "region": "Bắc",
+  "style": "tự nhiên",
+  "featured": true
+ },
+ {
+  "name": "Quang Sơn",
+  "gender": "nam",
+  "region": "Trung",
+  "style": "tự nhiên",
+  "featured": true
+ },
+ {
+  "name": "Ngọc Trân",
+  "gender": "nữ",
+  "region": "Trung",
+  "style": "tự nhiên",
+  "featured": true
+ },
+ {
+  "name": "Minh Đức",
+  "gender": "nam",
+  "region": "Bắc",
+  "style": "tin tức",
+  "featured": false
+ },
+ {
+  "name": "Phạm Tuyên",
+  "gender": "nam",
+  "region": "Bắc",
+  "style": "tự nhiên",
+  "featured": false
+ },
+ {
+  "name": "Thái Sơn",
+  "gender": "nam",
+  "region": "Nam",
+  "style": "kể chuyện",
+  "featured": false
+ },
+ {
+  "name": "Xuân Vĩnh",
+  "gender": "nam",
+  "region": "Bắc",
+  "style": "tự nhiên",
+  "featured": false
+ },
+ {
+  "name": "Thanh Bình",
+  "gender": "nam",
+  "region": "Bắc",
+  "style": "kể chuyện",
+  "featured": false
+ },
+ {
+  "name": "Ngọc Linh",
+  "gender": "nữ",
+  "region": "Bắc",
+  "style": "kể chuyện",
+  "featured": false
+ },
+ {
+  "name": "Đoan Trang",
+  "gender": "nữ",
+  "region": "Bắc",
+  "style": "tự nhiên",
+  "featured": false
+ },
+ {
+  "name": "Thục Đoan",
+  "gender": "nữ",
+  "region": "Nam",
+  "style": "kể chuyện",
+  "featured": false
+ },
+ {
+  "name": "Minh Triết",
+  "gender": "nam",
+  "region": "Nam",
+  "style": "tin tức",
+  "featured": false
+ },
+ {
+  "name": "Mỹ Duyên",
+  "gender": "nữ",
+  "region": "Nam",
+  "style": "kể chuyện",
+  "featured": false
+ },
+ {
+  "name": "Quỳnh Anh",
+  "gender": "nữ",
+  "region": "Bắc",
+  "style": "kể chuyện",
+  "featured": false
+ },
+ {
+  "name": "Đức Trí",
+  "gender": "nam",
+  "region": "Nam",
+  "style": "kể chuyện",
+  "featured": false
+ },
+ {
+  "name": "Kim Thanh",
+  "gender": "nữ",
+  "region": "Nam",
+  "style": "kể chuyện",
+  "featured": false
+ },
+ {
+  "name": "Adam",
+  "gender": "nam",
+  "region": "Nam",
+  "style": "tự nhiên",
+  "featured": false
+ },
+ {
+  "name": "Quốc Tuấn",
+  "gender": "nam",
+  "region": "Bắc",
+  "style": "tự nhiên",
+  "featured": false
+ }
+]

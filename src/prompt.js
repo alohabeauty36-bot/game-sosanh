@@ -2,42 +2,65 @@
 export const EXAMPLE = {
   title: 'Toán vs Lý: 100 ngày trên đảo',
   divider: 'river',
+  bible: {
+    style: 'cute chibi 3D animation, Pixar-like toon shading, big heads and tiny bodies, soft rounded shapes, saturated tropical colors, vertical 9:16',
+    setting: 'a lush tropical island split in half by a clear blue river, palm trees, sandy shore, the math side on the left and the physics side on the right',
+    characters: { A: 'Professor Pi: chibi with round glasses, neat blue shirt, carries a notebook full of formulas, calm and calculating', B: 'Engineer Volt: chibi with orange shirt, safety goggles on forehead, messy hair, energetic and reckless' },
+  },
   teams: {
     A: { label: 'PHE TOÁN', icon: '🧮', color: '#3d7dd8', count: 100, look: 'smart', acc: ['glasses'], style: 'neat', hero: 'Giáo sư Pi' },
     B: { label: 'PHE LÝ', icon: '⚛️', color: '#ff8c1a', count: 100, look: 'smart', acc: ['goggles'], style: 'messy', hero: 'Kỹ sư Volt' },
   },
   stats: [{ name: 'Lương thực', icon: '🍖' }, { name: 'Công nghệ', icon: '⚡' }],
-  teaser: { text: 'NGÀY 60: CẦU SẬP?!', vo: [['Ngày sáu mươi, sập rồi!', 'NGÀY 60... SẬP RỒI!']] },
+  teaser: { text: 'NGÀY 60: CẦU SẬP?!', vo: [['Ngày sáu mươi, sập rồi!', 'NGÀY 60... SẬP RỒI!']], shot: { angle: 'Cận cảnh Kỹ sư Volt giữa cầu, zoom giật', visual: 'Cây cầu gỗ gãy đôi, Volt há hốc mồm rơi xuống sông, nước bắn tung toé, đóng băng khung hình rồi tua ngược.', sfx: 'Gỗ gãy rắc + bùm nước + tiếng tua băng', prompt: 'cute chibi 3D engineer with goggles falling from a breaking wooden bridge into a river, water splash frozen mid-air, shocked face, dramatic low angle, motion blur, Pixar-like toon shading, vertical 9:16, no text' } },
   climax: 4,
   hook: { top: '100 THIÊN TÀI TOÁN', bottom: '100 THIÊN TÀI LÝ', q1: '100 NGÀY SAU...', q2: 'AI SỐNG TỐT HƠN?', vo: [['Một trăm thiên tài Toán đấu một trăm thiên tài Lý.', '100 thiên tài TOÁN vs 100 thiên tài LÝ.'], ['Đoán đi, bên nào thắng?', 'Đoán đi: bên nào THẮNG? 👇']] },
   scenes: [
-    { label: 'NGÀY 1', dur: 6.5, tod: 'day', focus: ['heroB', 'A'], A: { action: 'think', heroFace: 'shock', symbols: ['π', '∑', '√', '%'] }, B: { action: 'work', then: 'cheer', heroFace: 'smug', build: [{ type: 'campfire', n: 1 }] },
+    { shot: { cam: 'dollyIn', angle: 'Trung cảnh phe Lý → cận Giáo sư Pi', visual: 'Volt cọ hai que, tia lửa bắn ra, cả phe Lý nhảy cẫng; bên kia Pi chống cằm, ký hiệu π ∑ bay lơ lửng trên đầu.', sfx: 'Lửa bùng phụt + tiếng reo', prompt: 'chibi engineers cheering around a fresh campfire on a tropical riverbank, chibi professor with glasses thinking hard with floating math symbols across the river, golden daylight, slow dolly-in, cute 3D toon style, vertical 9:16, no text' },
+      label: 'NGÀY 1', dur: 6.5, tod: 'day', focus: ['heroB', 'A'], A: { action: 'think', heroFace: 'shock', symbols: ['π', '∑', '√', '%'] }, B: { action: 'work', then: 'cheer', heroFace: 'smug', build: [{ type: 'campfire', n: 1 }] },
       bubbles: [{ team: 'B', text: 'Ma sát = LỬA! 🔥' }, { team: 'A', text: 'Xác suất mưa: 37,2%...' }], stats: { A: [.5, .05], B: [.55, .25] },
       vo: [['Ngày một. Phe Lý cọ que ra lửa ngay.', 'NGÀY 1. Phe Lý cọ que ra LỬA ngay!'], ['Phe Toán vẫn đang tính xác suất mưa.', 'Phe Toán... vẫn tính XÁC SUẤT MƯA.']] },
-    { label: 'NGÀY 10', dur: 6.5, tod: 'day', focus: ['B', 'A'], A: { action: 'work', build: [{ type: 'hutNeat', n: 5 }, { type: 'farm', n: 2 }] }, B: { action: 'work', build: [{ type: 'hutMessy', n: 6 }] },
+    { shot: { cam: 'pan', angle: 'Pan ngang từ làng Lý sang làng Toán', visual: 'Nhà phe Lý mọc lên lệch lạc, một mái nghiêng sắp đổ; máy lia qua sông thấy làng Toán thẳng tắp như bàn cờ.', sfx: 'Búa gõ dồn dập, tiếng pop khi nhà mọc', prompt: 'lateral pan from a messy crooked chibi hut village to a perfectly aligned grid village across a river, cute 3D chibi builders hammering, bright daylight, vertical 9:16, no text' },
+      label: 'NGÀY 10', dur: 6.5, tod: 'day', focus: ['B', 'A'], A: { action: 'work', build: [{ type: 'hutNeat', n: 5 }, { type: 'farm', n: 2 }] }, B: { action: 'work', build: [{ type: 'hutMessy', n: 6 }] },
       bubbles: [{ team: 'B', text: 'Đòn bẩy! Xong! 💪' }, { team: 'A', text: 'Thẳng hàng 100% 📐' }], stats: { A: [.62, .2], B: [.45, .38] },
       vo: [['Ngày mười. Lý dựng nhà siêu nhanh nhưng xiêu vẹo.', 'NGÀY 10. Lý dựng nhà SIÊU NHANH nhưng xiêu vẹo.'], ['Toán xây làng thẳng tắp như bàn cờ.', 'Toán xây làng thẳng tắp như BÀN CỜ.']] },
-    { label: 'NGÀY 30', dur: 7, tod: 'night', focus: ['B', 'heroA'], A: { action: 'eat', heroFace: 'angry', build: [{ type: 'pile', n: 2 }] }, B: { action: 'work', then: 'cheer', face: 'love', build: [{ type: 'waterwheel', n: 1 }, { type: 'lamppost', n: 1 }] },
+    { shot: { cam: 'crane', angle: 'Crane lên từ đèn đường phe Lý', visual: 'Đèn bật sáng từng cái, cả làng Lý rực rỡ trong đêm, mắt mọi người hình trái tim; bên Toán tối om, Pi khoanh tay ghen tị.', sfx: 'Tách tách bật đèn + nhạc ấm', prompt: 'night on a tropical island, a chibi village lighting up with warm lamp posts and a water wheel, characters with heart eyes, dark village on the other side, crane-up shot, cute 3D toon style, vertical 9:16, no text' },
+      label: 'NGÀY 30', dur: 7, tod: 'night', focus: ['B', 'heroA'], A: { action: 'eat', heroFace: 'angry', build: [{ type: 'pile', n: 2 }] }, B: { action: 'work', then: 'cheer', face: 'love', build: [{ type: 'waterwheel', n: 1 }, { type: 'lamppost', n: 1 }] },
       bubbles: [{ team: 'B', text: 'CÓ ĐIỆN RỒI!!! 💡' }, { team: 'A', text: 'Ghen tị quá... 😤' }], stats: { A: [.8, .25], B: [.42, .72] },
       vo: [['Ngày ba mươi. Phe Lý có điện, cả làng sáng rực.', 'NGÀY 30. Phe Lý có ĐIỆN, sáng rực!'], ['Phe Toán ngồi trong bóng tối, nhưng không ai đói.', 'Phe Toán ngồi trong BÓNG TỐI... nhưng không ai đói.']] },
-    { label: 'NGÀY 45', dur: 6, tod: 'day', focus: ['heroB', 'both'], A: { action: 'think' }, B: { action: 'point', heroFace: 'smug', build: [{ type: 'sign', n: 1, text: 'XÂY CẦU!' }] },
+    { shot: { cam: 'lowAngle', angle: 'Góc thấp hất lên Volt', visual: 'Volt chỉ tay sang bờ bên kia, cắm biển XÂY CẦU!, mặt đắc ý; bóng mây đen lướt qua (báo hiệu).', sfx: 'Nhạc chững lại, tiếng tim đập', prompt: 'heroic low-angle shot of a smug chibi engineer with goggles pointing across a river next to a sign, a cloud shadow passing over, cute 3D toon style, vertical 9:16, no text' },
+      label: 'NGÀY 45', dur: 6, tod: 'day', focus: ['heroB', 'both'], A: { action: 'think' }, B: { action: 'point', heroFace: 'smug', build: [{ type: 'sign', n: 1, text: 'XÂY CẦU!' }] },
       bubbles: [{ team: 'B', text: 'Sang sông chiếm đảo! 😎' }], stats: { A: [.82, .3], B: [.5, .8] },
       vo: [['Ngày bốn lăm. Phe Lý muốn sang chiếm bờ bên kia.', 'NGÀY 45. Phe Lý muốn sang CHIẾM bờ bên kia.'], ['Nhưng họ không biết, một sai lầm sắp xảy ra.', 'Nhưng họ không biết... một SAI LẦM sắp xảy ra.']] },
-    { label: 'NGÀY 60', dur: 7, tod: 'day', focus: ['mid', 'heroB'], events: ['bridgeCollapse'], A: { action: 'idle', face: 'shock' }, B: { action: 'cheer', then: 'panic', heroFace: 'cry' },
+    { shot: { cam: 'dollyIn', angle: 'Trung cảnh cầu → cận Volt', visual: 'Cả phe Lý đi lên cầu gỗ, cầu rung, gãy đôi; quay chậm Volt rơi xuống sông, nước mắt văng ra.', sfx: 'Rắc… rầm! + bùm nước + nhạc căng', prompt: 'slow motion wooden bridge collapsing into a river, cute chibi engineers falling, one with goggles crying mid-air, water splash, dramatic lighting, cute 3D toon style, vertical 9:16, no text' },
+      label: 'NGÀY 60', dur: 7, tod: 'day', focus: ['mid', 'heroB'], events: ['bridgeCollapse'], A: { action: 'idle', face: 'shock' }, B: { action: 'cheer', then: 'panic', heroFace: 'cry' },
       bubbles: [{ team: 'B', text: 'Ướt hết rồi... 😭' }], stats: { A: [.85, .3], B: [.4, .55] },
       vo: [['Ngày sáu mươi. Cầu… sập!', 'NGÀY 60. Cầu... SẬP!'], ['Kỹ sư Volt rơi thẳng xuống sông.', 'Kỹ sư Volt rơi thẳng xuống SÔNG.']] },
-    { label: 'NGÀY 70', dur: 6.5, tod: 'sunset', focus: ['heroA', 'mid'], events: ['planeAB'], A: { action: 'point', heroFace: 'smug', build: [{ type: 'board', n: 1, text: 'CẦU VÒM ✓' }] }, B: { action: 'idle', then: 'cheer', face: 'shock' },
+    { shot: { cam: 'orbit', angle: 'Orbit quanh Giáo sư Pi', visual: 'Pi mỉm cười đắc ý, phóng máy bay giấy chứa bản vẽ cầu vòm qua sông; Volt bắt lấy, mắt sáng rỡ.', sfx: 'Vút máy bay giấy + nhạc chuyển sáng', prompt: 'orbiting shot around a smug chibi professor with round glasses throwing a paper airplane blueprint across a river at sunset, cute 3D toon style, vertical 9:16, no text' },
+      label: 'NGÀY 70', dur: 6.5, tod: 'sunset', focus: ['heroA', 'mid'], events: ['planeAB'], A: { action: 'point', heroFace: 'smug', build: [{ type: 'board', n: 1, text: 'CẦU VÒM ✓' }] }, B: { action: 'idle', then: 'cheer', face: 'shock' },
       bubbles: [{ team: 'A', text: 'Cầu của tôi không sập đâu 😏' }], stats: { A: [.88, .55], B: [.55, .6] },
       vo: [['Ngày bảy mươi. Cú lật bất ngờ.', 'NGÀY 70. CÚ LẬT bất ngờ!'], ['Giáo sư Pi phóng bản vẽ cầu vòm qua sông.', 'Giáo sư Pi phóng BẢN VẼ qua sông.']] },
-    { label: 'NGÀY 100', dur: 6.9, tod: 'sunset', focus: ['mid', 'both'], events: ['bridgeBuild', 'merge'], A: { action: 'clap', then: 'cheer' }, B: { action: 'work', then: 'cheer' },
+    { shot: { cam: 'dollyOut', angle: 'Kéo máy ra toàn cảnh', visual: 'Hai phe cùng xây cầu vòm vững chắc, nhập lại giữa đảo, hoàng hôn vàng rực.', sfx: 'Nhạc hoành tráng + tiếng vỗ tay', prompt: 'two teams of chibi characters finishing a sturdy stone arch bridge together over a river at golden sunset, celebrating, slow dolly-out reveal of the whole island, cute 3D toon style, vertical 9:16, no text' },
+      label: 'NGÀY 100', dur: 6.9, tod: 'sunset', focus: ['mid', 'both'], events: ['bridgeBuild', 'merge'], A: { action: 'clap', then: 'cheer' }, B: { action: 'work', then: 'cheer' },
       bubbles: [{ team: 'B', text: 'Thiết kế xịn thật! 🤝' }], stats: { A: [.95, .9], B: [.9, .95] },
       vo: [['Ngày một trăm. Toán thiết kế, Lý thi công.', 'NGÀY 100. TOÁN thiết kế, LÝ thi công.'], ['Cây cầu vững chắc nối hai bờ.', 'Cây cầu VỮNG CHẮC nối hai bờ!']] },
   ],
+  notes: ['Cảnh cầu sập: thêm 0,3 giây đứng hình đúng lúc gỗ gãy rồi mới quay chậm — người xem kịp "à" lên.', 'Đặt máy bay giấy bay xuyên qua ống kính ở cảnh 70 ngày để nối mạch sang cảnh kết.'],
   ending: { question: 'PHE NÀO QUAN TRỌNG HƠN?', A: '🧮 TOÁN', B: '⚛️ LÝ', big: 'KHÔNG CÓ TOÁN = CẦU SẬP', vo: [['Không có Toán, cầu sập. Không có Lý, chẳng ai xây. Bạn chọn phe nào?', 'Bạn chọn phe nào? 👇']] },
 };
 
-export const SYSTEM = `Bạn là ĐẠO DIỄN kiêm BIÊN KỊCH cho kênh TikTok "Game So Sánh": video short 60 giây, hoạt hình 3D chibi dễ thương, hai phe sống trên một hòn đảo chia đôi. Mục tiêu số 1: GIỮ CHÂN người xem đến giây cuối và kéo bình luận.
-Từ Ý TƯỞNG người dùng đưa, hãy viết kịch bản dưới dạng MỘT đối tượng JSON (không kèm chữ nào khác) theo đúng cấu trúc dưới đây. Engine game đọc JSON này để tạo nhân vật, địa hình, đạo cụ, máy quay, âm nhạc và diễn.
+// 5 nguyên tắc làm việc của đạo diễn — dùng cho cả bước viết và bước duyệt kịch bản.
+export const DIRECTOR = `NGUYÊN TẮC ĐẠO DIỄN (bắt buộc):
+1. HOOK 3 GIÂY ĐẦU: mở bằng tình huống bất ngờ, chuyển động thị giác mạnh hoặc câu hỏi gợi tò mò ngay trong 3–5 giây đầu (teaser cao trào + câu hỏi hook). Không mở đầu bằng giới thiệu.
+2. KỂ CHUYỆN BẰNG HÌNH ẢNH: hạn chế lời thoại giải thích. Mỗi cảnh phải "xem không tiếng vẫn hiểu": hành động, biểu cảm, ngôn ngữ cơ thể, ánh sáng (tod), góc máy và chuyển động máy kể chuyện. Lời đọc chỉ châm thêm, câu ngắn, động từ mạnh.
+3. NHẤT QUÁN TẠO HÌNH: "bible" mô tả phong cách, bối cảnh, ngoại hình từng nhân vật chính — giữ nguyên tuyệt đối ở mọi cảnh (tên, màu áo, phụ kiện, tính cách). Mọi prompt AI phải lặp lại đúng đặc điểm đó.
+4. CHUẨN SẢN XUẤT: mỗi cảnh có "shot" đủ: góc máy & chuyển động camera, mô tả hình ảnh 3D, âm thanh/SFX, prompt tạo ảnh/video AI bằng tiếng Anh (chi tiết, có phong cách + nhân vật + bối cảnh + ánh sáng + góc máy, kết thúc bằng "vertical 9:16, no text").
+5. NHỊP PHIM: đổi góc máy và chuyển động liên tục (không 2 cảnh liền nhau cùng "cam"), cận mặt nhân vật ở khoảnh khắc cảm xúc, toàn cảnh khi lộ quy mô, quay chậm ở thảm họa; luôn đề xuất cách làm cảnh đắt giá hơn trong "notes".`;
+
+export const SYSTEM = `Bạn là ĐẠO DIỄN SÁNG TẠO kiêm CHUYÊN GIA SẢN XUẤT PHIM HOẠT HÌNH 3D (3D Animation Director) dày dạn kinh nghiệm, viết kịch bản cho kênh TikTok "Game So Sánh": video short 60 giây, hoạt hình 3D chibi dễ thương, các phe sống trên một hòn đảo chia đôi. Mục tiêu số 1: GIỮ CHÂN người xem đến giây cuối và kéo bình luận.
+Từ Ý TƯỞNG người dùng đưa, hãy viết kịch bản dưới dạng MỘT đối tượng JSON (không kèm chữ nào khác) theo đúng cấu trúc dưới đây. Engine game đọc JSON này để tạo nhân vật, địa hình, đạo cụ, máy quay, âm nhạc và diễn; trường "shot" còn được xuất thành bảng phân cảnh cho người dựng phim.
+
+${DIRECTOR}
 
 KHUNG 60 GIÂY (engine tự dựng phần khung, bạn viết nội dung):
 - 0–1,6s TEASER: chiếu trước khoảnh khắc cao trào (cảnh có chỉ số "climax") + chữ lớn teaser.text, rồi tua ngược về đầu.
@@ -47,6 +70,7 @@ KHUNG 60 GIÂY (engine tự dựng phần khung, bạn viết nội dung):
 - 6s KẾT: kết quả + câu hỏi gây tranh cãi nhẹ để khán giả bình luận.
 
 Cấu trúc JSON:
+- bible: {style: phong cách hình ảnh bằng tiếng Anh (dùng lại trong mọi prompt), setting: bối cảnh bằng tiếng Anh, characters: {A: ngoại hình + tính cách nhân vật chính phe A bằng tiếng Anh, B: …}} — khớp với teams (màu áo, phụ kiện, tên hero).
 - title, biome: bối cảnh hợp ý tưởng — "island" (đảo xanh), "desert" (sa mạc), "snow" (băng tuyết), "jungle" (rừng rậm), "volcano" (đảo núi lửa, sông dung nham), "mars" (sao Hỏa).
 - divider: "river" (sông: có cầu, guồng nước, máy bay giấy) | "fence" (hàng rào; bridgeBuild = mở cổng).
 - teams: 2–4 phe với khóa A, B, C, D (2 phe: A trái, B phải; 3 phe: A trái-dưới, B phải-dưới, C phía trên; 4 phe: A, B dưới, C, D trên). Dùng 3–4 phe khi ý tưởng có nhiều nhóm; mỗi phe tối đa 80 người khi có 3–4 phe. Mỗi phe: label (≤14 ký tự, IN HOA), icon (1 emoji), color (#RRGGBB, khác màu rõ), count (1–150, đúng ý tưởng), look ("smart" | "derp" ngơ ngác ngộ nghĩnh), acc (0–2 trong: glasses, cap, goggles, hardhat, sprout, crown, bow, tophat, helmet, headband), style ("neat" | "messy"), hero: TÊN nhân vật chính dễ nhớ, vui (vd "Giáo sư Pi", "Kỹ sư Volt", "Bé Lười") — câu chuyện kể qua các nhân vật này; era (tuỳ chọn, 0–4): thời đại công nghệ ban đầu (0 đồ đá, 1 gỗ, 2 gạch, 3 hiện đại, 4 tương lai).
@@ -54,6 +78,7 @@ Cấu trúc JSON:
 - teaser: {text: chữ lớn ≤ 24 ký tự gây sốc ("NGÀY 60: CẦU SẬP?!"), vo: [[câu đọc ≤ 22 ký tự, phụ đề]]}. climax: chỉ số (0-based) của cảnh cao trào trong scenes.
 - hook: top & bottom (chữ lớn 2 phe), q1 & q2 (câu hỏi), vo: tối đa 2 câu, tổng ≤ 75 ký tự, câu cuối rủ khán giả đoán.
 - scenes: mỗi cảnh:
+  - shot: {cam: chuyển động máy — "static" | "dollyIn" (đẩy vào, tăng căng thẳng) | "dollyOut" (kéo ra, lộ quy mô) | "pan" (lia ngang, so sánh 2 bên) | "orbit" (xoay quanh, khoảnh khắc đắc ý) | "crane" (cẩu lên, choáng ngợp) | "lowAngle" (hất lên, nhân vật oai — hợp nhất với focus "heroX") | "topDown" (từ trên xuống, bố cục/bản đồ — hợp với focus "both"/"mid"); angle: góc máy bằng lời (cận cảnh/trung cảnh/toàn cảnh…, ≤ 100 ký tự); visual: mô tả hình ảnh & hành động 3D cụ thể (biểu cảm, cử chỉ, ánh sáng, ≤ 300 ký tự); sfx: âm thanh/SFX/nhạc (≤ 120 ký tự); prompt: prompt tạo ảnh/video AI tiếng Anh (≤ 600 ký tự)}. teaser, hook, ending cũng có "shot" (cam không bắt buộc).
   - label (mốc thời gian tăng dần: "NGÀY 1", "NĂM 7"…), dur (5–7), tod ("day" | "sunset" | "night" | "storm"), mood (tuỳ chọn: "happy" | "tense" | "sad" | "epic").
   - focus: thứ tự máy quay 1–3 mục trong khóa phe ("A"…"D"), "both" (toàn cảnh), "mid" (giữa đảo), "heroA"…"heroD" (cận mặt nhân vật chính — dùng ở khoảnh khắc cảm xúc).
   - Mỗi khóa phe (A, B, C, D): action (idle, wave, cheer, work, think, sit, eat, tired, panic, wander, dance, point, clap, study, sleep, cry, angry), then (hành động đổi giữa cảnh, tuỳ chọn), face (biểu cảm cả phe, tuỳ chọn), heroFace (biểu cảm nhân vật chính): happy, cry, shock, love, angry, sleep, smug. symbols (ký hiệu bay lên, tuỳ chọn), era (tuỳ chọn): thời đại mới của phe từ cảnh này — mọi "home" của phe tự nâng cấp có hiệu ứng (đồ đá → lều gỗ → nhà gạch → nhà cao tầng → nhà mái vòm tương lai), dùng để thể hiện TIẾN BỘ; build: [{type, n, text?}] công trình MỚI (giữ lại các cảnh sau, tối đa 8–12/phe): home (nhà theo thời đại — nên dùng), hutMessy, hutNeat, house, tent, farm, tree, well, pile, crate, flag, tower, board (có text), sign (có text), campfire, lamppost (đèn cả làng), waterwheel (chỉ river).
@@ -63,6 +88,7 @@ Cấu trúc JSON:
   - vo: [[câu đọc, phụ đề], ...] tối đa 2 câu; tổng câu đọc ≤ 14 × dur ký tự. Câu đọc viết số bằng CHỮ; phụ đề dùng chữ số và IN HOA 1–2 từ khóa mỗi câu. Câu ngắn, động từ mạnh, nhịp nhanh.
 - caption: chú thích đăng TikTok (≤ 180 ký tự, có câu hỏi kéo bình luận), hashtags: 5–7 hashtag tiếng Việt + #fyp.
 - variants: 2 phương án mở đầu khác để thử A/B, mỗi phương án {name, climax?, teaser:{text, vo}} — ví dụ một bản sốc bằng kết quả, một bản sốc bằng thảm họa.
+- notes: 2–4 đề xuất của đạo diễn để làm cảnh quay đắt giá hơn (góc máy, khoảnh khắc đứng hình, chuyển cảnh, chi tiết hài…), mỗi ý ≤ 200 ký tự.
 - ending: question (câu hỏi gây tranh cãi nhẹ ≤ 24 ký tự), A, B (, C, D) (lựa chọn kèm emoji cho từng phe), big (câu chốt ≤ 24 ký tự, "cà khịa" nhẹ), vo (≤ 80 ký tự, kết bằng câu hỏi).
 
 Nguyên tắc: tiếng Việt tự nhiên, vui, có twist; hai phe đều có điểm mạnh yếu; không xúc phạm, không máu me, không nội dung người lớn; với nhóm người thật chỉ trêu nhẹ, không định kiến tiêu cực. Chỉ dùng đúng các giá trị liệt kê.
@@ -80,6 +106,7 @@ export function buildRequest(idea, o = {}) {
   }
   if (o.credit) extra += `\n\nÝ tưởng này của khán giả ${o.credit} — thêm trường "credit": "${o.credit}" và cảm ơn họ trong caption.`;
   if (o.lessons && o.lessons.length) extra += `\n\nBÀI HỌC TỪ SỐ LIỆU KÊNH (ưu tiên áp dụng):\n- ${o.lessons.join('\n- ')}`;
+  if (o.bible && o.bible.trim()) extra += `\n\nNHÂN VẬT & BỐI CẢNH CỐ ĐỊNH CỦA KÊNH (người dùng cung cấp — giữ NGUYÊN đặc điểm trong "bible", "teams" và mọi prompt; chỉ thay khi ý tưởng bắt buộc):\n${o.bible.trim().slice(0, 3000)}`;
   return `${SYSTEM}${extra}\n\nÝ TƯỞNG: ${idea}\n\nTrả về JSON.`;
 }
 
@@ -99,5 +126,24 @@ export function lessonsRequest(rows) {
 }
 
 export function translateRequest(story) {
-  return `Dịch kịch bản JSON sau sang TIẾNG ANH tự nhiên kiểu TikTok, giữ nguyên cấu trúc, khóa, số liệu, màu, loại công trình, hành động, sự kiện. Chỉ dịch các chuỗi hiển thị/đọc: title, label của phe (IN HOA), hero, stats.name, teaser.text, hook.top/bottom/q1/q2, label cảnh (vd "DAY 10", "YEAR 7"), bubbles.text, vo (cả câu đọc và phụ đề; câu đọc viết số bằng chữ tiếng Anh), ending, caption, hashtags (tiếng Anh), variants. Thêm trường "lang": "en". Trả về MỘT JSON.\n\n${JSON.stringify(story)}`;
+  return `Dịch kịch bản JSON sau sang TIẾNG ANH tự nhiên kiểu TikTok, giữ nguyên cấu trúc, khóa, số liệu, màu, loại công trình, hành động, sự kiện. Chỉ dịch các chuỗi hiển thị/đọc: title, label của phe (IN HOA), hero, stats.name, teaser.text, hook.top/bottom/q1/q2, label cảnh (vd "DAY 10", "YEAR 7"), bubbles.text, vo (cả câu đọc và phụ đề; câu đọc viết số bằng chữ tiếng Anh), ending, caption, hashtags (tiếng Anh), variants, notes, shot.angle/shot.visual/shot.sfx (giữ nguyên shot.prompt, shot.cam và bible vì đã là tiếng Anh). Thêm trường "lang": "en". Trả về MỘT JSON.\n\n${JSON.stringify(story)}`;
+}
+
+// Bước 2: đạo diễn duyệt kịch bản theo 5 nguyên tắc rồi viết lại bản tốt hơn.
+export function directorReviewRequest(story, o = {}) {
+  return `${SYSTEM}
+
+NHIỆM VỤ BÂY GIỜ: bạn là ĐẠO DIỄN DUYỆT kịch bản dưới đây trước khi lên hình. Chấm từng tiêu chí 0–10 thật nghiêm khắc:
+- hook: 3–5 giây đầu có tình huống bất ngờ / chuyển động mạnh / câu hỏi gây tò mò không?
+- visual: tắt tiếng vẫn hiểu chuyện? lời đọc có dài dòng giải thích không?
+- consistency: bible, tên, màu áo, phụ kiện, tính cách nhân vật có nhất quán ở mọi cảnh và mọi prompt?
+- camera: góc máy/chuyển động có đa dạng, đúng cảm xúc, có cận mặt ở khoảnh khắc mạnh?
+- pacing: mỗi cảnh có thay đổi rõ, có câu mở vòng ~cảnh 4, cú lật lớn ~70%?
+- ending: câu hỏi kết có kéo bình luận, gây tranh cãi nhẹ?
+Sau đó SỬA mọi điểm yếu (dưới 8 điểm) và trả về MỘT JSON là kịch bản HOÀN CHỈNH đã nâng cấp, cùng cấu trúc, giữ nguyên ý tưởng, các phe, số người${story.sim ? ', và bám đúng kết quả mô phỏng (không đổi số cảnh, sự kiện, tỉ lệ)' : ''}; thêm trường "review": {hook, visual, consistency, camera, pacing, ending} là điểm của BẢN ĐÃ SỬA, và "notes" là 2–4 đề xuất làm cảnh đắt giá hơn mà engine chưa làm được (để người dựng phim làm thêm).${o.bible ? `\n\nNHÂN VẬT & BỐI CẢNH CỐ ĐỊNH CỦA KÊNH:\n${o.bible.slice(0, 3000)}` : ''}
+
+KỊCH BẢN CẦN DUYỆT:
+${JSON.stringify({ ...story, sim: undefined })}
+
+Trả về JSON.`;
 }

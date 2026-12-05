@@ -11,6 +11,7 @@ Phần mềm làm video short 60 giây cho kênh TikTok **"Game So Sánh"**: t�
 
 | Nhóm | Có gì |
 |---|---|
+| Đạo diễn 3D | Claude viết như một 3D Animation Director theo 5 nguyên tắc (hook 3 giây, kể bằng hình ảnh, nhất quán tạo hình, chuẩn sản xuất, nhịp phim) → **bước đạo diễn duyệt** chấm 6 tiêu chí rồi viết lại bản tốt hơn → **bảng phân cảnh 5 cột** (góc máy, hình ảnh 3D, âm thanh, prompt AI tiếng Anh) xem trên trang / chép Markdown / tải CSV / xuất kèm video. 8 chuyển động máy thật trong game (dolly, pan, orbit, crane, góc thấp, từ trên xuống). Ô "🎨 Nhân vật & bối cảnh cố định" để giữ nhân vật của kênh qua mọi video |
 | Công thức giữ chân | Mở đầu bằng cảnh cao trào + tua ngược, hook "Đoán trước đi 👇", 6–8 cảnh 5–7 giây, câu mở vòng, cú lật ~70%, kết bằng câu hỏi tranh cãi |
 | Nhân vật | Chibi instanced (tới 200 nhân vật), nhân vật chính có tên, 7 biểu cảm (vui, khóc, sốc, mắt tim, giận, ngủ, đắc ý), 10 phụ kiện, 17 hành động |
 | Thế giới | 6 bối cảnh (đảo, sa mạc, băng tuyết, rừng rậm, núi lửa, sao Hỏa), 2–4 phe chia bằng sông hoặc hàng rào, ngày/hoàng hôn/đêm/bão |
@@ -19,9 +20,9 @@ Phần mềm làm video short 60 giây cho kênh TikTok **"Game So Sánh"**: t�
 | Âm thanh | Nhạc đổi theo không khí (vui/căng/buồn/hoành tráng), ~25 SFX tổng hợp, tiếng líu ríu cho bong bóng thoại, giọng đọc tạm offline hoặc VieNeu-TTS |
 | Mô phỏng | Monte Carlo 1.000 lần theo đặc điểm từng phe → tỉ lệ thắng + diễn biến thật làm nội dung video |
 | Sản xuất | Thử nhiều hook (A/B), chạy theo lô, caption TikTok/Shorts/Reels, bản YouTube 16:9 ghép nhiều video có chương, bản tiếng Anh |
-| Trang web | "Xưởng phim" chạy trong Claude: nhập ý tưởng → Claude viết kịch bản → xem game diễn, quay video, lọc ý tưởng từ bình luận, nhập số liệu kênh để AI rút bài học |
+| Trang web | "Xưởng phim": nhập ý tưởng → Claude viết kịch bản → xem game diễn, quay video, lọc ý tưởng từ bình luận, nhập số liệu kênh để AI rút bài học. Chạy trong Claude, hoặc ngoài Claude với API key riêng; ⚙️ Cài đặt có chọn giọng xem trước, chọn/nghe thử 25 giọng VieNeu và nút xuất MP4 thẳng từ trang |
 
-## Chạy bằng 1 file (khuyên dùng)
+## Chạy bằng 1 file — mọi thao tác trên trình duyệt (khuyên dùng)
 
 | Máy | Làm gì |
 |---|---|
@@ -32,10 +33,15 @@ Phần mềm làm video short 60 giây cho kênh TikTok **"Game So Sánh"**: t�
 File này tự làm hết:
 1. Nếu chỉ có mỗi file → tự tải phần mềm từ GitHub vào thư mục `game-sosanh` bên cạnh.
 2. Nếu máy chưa có Python 3.10+ → (Windows) tự tải Python 3.12 cài riêng vào `.runtime\python`, không cần quyền admin.
-3. `tools/gss.py` kiểm tra và cài: môi trường Python riêng `.venv` + thư viện, Node.js (bản riêng nếu máy chưa có), ffmpeg (bản riêng), trình duyệt quay video (Chromium của Playwright; nếu không tải được thì dùng Edge/Chrome có sẵn), giọng đọc tạm, build game. Lần sau chỉ kiểm tra nhanh vài giây.
-4. Mở **menu**: mở xưởng phim trên trình duyệt · xuất video (giọng tạm) · xuất video **giọng VieNeu-TTS** (tự cài và tự tạo giọng) · thử nhiều hook · lấy kịch bản vừa chép từ trang web · xuất hàng loạt · ghép bản YouTube · mở thư mục video · cài lại môi trường · cập nhật phần mềm từ GitHub (giữ nguyên kịch bản của bạn).
+3. **Trình duyệt tự mở** trang khởi động: `tools/gss.py` kiểm tra và cài môi trường Python riêng `.venv` + thư viện, Node.js, ffmpeg, trình duyệt quay video (Chromium của Playwright, không được thì Edge/Chrome có sẵn), giọng đọc tạm, build game — từng bước hiện ✅ trên trang. Lần sau chỉ vài giây.
+4. Trang tự chuyển sang **xưởng phim**. Mọi việc đều bấm trên trang, không cần gõ lệnh:
+   - **⚙️ Cài đặt**: API key Claude, giọng xem trước, giọng VieNeu (nghe thử).
+   - Dưới kịch bản: **🎬 Xuất MP4 — giọng VieNeu** · **Xuất nhanh (giọng tạm)** · **🔀 Xuất tất cả hook (A/B)**.
+   - **🖥 Máy của bạn**: hàng đợi (xem tiến độ, xoá video đang chờ) · 📚 xuất nhiều video một lúc · 🎞 danh sách video đã xuất (xem, tải, caption) · 📺 ghép bản YouTube 16:9 · 📂 mở thư mục video · ⬆️ cập nhật từ GitHub (giữ kịch bản) · 🔧 kiểm tra/cài lại · ⏻ tắt phần mềm · 📜 nhật ký.
 
-Video xuất ra nằm trong `out/`. Gỡ sạch: xoá thư mục phần mềm (mọi thứ cài thêm nằm trong `.runtime/` và `.venv/`). Lệnh nhanh không qua menu: `CHAY_GAME.bat make <id>`, `CHAY_GAME.bat vieneu <id> "Hải Đăng"`, `CHAY_GAME.bat ab <id>`, `CHAY_GAME.bat setup`.
+Từ lần thứ 2 trên Windows, phần mềm **chạy ngầm** (không hiện cửa sổ đen); bấm đúp CHAY_GAME khi đang chạy chỉ mở lại trình duyệt. Tự tắt sau 20 phút không mở trang (nếu không có video đang xuất). Nhật ký: `.runtime/nhat-ky.txt` hoặc 📜 Nhật ký trên trang. Lần đầu (và trên Mac) vẫn có một cửa sổ dòng lệnh để hiện log — chỉ cần để đó, không phải gõ gì.
+
+Video xuất ra nằm trong `out/`. Gỡ sạch: xoá thư mục phần mềm (mọi thứ cài thêm nằm trong `.runtime/` và `.venv/`). Cho người rành máy tính: `CHAY_GAME.bat hien` (giữ cửa sổ log), `CHAY_GAME.bat make <id>`, `CHAY_GAME.bat vieneu <id> "Hải Đăng"`, `CHAY_GAME.bat ab <id>`, `CHAY_GAME.bat setup`.
 
 ## Cài đặt thủ công (cho lập trình viên)
 
@@ -86,11 +92,22 @@ python lam_giong.py jobs/toan-ly-v2.json --voice "Thiện Minh"   # -> giong_toa
 cd .. && tools/finish_vieneu.sh toan-ly-v2 vieneu/giong_toan-ly-v2.zip "Toan vs Ly (VieNeu).mp4"
 ```
 
-`python lam_giong.py --list` để xem 25 giọng Bắc/Trung/Nam. Phụ đề được căn lại theo độ dài thật của từng câu.
+`python lam_giong.py --list` để xem 25 giọng Bắc/Trung/Nam (danh sách cũng nằm trong `vieneu/giong.json`, dùng chung cho tools/gss.py và trang web). Phụ đề được căn lại theo độ dài thật của từng câu.
+
+Cách dễ nhất: bấm đúp `CHAY_GAME` → **⚙️ Cài đặt → Giọng xuất video**, chọn giọng, bấm **▶ Nghe thử giọng này**, rồi bấm **🎬 Xuất MP4** dưới kịch bản — máy tự cài VieNeu (lần đầu), tạo giọng và xuất video vào `out/`. Giọng đã chọn được ghi vào kịch bản (trường `voice`).
 
 ## Trang "xưởng phim" (web/)
 
-`npm run build:web` tạo `web/dist/game.js`. `web/index.html` tải three.js từ jsDelivr và font từ Google Fonts. Các nút gọi Claude (viết kịch bản, mô phỏng, lọc bình luận, rút bài học, dịch), giọng đọc trực tiếp, lưu file và cơ sở dữ liệu dùng API `window.claude.use(...)` của Claude artifacts — khi mở trang ngoài Claude, các nút đó tự ẩn/tắt, phần xem game vẫn chạy. Muốn có nhạc/giọng sẵn cho các video mẫu, đặt `audio/<id>.mp3` và `timing/<id>.json` vào `web/`.
+`npm run build:web` tạo `web/dist/game.js`. `web/index.html` tải three.js từ jsDelivr và font từ Google Fonts. Trang chạy được ở cả hai nơi:
+
+| Mở ở đâu | Viết kịch bản bằng Claude | Giọng đọc khi xem | Lưu dữ liệu | Xuất MP4 |
+|---|---|---|---|---|
+| Trong Claude (artifact) | `claude.use('sample')`, không cần key | Giọng Claude (buttery/airy/glassy/rounded) | `claude.use('db')` | Quay trong trình duyệt |
+| Ngoài Claude — bấm đúp `CHAY_GAME` (hoặc `npm run dev`) | **API key** nhập ở ⚙️ Cài đặt, gọi thẳng `api.anthropic.com` | Giọng tiếng Việt của trình duyệt/Windows | `localStorage` | Nút 🎬 Xuất MP4 / hàng loạt / A/B / bản YouTube, chạy trên máy qua `tools/gss.py` (chỉ khi mở bằng CHAY_GAME) |
+
+**Cài API key:** vào [console.anthropic.com](https://console.anthropic.com/settings/keys) → nạp tín dụng (*Plans & Billing*) → *API Keys* → *Create Key*; dán vào ⚙️ Cài đặt → **Lưu & kiểm tra** (trang gửi 1 yêu cầu nhỏ để thử key). Chọn model: Sonnet 5.5 (mặc định), Opus 5.5 hoặc Haiku 5.5. Key chỉ lưu trong trình duyệt của máy đó (bỏ chọn "Nhớ key" để chỉ giữ trong tab) và chỉ gửi tới `api.anthropic.com`.
+
+Muốn có nhạc/giọng sẵn cho các video mẫu, đặt `audio/<id>.mp3` và `timing/<id>.json` vào `web/`.
 
 ## Cấu trúc thư mục
 
@@ -100,9 +117,9 @@ src/                  engine game (Three.js) + trình biên dịch kịch bản 
   scenarios/          2 kịch bản viết tay đời đầu (định dạng engine thô)
 stories/              kịch bản ở định dạng "story JSON" (định dạng chính)
 tools/                quay video, giọng đọc, âm thanh, A/B, lô, caption, bản YouTube; gss.py = trình chạy 1 chạm
-CHAY_GAME.bat         bấm đúp để tự cài + mở menu (Windows); CHAY_GAME.command cho Mac/Linux
-vieneu/               script tạo giọng VieNeu-TTS trên máy bạn
-web/                  trang xưởng phim đăng lên Claude
+CHAY_GAME.bat         bấm đúp để tự cài + mở trình duyệt (Windows); CHAY_GAME.command cho Mac/Linux
+vieneu/               script tạo giọng VieNeu-TTS trên máy bạn + giong.json (25 giọng)
+web/                  trang xưởng phim (index.html) + trang khởi động/cài đặt (khoi-dong.html)
 docs/                 hướng dẫn code và định dạng kịch bản
 ```
 

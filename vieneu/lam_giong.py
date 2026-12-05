@@ -4,7 +4,7 @@ Cách chạy:
     pip install vieneu
     python lam_giong.py jobs/toan-ly.json
     python lam_giong.py jobs/toan-ly.json --voice "Hải Đăng"
-    python lam_giong.py --list            (xem danh sách giọng)
+    python lam_giong.py --list            (xem danh sách giọng — cũng có trong giong.json)
 
 Kết quả: file giong_<id>.zip — gửi file này vào chat cho Claude.
 """
@@ -23,6 +23,10 @@ def main():
         for label, vid in tts.list_preset_voices():
             print(f'  {vid:16s} {label}')
         return
+    names = [vid for _, vid in tts.list_preset_voices()]
+    resolve = getattr(tts, 'resolve_voice_name', None)
+    if (resolve(a.voice) if resolve else (a.voice if a.voice in names else None)) is None:
+        print(f'Không có giọng "{a.voice}". Chạy: python lam_giong.py --list'); sys.exit(2)
     job = json.load(open(a.job, encoding='utf-8'))
     out = f"giong_{job['id']}"
     os.makedirs(out, exist_ok=True)

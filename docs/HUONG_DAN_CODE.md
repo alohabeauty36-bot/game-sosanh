@@ -67,6 +67,7 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 
 ### `src/story.js` — trình biên dịch kịch bản
 - `validateStory(raw)`: làm sạch mọi trường (giới hạn độ dài, danh sách giá trị cho phép, màu hex), chuẩn hóa tổng thời lượng cảnh giữa = 46,4 s; nếu có `sim` thì **ghi đè** chỉ số, dân số, thời đại, sự kiện bằng số liệu mô phỏng.
+- `CAM_MOVES` + `move()`: chuyển động máy theo `shot.cam` của đạo diễn, áp lên góc máy của từng đoạn `focus`.
 - `compileStory(raw)` → scenario của engine:
   - Cấu trúc 60 s: **teaser 1,6 s** (`mirror` cảnh cao trào + `rewind`) → **hook 6 s** (rơi từ trời, chữ đối đầu, câu hỏi, huy hiệu mô phỏng/ý tưởng khán giả) → **6–8 cảnh** → **kết 6 s** (pháo hoa, bảng % mô phỏng, câu hỏi bình luận).
   - `zonesFor(n)`: vị trí đám đông + 8–12 ô xây dựng cho từng phe (2/3/4 phe); `crossings(n)`: vị trí cầu.
@@ -82,16 +83,33 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 - Các hệ số là lựa chọn thiết kế cho game, chỉnh trong `runOnce` nếu muốn cân bằng lại.
 
 ### `src/prompt.js` — chỉ dẫn cho Claude
-- `SYSTEM`: vai trò đạo diễn/biên kịch, khung 60 s, đặc tả JSON, nguyên tắc nội dung; `EXAMPLE`: kịch bản mẫu Toán vs Lý.
+- `DIRECTOR`: 5 nguyên tắc đạo diễn (hook 3 giây, kể bằng hình ảnh, nhất quán tạo hình, chuẩn sản xuất, nhịp phim). `SYSTEM`: vai trò Đạo diễn sáng tạo / 3D Animation Director, khung 60 s, đặc tả JSON (cả `bible`, `shot`, `notes`), nguyên tắc nội dung; `EXAMPLE`: kịch bản mẫu Toán vs Lý có đủ phân cảnh.
+- `directorReviewRequest(story, {bible})`: bước 2 — đạo diễn chấm 6 tiêu chí rồi trả về bản viết lại tốt hơn (+ `review`, `notes`). Trang bật bằng ô "🎬 Đạo diễn duyệt & nâng cấp" (mặc định bật) hoặc nút "🎬 Đạo diễn nâng cấp" cho kịch bản có sẵn.
+- `buildRequest(…, {bible})`: chèn "Nhân vật & bối cảnh cố định của kênh" người dùng nhập (lưu ở `prefs.bible`).
 - `buildRequest(idea, {sim, credit, lessons})`: ghép ý tưởng + kết quả mô phỏng + tên khán giả + bài học từ số liệu kênh.
 - `simSetupRequest`, `commentsRequest`, `lessonsRequest`, `translateRequest`: các bước phụ (chấm đặc điểm phe, lọc bình luận, rút bài học, dịch sang tiếng Anh).
 
 ### `src/audio.js` — âm thanh trong trình duyệt
 - `renderSoundtrack(duration, events, seed)`: dùng `OfflineAudioContext` tổng hợp nhạc theo `mood` + SFX theo `events` thành một `AudioBuffer` (dùng khi xem trên trang và khi quay video trong trình duyệt). Bản Python tương ứng (chất lượng cao hơn) là `tools/audio.py`.
 
+### `src/storyboard.js` — bảng phân cảnh chuẩn sản xuất
+- `storyboard(scn)` → các dòng 5 cột *Cảnh số / Thời lượng · Góc máy & Chuyển động Camera · Mô tả hình ảnh & Hành động 3D · Âm thanh / SFX / Lời thoại · Prompt AI tiếng Anh* cho teaser, hook, từng cảnh, kết. Lấy từ `shot` đạo diễn viết; thiếu thì tự dựng từ hành động/sự kiện/bối cảnh (prompt tiếng Anh ghép từ `bible`).
+- `storyboardMarkdown`, `storyboardCSV` (có BOM để Excel đọc đúng tiếng Việt). Trang web hiện bảng (nút 🎞), chép Markdown, tải CSV; khi xuất MP4 qua máy, file `<tên video> - phan canh.md` nằm cạnh video.
+
+### `src/ai.js` — kết nối Claude, giọng đọc, lưu trữ (trong và ngoài Claude)
+- `apiSampler(key, model)`: gọi Messages API trực tiếp từ trình duyệt (header `anthropic-dangerous-direct-browser-access`), stream để báo tiến độ, `json()` bóc JSON khỏi câu trả lời (`parseJson`). `testKey()` gửi 1 yêu cầu nhỏ để kiểm tra key/model. Lỗi 401/429/529/hết tín dụng được đổi thành câu tiếng Việt (`err.code`: `bad_key`, `rate_limited`, `billing`, `network`…).
+- `apiKey`, `prefs`: key (localStorage nếu "Nhớ key", không thì sessionStorage) và tuỳ chọn `{model, rate, liveVoice, exportVoice}` trong `localStorage['gss.prefs']`.
+- `claudeTTS()` / `browserTTS()`: cùng giao diện `speak(lines) · stop() · onLine · onState` — bản Claude chèn `voice`/`rate`, bản trình duyệt dùng Web Speech API (ưu tiên giọng `vi-*`).
+- `claudeStore(db)` / `localStore()`: `listStories · putStory · getLessons · setLessons · listMetrics · putMetric`.
+- `local.call()`: gọi API nội bộ của `tools/gss.py` (header `X-GSS: 1`).
+- `MODELS`: danh sách model trong ô chọn — sửa ở đây khi có model mới.
+
 ### `src/main.js` — khởi động trang
 - `bootCapture()`: nạp kịch bản (`toan-ly`, `gioi-kho`, `example` hoặc `stories/<id>.json`) + `timing/<id>.json`, mở `window.renderFrame`, `window.sfx`, `window.lines` cho tools/.
-- `bootStudio()`: giao diện xưởng phim — danh sách kịch bản (mẫu + đã lưu), phát/tua, giọng đọc trực tiếp (`claude.use('tts')`), quay video (`MediaRecorder` + `claude.use('downloads')`), viết kịch bản (`claude.use('sample')`), mô phỏng, hàng loạt, bình luận, số liệu kênh và bài học (`claude.use('db')`: `stories/`, `metrics/`, `lessons/main`), đổi hook, bản tiếng Anh.
+- `bootStudio()`: giao diện xưởng phim — danh sách kịch bản (mẫu + đã lưu), phát/tua, giọng đọc trực tiếp, quay video (`MediaRecorder`), viết kịch bản, mô phỏng, hàng loạt, bình luận, số liệu kênh và bài học, đổi hook, bản tiếng Anh. Trong Claude dùng `claude.use('sample'|'tts'|'db'|'downloads')`; ngoài Claude dùng các bản thay thế trong `src/ai.js`.
+- Thẻ **⚙️ Cài đặt** (`setupApiForm`, `setupVoiceForm`): API key + model, giọng xem trước + tốc độ, giọng VieNeu xuất video (nghe thử qua `/api/voice-sample`).
+- Khi trang mở qua `gss.py` (`local.info()` trả về `app: game-sosanh`): nút **🎬 Xuất MP4 / giọng tạm / A/B** (`exportVideo`), thẻ **🖥 Máy của bạn** (`setupMachine`: hàng đợi `pollJob`, xuất hàng loạt `batchExport`, video đã xuất `loadVideos`, ghép YouTube `compileLong`, cập nhật, cài lại, tắt, nhật ký), kịch bản trong `stories/` hiện với dấu 💻 (`loadServerStories`), `heartbeat` 20 giây/lần — máy chủ khởi động lại thì chuyển về `khoi-dong.html`, tắt thì hiện băng đỏ.
+- `web/khoi-dong.html`: trang tĩnh (không cần build) hiện tiến độ `/api/setup`, xong thì chuyển sang `/web/`.
 
 ### `src/scenarios/` — kịch bản viết tay đời đầu
 `toan-ly.js`, `gioi-kho.js` viết thẳng ở định dạng scenario của engine (máy quay, nhóm, đạo cụ từng giây). Hữu ích để xem engine hoạt động ở mức thấp nhất; kịch bản mới nên viết bằng story JSON.
@@ -100,7 +118,9 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 
 | File | Việc | Ghi chú |
 |---|---|---|
-| `gss.py` | **Trình chạy 1 chạm** (được `CHAY_GAME.bat` / `CHAY_GAME.command` gọi): tạo `.venv` rồi tự chạy lại trong đó; kiểm tra/cài thư viện Python (+ Visual C++ Runtime trên Windows nếu thiếu), Node.js và ffmpeg bản riêng vào `.runtime/`, `npm install` + build, trình duyệt quay (Chromium → Edge → Chrome, kiểm tra WebGL thật), mô hình giọng; lưu trạng thái ở `.runtime/settings.json` để lần sau chỉ kiểm tra nhanh; server web nội bộ; menu và các lệnh `make`, `vieneu`, `ab`, `web`, `setup`, `update` (pipeline viết lại bằng Python nên chạy được trên Windows không cần bash) | Lệnh: `python tools/gss.py [lệnh]` |
+| `gss.py` | **Trình chạy 1 chạm** (được `CHAY_GAME.bat` / `CHAY_GAME.command` gọi). Lệnh mặc định `app`: tạo `.venv` rồi tự chạy lại trong đó; nếu phần mềm đã chạy sẵn thì chỉ mở trình duyệt; mở máy chủ nội bộ + trình duyệt vào `web/khoi-dong.html`, cài đặt chạy nền (`setup()` ghi tiến độ vào `SETUP`); hàng đợi xuất video (`QUEUE` + luồng `worker`); cập nhật từ GitHub rồi khởi động lại ngầm (`do_update`/`restart`); tự tắt khi chạy ngầm và 20 phút không ai mở trang. Đầu ra mọi lệnh con được chép vào `.runtime/nhat-ky.txt` (`run()`), trên Windows không bật cửa sổ (`NO_WINDOW`). Chạy bằng `pythonw` (CHAY_GAME từ lần 2) = không cửa sổ | `python tools/gss.py [app\|hien\|setup\|make\|vieneu\|ab]` |
+| API nội bộ của `gss.py` | Trang web gọi khi mở qua `CHAY_GAME`. GET: `info`, `ping`, `setup`, `job`, `videos`, `stories`, `log`, `voice-sample?voice=…` (`vieneu/nghe_thu.py`, cache `.runtime/giong_mau/`). POST: `export {story, engine: vieneu\|tam\|ab, voice, variant}` (lưu `stories/<slug>.json` rồi thêm vào hàng đợi), `compile {files, name}` (bản YouTube), `queue-clear`, `setup {reset}`, `update`, `open-out`, `quit`. Video trong `out/` mở trực tiếp qua `/out/<tên>` | Chỉ nhận yêu cầu có header `X-GSS: 1` và Host/Origin là localhost |
+| `vieneu/giong.json` | 25 giọng VieNeu v3 Turbo `{name, gender, region, style, featured}` — gss.py và trang web cùng đọc | Lấy từ `voices_v3_turbo.json` của gói `vieneu` |
 | `common.py`, `env.sh` | Đường dẫn gốc repo, cổng server, cách mở Chromium | Biến môi trường: `GSS_PORT` (8123), `CHROME_PATH`, `GSS_GPU=1` (dùng GPU thật thay SwiftShader), `GSS_TTS_MODEL`, `PYTHON` |
 | `shot.py` | Chụp vài khung hình để duyệt | `python tools/shot.py <id> 3,20,45 /tmp/thu` |
 | `dumplines.py` | Lấy danh sách câu thoại + thời điểm bắt đầu từ kịch bản đã biên dịch | → `timing/<id>.lines.json` |

@@ -20,6 +20,10 @@ Một file trong `stories/<id>.json`. Trình biên dịch `src/story.js` kiểm 
 | `credit` | chuỗi | "@tên" khán giả gợi ý ý tưởng → huy hiệu "💡 Ý tưởng của …" |
 | `caption`, `hashtags` | chuỗi, mảng | Dùng cho `tools/caption.py` |
 | `variants` | mảng `{name, climax?, teaser?, hook?}` | Phương án mở đầu khác cho A/B (`tools/make_variants.sh`) |
+| `bible` | `{style, setting, characters: {A, B…}}` (tiếng Anh) | Phong cách, bối cảnh, ngoại hình nhân vật chính — giữ nhất quán ở mọi cảnh, dùng trong prompt AI |
+| `notes` | mảng chuỗi | Gợi ý của đạo diễn để làm cảnh đắt giá hơn (hiện trên trang + bảng phân cảnh) |
+| `review` | `{hook, visual, consistency, camera, pacing, ending}` 0–10 | Điểm đạo diễn chấm ở bước duyệt |
+| `voice` | tên giọng VieNeu (xem `vieneu/giong.json`) | Giọng mặc định khi xuất bằng VieNeu (nút 🎬 Xuất MP4 trên trang) |
 | `sim` | `{runs, winRate, timeline}` | Kết quả mô phỏng (từ `simulate()`); có trường này thì số liệu cảnh lấy theo mô phỏng |
 
 ## Phe (`teams.X`)
@@ -51,6 +55,7 @@ Một file trong `stories/<id>.json`. Trình biên dịch `src/story.js` kiểm 
 | `pop` | `{A: số, …}` dân số cuối cảnh (tăng = có trẻ em, nhỏ hơn) |
 | `stats` | `{A: [x, y], …}` giá trị 0–1 cho 2 chỉ số |
 | `vo` | `[[câu đọc, phụ đề], …]` — câu đọc viết số bằng chữ; phụ đề dùng chữ số, từ IN HOA được tô cam |
+| `shot` | `{cam, angle, visual, sfx, prompt}` — phân cảnh của đạo diễn. `cam` điều khiển máy quay thật: `static` `dollyIn` `dollyOut` `pan` `orbit` `crane` `lowAngle` `topDown` (áp lên góc máy của `focus`); 4 trường còn lại chỉ để làm bảng phân cảnh: góc máy bằng lời, mô tả hình ảnh 3D, âm thanh/SFX, prompt AI tiếng Anh. `teaser`, `hook`, `ending` cũng có thể có `shot` (không dùng `cam`) |
 
 ### Hành vi phe trong cảnh
 

@@ -2,9 +2,12 @@ import { Engine } from './engine.js';
 import toanLy from './scenarios/toan-ly.js';
 import gioiKho from './scenarios/gioi-kho.js';
 import { compileStory } from './story.js';
-import { EXAMPLE, buildRequest, simSetupRequest, commentsRequest, lessonsRequest, translateRequest } from './prompt.js';
+import { EXAMPLE, buildRequest, simSetupRequest, commentsRequest, lessonsRequest, translateRequest, directorReviewRequest } from './prompt.js';
+import { storyboard, storyboardMarkdown, storyboardCSV, COLUMNS } from './storyboard.js';
 import { renderSoundtrack } from './audio.js';
 import { simulate } from './simulate.js';
+import { MODELS, DEFAULT_MODEL, prefs, apiKey, maskKey, apiSampler, testKey, browserVoices, onVoicesChanged, browserTTS, claudeTTS, CLAUDE_VOICES, claudeStore, localStore, browserDownloads, local } from './ai.js';
+import vieneuVoices from '../vieneu/giong.json';
 import nuiLua from '../stories/nui-lua-4phe.json';
 import gioiKhoSim from '../stories/gioi-kho-sim.json';
 
@@ -39,8 +42,8 @@ const BUILTIN = [
   { id: 'toan-ly', title: 'Toán vs Lý — bản 1', make: () => toanLy, audio: 'audio/toan-ly.mp3', timing: 'timing/toan-ly.json', builtin: true },
   { id: 'gioi-kho', title: '10 Giỏi vs 100 Khờ — bản 1', make: () => gioiKho, audio: 'audio/gioi-kho.mp3', timing: 'timing/gioi-kho.json', builtin: true },
 ];
-const local = { get() { try { return JSON.parse(localStorage.getItem('gss.stories') || '[]'); } catch (e) { return []; } }, set(v) { try { localStorage.setItem('gss.stories', JSON.stringify(v.slice(0, 30))); } catch (e) { } } };
-let db = null, saved = [], lessons = [], metrics = [];
+let store = localStore(), saved = [], lessons = [], metrics = [];
+let claudeSample = null, inClaude = false, claudeInit = null, localSrv = null, downloads = browserDownloads();
 
 let eng = null, cur = null, actx = null, buffer = null, src = null, startAt = 0, t = 0, playing = false, tts = null, voiceOn = true, lastScene = -1, rec = null, recDest = null, variant = 0;
 let pendingCredit = '';
@@ -65,12 +68,14 @@ async function load(entry, keepVariant = false) {
   t = 0; lastScene = -1; eng.liveCaption = undefined;
   $('seek').max = eng.duration; renderScript(scn, entry);
   document.querySelectorAll('#list button').forEach(b => b.setAttribute('aria-current', b.dataset.id === entry.id ? 'true' : 'false'));
-  buffer = null;
-  if (entry.audio && !variant) { try { buffer = await ctx().decodeAudioData(await (await fetch(entry.audio)).arrayBuffer()); } catch (e) { } }
+  buffer = null; hasRealAudio = false;
+  if (entry.audio && !variant) { try { const r = await fetch(entry.audio); if (r.ok) { buffer = await ctx().decodeAudioData(await r.arrayBuffer()); hasRealAudio = true; } } catch (e) { } }
   if (!buffer) { try { buffer = await renderSoundtrack(eng.duration, eng.sfxEvents(), entry.title.length * 31); } catch (e) { } }
   const nv = entry.story?.variants?.length || 0;
   $('variant').hidden = !nv; $('variant').textContent = `🔀 Hook ${variant + 1}/${nv + 1}`;
   $('copy').hidden = !entry.story; $('english').hidden = !entry.story || entry.story.lang === 'en';
+  $('direct').hidden = !entry.story; $('sb-toggle').hidden = false; curScn = scn; if (!$('sb-wrap').hidden) renderStoryboard();
+  updateExportButtons();
   status(entry.story ? 'Sẵn sàng. Bấm ▶ để xem game diễn kịch bản.' : 'Sẵn sàng.', 'ok');
 }
 
@@ -88,12 +93,15 @@ function stop() {
   if (eng) eng.liveCaption = undefined;
 }
 function speakScene(scene) {
-  if (!tts || !voiceOn || !cur?.story || !scene.voTiming || (cur.audio && !variant)) return;
+  if (!tts || !voiceOn || !cur?.story || !scene.voTiming || hasRealAudio) return;
   eng.liveCaption = null;
   const lang = cur.story.lang === 'en' ? 'en' : 'vi';
   tts.speak(scene.voTiming.chunks.map((c, i) => ({ text: c.say, language: lang, id: String(i), rate: Math.min(1.5, scene.voTiming.rate * 1.05) }))).catch(() => { if (eng) eng.liveCaption = undefined; });
 }
+let hasRealAudio = false; // true khi web/audio/<id>.mp3 có sẵn (đã có giọng trong nhạc)
+let halted = false;
 function loop() {
+  if (halted) return;
   if (eng) {
     if (playing) {
       t = ctx().currentTime - startAt;
@@ -107,16 +115,34 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
+// ---- 🎞 bảng phân cảnh 5 cột (chuẩn sản xuất)
+let curScn = null;
+function renderStoryboard() {
+  const box = $('sb'); box.textContent = ''; if (!curScn?.story) { box.append(el('p', 'muted', 'Kịch bản mẫu đời đầu không có bảng phân cảnh.')); return; }
+  const tb = el('table'); const head = el('tr'); COLUMNS.forEach(c => head.append(el('th', null, c))); const th = el('thead'); th.append(head); tb.append(th);
+  const body = el('tbody'); for (const r of storyboard(curScn)) { const tr = el('tr'); r.forEach(c => tr.append(el('td', null, c))); body.append(tr); } tb.append(body); box.append(tb);
+}
+const fileBase = () => (cur?.title || 'kich-ban').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 60) || 'kich-ban';
 function renderScript(scn, entry) {
   const box = $('script'); box.textContent = '';
   box.append(el('h2', null, scn.title || entry.title));
   const sim = entry.story?.sim;
   if (sim) box.append(simCard(sim, scn.teams));
   if (entry.story?.caption) box.append(el('p', 'cap', '📝 ' + entry.story.caption + ' ' + (entry.story.hashtags || []).join(' ')));
+  const S = scn.story;
+  if (S?.review) {
+    const rv = el('div', 'review'); rv.append(el('b', null, '🎬 Đạo diễn chấm:'));
+    const NAME = { hook: 'Hook', visual: 'Hình ảnh', consistency: 'Nhất quán', camera: 'Góc máy', pacing: 'Nhịp', ending: 'Kết' };
+    for (const [k, v] of Object.entries(S.review)) { const sp = el('span', null, `${NAME[k] || k} ${v}/10`); if (v < 8) sp.dataset.low = ''; rv.append(sp); }
+    box.append(rv);
+  }
+  if (S?.notes?.length) { box.append(el('b', null, '💡 Gợi ý làm cảnh đắt giá hơn')); const ul = el('ul', 'dnotes'); S.notes.forEach(n => ul.append(el('li', null, n))); box.append(ul); }
   scn.scenes.forEach((s, i) => {
     const d = el('div', 'sc'); const head = el('div', 'sch');
     head.append(el('b', null, s.label || (i === 0 ? 'TEASER' : i === 1 ? 'MỞ ĐẦU' : `CẢNH ${i + 1}`)), el('span', null, `${s.start.toFixed(0)}–${(s.start + s.dur).toFixed(0)}s`));
     d.append(head);
+    const sh = i >= 2 && i < scn.scenes.length - 1 ? S?.scenes?.[i - 2]?.shot : null;
+    if (sh?.visual) d.append(el('p', 'bub', '🎥 ' + [sh.angle, sh.visual].filter(Boolean).join(' — ')));
     for (const c of s.voTiming?.chunks || []) d.append(el('p', null, '🎙 ' + c.text));
     for (const b of s.bubbles || []) d.append(el('p', 'bub', `💬 ${scn.teams[b.team]?.label || b.team}: ${b.text}`));
     d.onclick = () => { t = s.start + .01; if (playing) { stop(); play(); } };
@@ -133,35 +159,42 @@ function simCard(sim, teams) {
   return c;
 }
 
-function allEntries() { return [...saved.map(s => ({ id: s.id, title: s.title, story: s.story })), ...BUILTIN]; }
+function allEntries() { return [...saved.map(s => ({ id: s.id, title: s.title, story: s.story })), ...serverStories, ...BUILTIN]; }
 function renderList() {
   const list = $('list'); list.textContent = '';
   for (const e of allEntries()) { const b = el('button', null, (e.story?.sim ? '🎲 ' : '') + (e.story?.lang === 'en' ? '🇬🇧 ' : '') + e.title); b.dataset.id = e.id; b.onclick = () => load(e).catch(err => status('Lỗi: ' + err.message, 'err')); list.append(b); }
   const sel = $('m-video'); const v = sel.value; sel.textContent = '';
   for (const e of allEntries()) { const o = el('option', null, e.title); o.value = e.id; sel.append(o); }
   if (v) sel.value = v;
+  if (localSrv) renderBatchList();
 }
 async function saveStory(story) {
   const entry = { id: 's' + Date.now(), title: compileStory(story).title, story, created: Date.now() };
   saved.unshift(entry);
-  if (db) { try { await db.collection('stories').doc(entry.id).set({ title: entry.title, story: JSON.stringify(story), created: entry.created }); } catch (e) { local.set(saved); } }
-  else local.set(saved);
+  try { await store.putStory(entry); }
+  catch (e) { if (store.kind !== 'local') try { await localStore().putStory(entry); } catch (e2) { } }
   renderList(); return entry;
 }
 async function loadSaved() {
-  saved = local.get();
-  if (!db) return;
   try {
-    const snap = await db.collection('stories').orderBy('created', 'desc').limit(60).get();
-    const fromDb = snap.docs.map(d => { const x = d.data(); try { return { id: d.id, title: x.title, story: JSON.parse(x.story), created: x.created }; } catch (e) { return null; } }).filter(Boolean);
-    const ids = new Set(fromDb.map(x => x.id)); saved = [...fromDb, ...saved.filter(x => !ids.has(x.id))];
-    const ls = await db.doc('lessons/main').get(); lessons = ls.exists ? (ls.data().items || []) : [];
-    const ms = await db.collection('metrics').limit(200).get(); metrics = ms.docs.map(d => ({ id: d.id, ...d.data() }));
+    const fromStore = await store.listStories();
+    const ids = new Set(fromStore.map(x => x.id)); saved = [...fromStore, ...saved.filter(x => !ids.has(x.id))];
+    lessons = await store.getLessons(); metrics = await store.listMetrics();
   } catch (e) { }
 }
 
-async function getSample() { const s = await window.claude?.use?.('sample'); if (!s) status('Tính năng này chỉ chạy khi mở trang trong Claude.', 'err'); return s; }
+// ---- kết nối Claude: trong Claude dùng claude.use('sample'), ngoài Claude dùng API key
+function aiReady() { return !!claudeSample || !!apiKey.get(); }
+async function getSample() {
+  if (claudeInit) await claudeInit;
+  if (claudeSample) return claudeSample;
+  const k = apiKey.get();
+  if (k) return apiSampler(k, prefs.get().model);
+  status('Chưa kết nối Claude. Nhập API key trong ⚙️ Cài đặt (ở trên) rồi bấm lại.', 'err');
+  openSettings(true); return null;
+}
 async function ask(sample, prompt, label) { return sample.json(prompt, { modelTier: 'default', onText: ({ text }) => status(`${label}… (${text.length} ký tự)`) }); }
+function errText(e) { return e?.message || e?.code || 'lỗi'; }
 
 async function generateOne(idea, opts = {}) {
   const sample = await getSample(); if (!sample) return null;
@@ -172,29 +205,45 @@ async function generateOne(idea, opts = {}) {
     status(`🎲 Mô phỏng xong: ${Object.entries(sim.winRate).map(([k, v]) => `${setup.teams[k]?.label || k} ${Math.round(v * 100)}%`).join(' · ')} — Claude đang viết kịch bản…`);
     sim.biome = setup.biome;
   }
-  const story = await ask(sample, buildRequest(idea, { sim, lessons, credit: opts.credit }), opts.simulate ? '🎲 Claude đang viết kịch bản theo kết quả mô phỏng' : 'Claude đang viết kịch bản');
+  const bible = prefs.get().bible || '';
+  let story = await ask(sample, buildRequest(idea, { sim, lessons, credit: opts.credit, bible }), opts.simulate ? '🎲 Claude đang viết kịch bản theo kết quả mô phỏng' : '🎬 Đạo diễn đang viết kịch bản');
   if (sim) { story.sim = { runs: sim.runs, winRate: sim.winRate, timeline: sim.timeline }; if (!story.biome) story.biome = sim.biome; }
   if (opts.credit && !story.credit) story.credit = opts.credit;
   compileStory(story); // validates
+  if (opts.review) story = await reviewStory(sample, story, opts.label);
   return saveStory(story);
+}
+// Bước đạo diễn duyệt: chấm 6 tiêu chí rồi viết lại bản tốt hơn; lỗi thì giữ bản gốc.
+async function reviewStory(sample, story, label = '') {
+  try {
+    const r = await ask(sample, directorReviewRequest(story, { bible: prefs.get().bible || '' }), `🎬 Đạo diễn đang duyệt & nâng cấp${label}`);
+    for (const k of ['sim', 'credit', 'lang']) if (story[k] != null) r[k] = story[k];
+    if (story.sim) r.simulate = true;
+    compileStory(r); return r;
+  } catch (e) { if (['bad_key', 'billing', 'network', 'rate_limited'].includes(e?.code)) throw e; return story; }
 }
 async function generate() {
   const idea = $('idea').value.trim();
   if (idea.length < 8) { status('Hãy nhập ý tưởng cụ thể hơn một chút.', 'err'); return; }
+  if (claudeInit) await claudeInit;
+  if (!aiReady()) { await getSample(); return; }
   busy(true);
-  try { const e = await generateOne(idea, { simulate: $('simulate').checked, credit: pendingCredit }); if (e) { pendingCredit = ''; await load(e); status('Xong! Bấm ▶ để xem game diễn kịch bản mới.', 'ok'); } }
-  catch (e) { status(e?.code === 'rate_limited' ? 'Claude đang bận, thử lại sau ít phút.' : 'Không tạo được kịch bản: ' + (e?.message || e?.code || 'lỗi'), 'err'); }
+  try { const e = await generateOne(idea, { simulate: $('simulate').checked, review: $('review').checked, credit: pendingCredit }); if (e) { pendingCredit = ''; await load(e); status('Xong! Bấm ▶ để xem game diễn kịch bản mới.', 'ok'); } }
+  catch (e) { status(e?.code === 'rate_limited' ? 'Claude đang bận, thử lại sau ít phút.' : 'Không tạo được kịch bản: ' + errText(e), 'err'); if (e?.code === 'bad_key' || e?.code === 'billing') openSettings(true); }
   finally { busy(false); }
 }
 async function generateBatch() {
   const ideas = $('batch').value.split('\n').map(s => s.trim()).filter(s => s.length >= 8).slice(0, 10);
   if (!ideas.length) { status('Nhập mỗi dòng một ý tưởng.', 'err'); return; }
-  busy(true); let ok = 0;
+  if (claudeInit) await claudeInit;
+  if (!aiReady()) { await getSample(); return; }
+  busy(true); let ok = 0, lastErr = null;
   for (let i = 0; i < ideas.length; i++) {
     status(`📚 Đang làm ${i + 1}/${ideas.length}: ${ideas[i].slice(0, 60)}`);
-    try { if (await generateOne(ideas[i], { simulate: $('simulate').checked })) ok++; } catch (e) { if (e?.code === 'rate_limited') { status('Claude đang bận — dừng lô tại đây.', 'err'); break; } }
+    try { if (await generateOne(ideas[i], { simulate: $('simulate').checked, review: $('review').checked, label: ` (${i + 1}/${ideas.length})` })) ok++; }
+    catch (e) { lastErr = e; if (['rate_limited', 'bad_key', 'billing', 'network'].includes(e?.code)) { status(errText(e) + ' — dừng lô tại đây.', 'err'); break; } }
   }
-  busy(false); status(`📚 Xong ${ok}/${ideas.length} kịch bản — đã thêm vào danh sách.`, ok ? 'ok' : 'err');
+  busy(false); status(`📚 Xong ${ok}/${ideas.length} kịch bản — đã thêm vào danh sách.${lastErr && ok < ideas.length ? ' Lỗi gần nhất: ' + errText(lastErr) : ''}`, ok ? 'ok' : 'err');
 }
 async function pickComments() {
   const text = $('comments').value.trim(); if (text.length < 10) { status('Dán bình luận vào trước đã.', 'err'); return; }
@@ -208,12 +257,17 @@ async function pickComments() {
       box.append(b);
     }
     status('💬 Chọn một ý tưởng bên dưới.', 'ok');
-  } catch (e) { status('Không đọc được bình luận: ' + (e?.message || e?.code || ''), 'err'); } finally { busy(false); }
+  } catch (e) { status('Không đọc được bình luận: ' + errText(e), 'err'); } finally { busy(false); }
+}
+async function directCurrent() {
+  if (!cur?.story) return; const sample = await getSample(); if (!sample) return; busy(true);
+  try { const r = await reviewStory(sample, cur.story); if (r === cur.story) throw new Error('Đạo diễn chưa trả về bản mới — thử lại.'); const e = await saveStory(r); await load(e); status('🎬 Đã có bản nâng cấp của đạo diễn (xem điểm & gợi ý ở đầu kịch bản).', 'ok'); }
+  catch (e) { status('Không nâng cấp được: ' + errText(e), 'err'); } finally { busy(false); }
 }
 async function translateCurrent() {
   if (!cur?.story) return; const sample = await getSample(); if (!sample) return; busy(true);
   try { const en = await ask(sample, translateRequest(cur.story), '🇬🇧 Claude đang dịch'); en.lang = 'en'; if (cur.story.sim) en.sim = cur.story.sim; compileStory(en); const e = await saveStory(en); await load(e); status('🇬🇧 Đã tạo bản tiếng Anh.', 'ok'); }
-  catch (e) { status('Không dịch được: ' + (e?.message || e?.code || ''), 'err'); } finally { busy(false); }
+  catch (e) { status('Không dịch được: ' + errText(e), 'err'); } finally { busy(false); }
 }
 // ---- channel metrics & lessons
 function renderMetrics() {
@@ -225,11 +279,11 @@ function renderMetrics() {
   $('lessons-wrap').hidden = !lessons.length;
 }
 async function saveMetric(ev) {
-  ev.preventDefault(); if (!db) { status('Cần mở trang trong Claude để lưu số liệu.', 'err'); return; }
+  ev.preventDefault();
   const id = $('m-video').value; const e = allEntries().find(x => x.id === id); if (!e) return;
   const n = k => { const v = $(k).value.trim(); return v === '' ? null : Number(v); };
   const row = { title: e.title, views: n('m-views'), avg: n('m-avg'), full: n('m-full'), comments: n('m-comments'), shares: n('m-shares'), drop: n('m-drop'), at: Date.now() };
-  try { await db.collection('metrics').doc(id).set(row); metrics = [{ id, ...row }, ...metrics.filter(m => m.id !== id)]; renderMetrics(); status('📈 Đã lưu số liệu.', 'ok'); $('m-form').reset(); }
+  try { await store.putMetric(id, row); metrics = [{ id, ...row }, ...metrics.filter(m => m.id !== id)]; renderMetrics(); status('📈 Đã lưu số liệu.', 'ok'); $('m-form').reset(); }
   catch (err) { status('Không lưu được: ' + (err?.code || ''), 'err'); }
 }
 async function learn() {
@@ -239,17 +293,15 @@ async function learn() {
     const rows = metrics.map(m => { const e = allEntries().find(x => x.id === m.id); const s = e?.story; return { ...m, teaser: s?.teaser?.text, hook: s?.hook?.vo?.map(v => v[1]), sim: !!s?.sim, teams: s ? Object.keys(s.teams).length : 2, biome: s?.biome, events: s?.scenes?.flatMap(x => x.events || []), ending: s?.ending?.question }; });
     const r = await ask(sample, lessonsRequest(rows), '🧠 Claude đang phân tích số liệu');
     lessons = (r.lessons || []).map(x => String(x).slice(0, 200)).slice(0, 8);
-    if (db) await db.doc('lessons/main').set({ items: lessons, at: Date.now() });
+    await store.setLessons(lessons);
     renderMetrics(); status('🧠 Đã rút bài học — các kịch bản sau sẽ tự áp dụng.', 'ok');
-  } catch (e) { status('Không phân tích được: ' + (e?.message || e?.code || ''), 'err'); } finally { busy(false); }
+  } catch (e) { status('Không phân tích được: ' + errText(e), 'err'); } finally { busy(false); }
 }
 
-function busy(b) { ['gen', 'batch-go', 'c-go', 'learn', 'english'].forEach(id => { if ($(id)) $(id).disabled = b; }); }
+function busy(b) { ['gen', 'batch-go', 'c-go', 'learn', 'english', 'direct'].forEach(id => { if ($(id)) $(id).disabled = b; }); }
 
 async function record() {
   if (!eng || rec) return;
-  const downloads = await window.claude?.use?.('downloads');
-  if (!downloads) { status('Chế độ xem này không cho tải file.', 'err'); return; }
   const types = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
   const mime = types.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
   if (!mime) { status('Trình duyệt này không quay được video.', 'err'); return; }
@@ -267,33 +319,268 @@ async function record() {
   status('Đang quay 60 giây (nhạc + hiệu ứng, chưa gồm giọng đọc)… giữ tab này mở.');
 }
 
+// ---------------- ⚙️ cài đặt: Claude API + giọng đọc ----------------
+const VOICES = vieneuVoices;
+const voiceInfo = name => VOICES.find(v => v.name === name);
+const voiceLabel = v => `${v.featured ? '⭐ ' : ''}${v.name} — ${v.gender}, ${v.style}`;
+const SAMPLE_LINE = 'Một trăm thiên tài Toán đấu một trăm thiên tài Lý. Đoán đi, bên nào thắng?';
+
+function openSettings(focusKey) {
+  const d = $('settings'); d.open = true;
+  if (focusKey && !inClaude) { d.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => $('api-key').focus(), 300); }
+}
+function renderAiBadge() {
+  const b = $('ai-badge'), m = $('ai-mode');
+  if (claudeSample) { b.textContent = '🟢 Claude (trong Claude)'; m.textContent = 'Trang đang chạy trong Claude — các nút viết kịch bản dùng Claude của bạn, không cần API key. Nhập key bên dưới chỉ khi muốn dùng tài khoản API riêng ngoài Claude.'; return; }
+  const k = apiKey.get();
+  if (k) { b.textContent = '🟢 API: ' + (MODELS.find(x => x.id === prefs.get().model)?.label.split(' — ')[0] || prefs.get().model); m.textContent = `Đang dùng API key ${maskKey(k)}${apiKey.remembered() ? ' (đã nhớ trên máy này)' : ' (chỉ trong tab này — đóng tab là quên)'}. Tiền được trừ vào tài khoản API của bạn, mỗi kịch bản khoảng vài nghìn token.`; }
+  else { b.textContent = '🔴 Chưa kết nối Claude'; m.textContent = 'Trang đang mở ngoài Claude. Nhập API key Claude để dùng các nút ✨ Viết kịch bản, mô phỏng, lọc bình luận, rút bài học, dịch. Xem game và quay video vẫn chạy không cần key.'; }
+}
+function setupApiForm() {
+  const sel = $('api-model'); sel.textContent = '';
+  for (const m of MODELS) { const o = el('option', null, m.label); o.value = m.id; sel.append(o); }
+  const other = el('option', null, '✏️ Model khác (tự nhập)…'); other.value = '__other'; sel.append(other);
+  const p = prefs.get();
+  if (MODELS.some(m => m.id === p.model)) sel.value = p.model; else { sel.value = '__other'; $('api-model-other').value = p.model; }
+  $('api-model-other').hidden = sel.value !== '__other';
+  sel.onchange = () => { $('api-model-other').hidden = sel.value !== '__other'; if (sel.value !== '__other') { prefs.set({ model: sel.value }); renderAiBadge(); } };
+  $('api-model-other').onchange = () => { const v = $('api-model-other').value.trim(); if (v) { prefs.set({ model: v }); renderAiBadge(); } };
+  const k = apiKey.get(); $('api-key').value = k; $('key-remember').checked = !k || apiKey.remembered();
+  $('key-eye').onclick = () => { const i = $('api-key'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; $('key-eye').setAttribute('aria-pressed', String(show)); $('key-eye').textContent = show ? '🙈' : '👁'; };
+  $('key-form').onsubmit = async ev => {
+    ev.preventDefault();
+    const key = $('api-key').value.trim(); const ks = $('key-status');
+    const model = sel.value === '__other' ? ($('api-model-other').value.trim() || DEFAULT_MODEL) : sel.value;
+    if (!key) { ks.textContent = 'Dán API key vào ô trên trước đã.'; ks.dataset.kind = 'err'; return; }
+    $('key-save').disabled = true; ks.dataset.kind = ''; ks.textContent = '⏳ Đang kiểm tra key với Claude…';
+    try {
+      const used = await testKey(key, model);
+      apiKey.set(key, $('key-remember').checked); prefs.set({ model });
+      ks.textContent = `✅ Kết nối được (${used}). Đã lưu — giờ bấm ✨ Viết kịch bản & chơi.`; ks.dataset.kind = 'ok';
+      busy(false); renderAiBadge();
+    } catch (e) { ks.textContent = '❌ ' + errText(e); ks.dataset.kind = 'err'; }
+    finally { $('key-save').disabled = false; }
+  };
+  $('key-clear').onclick = () => { apiKey.clear(); $('api-key').value = ''; $('key-status').textContent = 'Đã xoá key khỏi trình duyệt này.'; $('key-status').dataset.kind = 'ok'; renderAiBadge(); };
+}
+
+function fillLiveVoices() {
+  const sel = $('live-voice'); const want = prefs.get().liveVoice; sel.textContent = '';
+  const list = tts?.kind === 'claude' ? CLAUDE_VOICES.map(([id, label]) => ({ id, label })) : [{ id: '', label: 'Mặc định của trình duyệt' }, ...browserVoices()];
+  for (const v of list) { const o = el('option', null, v.label); o.value = v.id; sel.append(o); }
+  sel.value = list.some(v => v.id === want) ? want : '';
+  const noVi = tts?.kind === 'browser' && !browserVoices().some(v => /^vi/i.test(v.lang));
+  $('live-note').textContent = tts?.kind === 'claude' ? 'Giọng Claude đọc trực tiếp khi bấm ▶. Video xuất ra dùng giọng VieNeu bên dưới.'
+    : noVi ? 'Máy chưa có giọng tiếng Việt cho trình duyệt. Windows: Cài đặt → Thời gian & ngôn ngữ → Giọng nói → thêm "Tiếng Việt"; hoặc mở trang bằng Microsoft Edge (có giọng HoaiMy/NamMinh online).'
+    : 'Giọng của trình duyệt — chỉ để xem trước khi bấm ▶. Video xuất ra dùng giọng VieNeu bên dưới.';
+}
+function setupVoiceForm() {
+  const p = prefs.get();
+  $('live-rate').value = p.rate; $('live-rate-v').textContent = '×' + Number(p.rate).toFixed(2);
+  $('live-rate').oninput = () => { prefs.set({ rate: +$('live-rate').value }); $('live-rate-v').textContent = '×' + Number($('live-rate').value).toFixed(2); };
+  $('live-voice').onchange = () => prefs.set({ liveVoice: $('live-voice').value });
+  $('live-test').onclick = () => { if (!tts) return; voiceOn = true; tts.speak([{ text: SAMPLE_LINE, language: 'vi', id: 'test', rate: 1.05 }]).catch(e => status('Không đọc được: ' + (e?.code || ''), 'err')); };
+  onVoicesChanged(() => { if (tts?.kind === 'browser') fillLiveVoices(); });
+
+  const sel = $('vn-voice'); sel.textContent = '';
+  const groups = [['⭐ Gợi ý của VieNeu', v => v.featured], ['Giọng miền Bắc', v => !v.featured && v.region === 'Bắc'], ['Giọng miền Trung', v => !v.featured && v.region === 'Trung'], ['Giọng miền Nam', v => !v.featured && v.region === 'Nam']];
+  for (const [label, f] of groups) {
+    const g = document.createElement('optgroup'); g.label = label;
+    for (const v of VOICES.filter(f)) { const o = el('option', null, voiceLabel(v).replace(/^⭐ /, '') + (v.featured ? ` (${v.region})` : '')); o.value = v.name; g.append(o); }
+    if (g.children.length) sel.append(g);
+  }
+  sel.value = voiceInfo(p.exportVoice) ? p.exportVoice : 'Thiện Minh';
+  const desc = () => { const v = voiceInfo(sel.value); $('vn-desc').textContent = v ? `Giọng ${v.gender} miền ${v.region}, phong cách ${v.style}.` : ''; };
+  desc(); sel.onchange = () => { prefs.set({ exportVoice: sel.value }); desc(); $('vn-audio').hidden = true; updateExportButtons(); };
+  $('vn-test').onclick = previewVieneu;
+}
+async function previewVieneu() {
+  const voice = $('vn-voice').value, a = $('vn-audio'), btn = $('vn-test'), note = $('vn-note');
+  if (!localSrv) { note.textContent = 'Nghe thử giọng VieNeu cần mở trang bằng cách bấm đúp CHAY_GAME — VieNeu chạy trên máy bạn.'; return; }
+  btn.disabled = true; note.textContent = `⏳ Đang tạo mẫu giọng "${voice}"… lần đầu máy sẽ cài VieNeu và tải mô hình (vài phút), các lần sau vài giây.`;
+  try {
+    const blob = await local.call('voice-sample?voice=' + encodeURIComponent(voice));
+    a.src = URL.createObjectURL(blob); a.hidden = false; await a.play().catch(() => { }); note.textContent = `🔊 Mẫu giọng ${voice}.`;
+  } catch (e) { note.textContent = '❌ ' + errText(e); }
+  finally { btn.disabled = false; }
+}
+
+// ---------------- 🖥 máy của bạn: xuất MP4, hàng đợi, video, cập nhật (tools/gss.py) ----------------
+let serverStories = [];
+const KIND = { vieneu: 'giọng VieNeu', tam: 'giọng tạm', ab: 'thử hook A/B', long: 'bản YouTube' };
+const mmss = s => `${Math.floor(s / 60)} phút ${Math.round(s % 60)} giây`;
+function exportVoice() { return $('vn-voice').value || prefs.get().exportVoice; }
+function updateExportButtons() {
+  const can = !!localSrv && !!cur?.story;
+  $('export-vn').hidden = !can; $('export-tam').hidden = !can; $('export-ab').hidden = !can || !cur.story.variants?.length;
+  if (can) $('export-vn').textContent = `🎬 Xuất MP4 — giọng ${exportVoice()}`;
+  if ($('bvoice')) $('bvoice').textContent = exportVoice();
+}
+async function sendExport(story, engine, v = 0) {
+  let sb = ''; try { sb = storyboardMarkdown(compileStory(story)); } catch (e) { }
+  return local.call('export', { method: 'POST', body: JSON.stringify({ story: { ...story, voice: exportVoice() }, voice: engine === 'vieneu' ? exportVoice() : null, engine, variant: v, storyboard: sb }) });
+}
+async function exportVideo(engine) {
+  if (!cur?.story || !localSrv) return;
+  try {
+    const r = await sendExport(engine === 'ab' ? cur.story : storyOf(cur), engine, engine === 'ab' ? 0 : variant);
+    status(r.position > 1 ? `🎬 Đã thêm vào hàng đợi (thứ ${r.position}): ${r.name}` : `🎬 Máy đang bắt đầu xuất: ${r.name}`, 'ok');
+    pollJob(true);
+  } catch (e) { status('Không xuất được: ' + errText(e), 'err'); }
+}
+let jobTimer = null, lastDone = null;
+async function pollJob(now) {
+  clearTimeout(jobTimer);
+  let j; try { j = await local.call('job'); } catch (e) { jobTimer = setTimeout(pollJob, 5000); return; }
+  const r = j.running, h = j.history?.[0], box = $('pc-job'); box.textContent = '';
+  if (r) box.append(el('p', 'qitem', `⏳ Đang làm: ${r.title} (${KIND[r.kind] || r.kind}${r.voice ? ' ' + r.voice : ''}) — ${r.step || '…'} · ${mmss(r.elapsed || 0)}`));
+  j.queue.forEach((q, i) => box.append(el('p', 'qitem', `🕒 Chờ ${i + 1}: ${q.title} (${KIND[q.kind] || q.kind}${q.voice ? ' ' + q.voice : ''})`)));
+  for (const x of (j.history || []).slice(0, 4)) box.append(el('p', 'qitem', x.state === 'done' ? `✅ ${x.title} — xong sau ${mmss(x.secs || 0)}: ${(x.outs || []).join(', ')}` : `❌ ${x.title}: ${x.error}`));
+  if (!r && !j.queue.length && !(j.history || []).length) box.append(el('p', 'muted', 'Chưa có video nào đang xuất.'));
+  $('q-clear').hidden = !j.queue.length;
+  // dòng ngắn cạnh nút xuất
+  $('job').hidden = !r && !h;
+  $('job-text').textContent = r ? `⏳ ${r.title}: ${r.step || '…'} (${mmss(r.elapsed || 0)})${j.queue.length ? ` · còn ${j.queue.length} video chờ` : ''}`
+    : h?.state === 'done' ? `✅ Xong: ${(h.outs || []).join(', ')}` : h ? `❌ ${h.error}` : '';
+  $('job-open').hidden = !!r || h?.state !== 'done';
+  const key = h ? h.ended : null;
+  if (key !== lastDone) { if (lastDone !== null || now) loadVideos(); lastDone = key; }
+  if (r || j.queue.length) jobTimer = setTimeout(pollJob, 2000);
+}
+async function loadVideos() {
+  let v; try { v = (await local.call('videos')).videos; } catch (e) { return; }
+  const box = $('vids'); box.textContent = '';
+  if (!v.length) { box.append(el('p', 'muted', 'Chưa có video nào trong thư mục out/.')); return; }
+  for (const x of v) {
+    const row = el('div', 'vid'); const cb = el('input'); cb.type = 'checkbox'; cb.value = x.name; cb.setAttribute('aria-label', 'Chọn ' + x.name);
+    const nm = el('div', 'nm', x.name); nm.append(el('small', null, `${(x.size / 1048576).toFixed(1)} MB · ${new Date(x.mtime * 1000).toLocaleString('vi-VN')}`));
+    const acts = el('div', 'acts'); const url = '/out/' + encodeURIComponent(x.name);
+    const view = el('a', null, '▶ Xem'); view.href = url; view.target = '_blank'; view.rel = 'noopener';
+    const dl = el('a', null, '⬇ Tải'); dl.href = url; dl.download = x.name;
+    acts.append(view, dl);
+    for (const f of x.files || []) { const a = el('a', null, f.includes('caption') ? '📝 Caption' : f.includes('phan canh') ? '🎞 Phân cảnh' : '📑 Chương'); a.href = '/out/' + encodeURIComponent(f); a.target = '_blank'; a.rel = 'noopener'; acts.append(a); }
+    row.append(cb, nm, acts); box.append(row);
+  }
+}
+function renderBatchList() {
+  const box = $('batch-list'); if (!box) return; const was = new Set([...box.querySelectorAll('input:checked')].map(i => i.value)); box.textContent = '';
+  for (const e of allEntries().filter(e => e.story)) {
+    const l = el('label'); const cb = el('input'); cb.type = 'checkbox'; cb.value = e.id; cb.checked = was.has(e.id);
+    l.append(cb, el('span', null, e.title)); box.append(l);
+  }
+}
+async function batchExport() {
+  const ids = [...$('batch-list').querySelectorAll('input:checked')].map(i => i.value);
+  if (!ids.length) { $('pc-note').textContent = 'Chọn ít nhất một kịch bản.'; return; }
+  const kind = document.querySelector('input[name=bkind]:checked').value; let n = 0;
+  for (const id of ids) { const e = allEntries().find(x => x.id === id); if (!e?.story) continue; try { await sendExport(e.story, kind); n++; } catch (err) { $('pc-note').textContent = '❌ ' + errText(err); } }
+  $('pc-note').textContent = `📚 Đã thêm ${n} video vào hàng đợi.`; pollJob(true);
+}
+async function compileLong() {
+  const files = [...$('vids').querySelectorAll('input:checked')].map(i => i.value);
+  if (files.length < 2) { $('pc-note').textContent = 'Tích chọn ít nhất 2 video ở danh sách trên (theo thứ tự từ trên xuống).'; return; }
+  try { const r = await local.call('compile', { method: 'POST', body: JSON.stringify({ files, name: $('long-name').value.trim() || 'Tuyen tap' }) }); $('pc-note').textContent = `📺 Đã thêm vào hàng đợi: ${r.name}`; pollJob(true); }
+  catch (e) { $('pc-note').textContent = '❌ ' + errText(e); }
+}
+async function loadServerStories() {
+  if (!localSrv) return;
+  try {
+    const list = (await local.call('stories')).stories;
+    const builtin = new Set(BUILTIN.map(b => b.id)); const strip = s => JSON.stringify({ ...s, voice: undefined });
+    const seen = new Set([...saved, ...BUILTIN].filter(x => x.story).map(x => strip(x.story)));
+    serverStories = list.filter(x => { const k = strip(x.story); if (builtin.has(x.id) || seen.has(k)) return false; seen.add(k); return true; })
+      .map(x => ({ id: 'f:' + x.id, title: '💻 ' + x.title, story: x.story }));
+    renderList();
+  } catch (e) { }
+}
+let pingFails = 0;
+function heartbeat() {
+  setInterval(async () => {
+    try { const r = await local.call('ping'); pingFails = 0; $('offline').hidden = true; if (r.boot !== localSrv.boot) location.replace('/web/khoi-dong.html'); }
+    catch (e) { if (++pingFails >= 2) $('offline').hidden = false; }
+  }, 20000);
+}
+function setupMachine() {
+  $('pc-card').hidden = false; heartbeat(); pollJob(true); loadVideos(); loadServerStories(); renderBatchList();
+  $('q-clear').onclick = async () => { await local.call('queue-clear', { method: 'POST', body: '{}' }).catch(() => { }); pollJob(); };
+  $('b-all').onclick = () => $('batch-list').querySelectorAll('input').forEach(i => i.checked = true);
+  $('b-none').onclick = () => $('batch-list').querySelectorAll('input').forEach(i => i.checked = false);
+  $('batch-export').onclick = batchExport; $('long-go').onclick = compileLong;
+  $('pc-open').onclick = () => local.call('open-out', { method: 'POST', body: '{}' }).catch(() => { });
+  $('pc-setup').onclick = async () => { try { await local.call('setup', { method: 'POST', body: JSON.stringify({ reset: true }) }); location.replace('/web/khoi-dong.html'); } catch (e) { $('pc-note').textContent = '❌ ' + errText(e); } };
+  $('pc-update').onclick = async () => {
+    if (!confirm('Tải bản mới nhất từ GitHub rồi khởi động lại phần mềm? Kịch bản và video của bạn được giữ nguyên.')) return;
+    try {
+      await local.call('update', { method: 'POST', body: '{}' }); $('pc-note').textContent = '⬆️ Đang tải bản mới… trang sẽ tự tải lại khi xong.';
+      const wait = setInterval(async () => { try { const i = await local.call('info'); if (i.boot !== localSrv.boot) location.replace('/web/khoi-dong.html'); else if (i.update?.state === 'error') { clearInterval(wait); $('pc-note').textContent = '❌ Cập nhật lỗi: ' + i.update.error; } } catch (e) { } }, 2000);
+    } catch (e) { $('pc-note').textContent = '❌ ' + errText(e); }
+  };
+  $('pc-quit').onclick = async () => {
+    if (!confirm('Tắt phần mềm trên máy? (Video đang xuất sẽ dừng.) Muốn dùng lại thì bấm đúp CHAY_GAME.')) return;
+    await local.call('quit', { method: 'POST', body: '{}' }).catch(() => { });
+    stop(); halted = true; clearTimeout(jobTimer); document.body.textContent = ''; const m = el('main'); m.style.cssText = 'max-width:560px;margin:15vh auto;padding:0 20px;text-align:center';
+    m.append(el('h1', null, '⏻ Đã tắt Game So Sánh'), el('p', null, 'Muốn dùng lại: bấm đúp file CHAY_GAME. Có thể đóng tab này.')); document.body.append(m);
+  };
+  const lb = $('pc-logbox'); let logTimer = null;
+  const loadLog = async () => { try { $('pc-log').textContent = (await local.call('log')).lines.join('\n'); $('pc-log').scrollTop = 1e9; } catch (e) { } };
+  lb.ontoggle = () => { clearInterval(logTimer); if (lb.open) { loadLog(); logTimer = setInterval(loadLog, 3000); } };
+}
+
 async function bootStudio() {
   $('studio').hidden = false;
   await fonts();
-  saved = local.get(); renderList();
+  saved = await localStore().listStories(); renderList();
   $('play').onclick = () => playing ? stop() : play();
   $('seek').oninput = () => { t = +$('seek').value; if (playing) { stop(); play(); } };
   $('gen').onclick = generate;
   $('idea').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) generate(); };
   $('rec').onclick = () => rec ? rec.stop() : record();
   $('voice').onclick = () => { voiceOn = !voiceOn; $('voice').textContent = voiceOn ? '🔊 Giọng đọc' : '🔇 Giọng đọc'; $('voice').setAttribute('aria-pressed', String(voiceOn)); if (!voiceOn && tts) { try { tts.stop(); } catch (e) { } if (eng) eng.liveCaption = undefined; } };
-  $('copy').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify(storyOf(cur), null, 1)); status('Đã chép kịch bản JSON — dán vào chat để Claude xuất MP4 có giọng VieNeu.', 'ok'); } catch (e) { status('Không chép được.', 'err'); } };
+  $('copy').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify({ ...storyOf(cur), voice: exportVoice() }, null, 1)); status(`Đã chép kịch bản JSON (kèm giọng ${exportVoice()}) — dán vào chat để Claude xuất MP4.`, 'ok'); } catch (e) { status('Không chép được.', 'err'); } };
   $('variant').onclick = () => { const nv = cur?.story?.variants?.length || 0; if (!nv) return; variant = (variant + 1) % (nv + 1); load(cur, true); };
-  $('english').onclick = translateCurrent;
+  $('english').onclick = translateCurrent; $('direct').onclick = directCurrent;
+  $('sb-toggle').onclick = () => { const show = $('sb-wrap').hidden; $('sb-wrap').hidden = !show; $('script').hidden = show; $('sb-toggle').setAttribute('aria-pressed', String(show)); $('sb-toggle').textContent = show ? '📜 Xem kịch bản' : '🎞 Bảng phân cảnh'; if (show) renderStoryboard(); };
+  $('sb-copy').onclick = async () => { try { await navigator.clipboard.writeText(storyboardMarkdown(curScn)); status('📋 Đã chép bảng phân cảnh (Markdown) — dán vào Notion, Google Docs hoặc chat.', 'ok'); } catch (e) { status('Không chép được.', 'err'); } };
+  $('sb-csv').onclick = () => { try { downloads.save({ filename: `${fileBase()} - phan canh.csv`, data: new Blob([storyboardCSV(curScn)], { type: 'text/csv' }) }); } catch (e) { status('Không tải được.', 'err'); } };
+  const p0 = prefs.get(); $('bible').value = p0.bible || ''; $('review').checked = p0.review !== false; $('bible-badge').hidden = !(p0.bible || '').trim();
+  $('bible').oninput = () => { prefs.set({ bible: $('bible').value }); $('bible-badge').hidden = !$('bible').value.trim(); };
+  $('review').onchange = () => prefs.set({ review: $('review').checked });
   $('batch-go').onclick = generateBatch; $('c-go').onclick = pickComments; $('learn').onclick = learn; $('m-form').onsubmit = saveMetric;
+  $('export-vn').onclick = () => exportVideo('vieneu'); $('export-tam').onclick = () => exportVideo('tam'); $('export-ab').onclick = () => exportVideo('ab');
+  $('job-open').onclick = () => local.call('open-out', { method: 'POST', body: '{}' }).catch(() => { });
   document.querySelectorAll('.idea-chips .chip').forEach(c => c.onclick = () => { $('idea').value = c.textContent; $('idea').focus(); });
+  setupApiForm(); setupVoiceForm(); renderAiBadge();
   requestAnimationFrame(loop);
   const start = allEntries().find(e => e.id === location.hash.slice(1)) || allEntries()[0];
   await load(start); renderMetrics();
+
+  const ttsOpts = () => ({ voice: prefs.get().liveVoice, rate: prefs.get().rate });
+  local.info().then(info => {
+    localSrv = info; updateExportButtons();
+    $('vn-note').textContent = info ? `Nghe thử rồi bấm "🎬 Xuất MP4" dưới kịch bản — máy tự làm video.${info.vieneu ? '' : ' (VieNeu tự cài ở lần dùng đầu, vài phút.)'}`
+      : 'Nghe thử & xuất MP4 cần mở trang bằng cách bấm đúp file CHAY_GAME trên máy tính. Cách khác: bấm "📋 Chép kịch bản JSON" rồi dán vào chat để Claude xuất.';
+    $('vn-test').disabled = !info;
+    if (info) { if (info.setup === 'running') { location.replace('/web/khoi-dong.html'); return; } setupMachine(); }
+  });
   if (window.claude?.use) {
-    claude.use('db').then(async x => { db = x; if (!db) { $('metrics-card').hidden = true; return; } await loadSaved(); renderList(); renderMetrics(); });
-    claude.use('tts').then(x => { tts = x; if (!tts) { $('voice').hidden = true; return; }
-      tts.onLine(({ id }) => { if (!eng || !playing) return; const sc = eng.sceneAt(t); const c = sc.voTiming?.chunks?.[+id]; if (c) eng.liveCaption = { text: c.text, t0: t - sc.start, t1: t - sc.start + (c.t1 - c.t0) }; });
-      tts.onState(({ state }) => { if (state === 'idle' && eng) eng.liveCaption = null; });
-    });
-    claude.use('sample').then(x => { if (!x) { busy(true); status('Ô tạo kịch bản chỉ chạy khi mở trang trong Claude.', 'err'); } });
-    claude.use('downloads').then(x => { if (!x) $('rec').hidden = true; });
-  } else { busy(true); $('rec').hidden = true; $('voice').hidden = true; $('metrics-card').hidden = true; }
+    inClaude = true;
+    claudeInit = Promise.all(['db', 'tts', 'sample', 'downloads'].map(n => Promise.resolve(claude.use(n)).catch(() => null)));
+    const [db, t1, smp, dl] = await claudeInit; claudeInit = null;
+    if (db) store = claudeStore(db);
+    await loadSaved(); renderList(); renderMetrics();
+    if (dl) downloads = dl;
+    claudeSample = smp;
+    tts = t1 ? claudeTTS(t1, ttsOpts) : browserTTS(ttsOpts);
+  } else {
+    await loadSaved(); renderList(); renderMetrics();
+    tts = browserTTS(ttsOpts);
+  }
+  if (tts) {
+    tts.onLine(({ id }) => { if (!eng || !playing) return; const sc = eng.sceneAt(t); const c = sc.voTiming?.chunks?.[+id]; if (c) eng.liveCaption = { text: c.text, t0: t - sc.start, t1: t - sc.start + (c.t1 - c.t0) }; });
+    tts.onState(({ state }) => { if (state === 'idle' && eng) eng.liveCaption = null; });
+  } else { $('voice').hidden = true; $('live-box').hidden = true; }
+  fillLiveVoices(); renderAiBadge();
+  if (!aiReady()) { openSettings(false); status('Chưa kết nối Claude — mở ⚙️ Cài đặt ở trên để nhập API key. Xem các video mẫu thì không cần.', ''); }
 }
 
 (capture ? bootCapture : bootStudio)();

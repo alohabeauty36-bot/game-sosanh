@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Game So Sánh — đang khởi động</title>
+<style>
+/* Trang khởi động: không cần build, hiện tiến độ cài đặt của tools/gss.py rồi tự chuyển sang xưởng phim. */
+:root{--bg:#1d2a6b;--panel:#26357f;--shell:#ffd23f;--ink:#1b1b2a;--accent:#ff5d5d;--text:#f4f6ff;--muted:#c3cbef}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;min-height:100%;background:radial-gradient(circle at 70% 10%,#3346a8 0,var(--bg) 60%) fixed;font:17px/1.5 "Baloo 2",system-ui,"Segoe UI",sans-serif;color:var(--text)}
+main{max-width:640px;margin:0 auto;padding:7vh 18px 40px}
+h1{font-size:clamp(30px,6vw,42px);line-height:1.05;margin:0 0 6px}
+.lede{color:var(--muted);margin:0 0 18px}
+.card{background:var(--panel);border:3px solid var(--ink);border-radius:22px;padding:18px;box-shadow:0 6px 0 var(--ink)}
+ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+li{display:grid;grid-template-columns:2em minmax(0,1fr);gap:6px;align-items:start}
+li .i{font-size:20px;line-height:1.4}
+li small{display:block;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+li[data-s=wait]{opacity:.55}li[data-s=error] small{color:#ffb3b3}
+#msg{margin:14px 0 0;color:var(--shell);font-weight:700;min-height:1.5em;overflow-wrap:anywhere}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.btn{min-height:44px;border:3px solid var(--ink);border-radius:14px;padding:4px 16px;font:inherit;font-weight:800;background:#fff;color:var(--ink);cursor:pointer}
+.btn.primary{background:var(--accent);color:#fff}
+.btn:focus-visible{outline:3px solid var(--shell);outline-offset:2px}
+details{margin-top:14px}summary{cursor:pointer;font-weight:700;min-height:36px}
+pre{background:#0c1030;border-radius:12px;padding:10px;max-height:300px;overflow:auto;font-size:12px;white-space:pre-wrap;color:#dfe6ff}
+.spin{display:inline-block;animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+</style></head>
+<body><main>
+<h1>🎮 Game So Sánh</h1>
+<p class="lede" id="lede">Đang chuẩn bị phần mềm trên máy của bạn… Lần đầu có thể mất 5–15 phút (tải Node.js, ffmpeg, trình duyệt quay video, giọng đọc). Các lần sau chỉ vài giây.</p>
+<div class="card">
+  <ol id="steps" aria-live="polite"></ol>
+  <p id="msg" role="status"></p>
+  <div class="row" id="actions" hidden>
+    <button class="btn primary" id="open">🎬 Vẫn mở xưởng phim</button>
+    <button class="btn" id="retry">🔄 Thử cài lại</button>
+  </div>
+  <details id="logbox"><summary>📜 Nhật ký chi tiết</summary><pre id="log"></pre></details>
+</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const api = (p, o = {}) => fetch('/api/' + p, { ...o, headers: { 'X-GSS': '1', 'content-type': 'application/json' } }).then(r => r.json());
+const ICON = { wait: '⚪', running: '<span class="spin">⏳</span>', ok: '✅', error: '❌' };
+let fails = 0, goTimer = null;
+function render(s) {
+  const ol = $('steps'); ol.textContent = '';
+  for (const st of s.steps || []) {
+    const li = document.createElement('li'); li.dataset.s = st.state;
+    const i = document.createElement('span'); i.className = 'i'; i.innerHTML = ICON[st.state] || '⚪';
+    const t = document.createElement('span'); t.textContent = st.name;
+    if (st.error) { const sm = document.createElement('small'); sm.textContent = st.error; t.append(sm); }
+    li.append(i, t); ol.append(li);
+  }
+  $('msg').textContent = s.state === 'running' ? (s.msg || 'Đang kiểm tra…')
+    : s.state === 'ready' ? '🎉 Sẵn sàng! Đang mở xưởng phim…'
+    : s.state === 'partial' ? '⚠️ Một vài phần chưa cài được (xem ❌ ở trên). Vẫn xem và viết kịch bản được; xuất MP4 có thể lỗi. Kiểm tra Internet rồi bấm "Thử cài lại".'
+    : s.state === 'error' ? '❌ Chưa cài được phần mềm. Kiểm tra kết nối Internet rồi bấm "Thử cài lại". Nếu vẫn lỗi, mở "Nhật ký chi tiết" và chụp màn hình gửi cho Claude.'
+    : 'Đang khởi động…';
+  $('actions').hidden = !['partial', 'error'].includes(s.state);
+  $('open').hidden = s.state !== 'partial';
+  if (s.state === 'ready' && !goTimer) goTimer = setTimeout(() => location.replace('/web/'), 700);
+}
+async function tick() {
+  try { const s = await api('setup'); fails = 0; render(s); if (s.state === 'running' || s.state === 'idle') setTimeout(tick, 1000); else if ($('logbox').open) loadLog(); }
+  catch (e) {
+    fails++;
+    $('msg').textContent = fails > 3 ? 'Phần mềm trên máy chưa chạy hoặc đã tắt. Bấm đúp file CHAY_GAME để mở lại.' : 'Đang kết nối với phần mềm trên máy…';
+    setTimeout(tick, 1500);
+  }
+}
+async function loadLog() { try { const j = await api('log'); $('log').textContent = j.lines.join('\n'); $('log').scrollTop = 1e9; } catch (e) { } }
+$('logbox').ontoggle = () => { if ($('logbox').open) loadLog(); };
+setInterval(() => { if ($('logbox').open) loadLog(); }, 3000);
+$('retry').onclick = async () => { await api('setup', { method: 'POST', body: JSON.stringify({ reset: true }) }); goTimer = null; tick(); };
+$('open').onclick = () => location.replace('/web/');
+tick();
+</script>
+</body></html>

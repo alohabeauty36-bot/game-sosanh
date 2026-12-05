@@ -1,20 +1,28 @@
 #!/usr/bin/env python3
-"""Game So Sánh — trình chạy 1 chạm.
+"""Game So Sánh — trình chạy 1 chạm. Mọi thao tác làm trên TRÌNH DUYỆT.
 
-Tự kiểm tra và cài mọi thứ phần mềm cần (môi trường Python riêng, Node.js, ffmpeg, trình duyệt
-để quay, giọng đọc tạm), build game, rồi mở menu tiếng Việt.
+Bấm đúp CHAY_GAME.bat (Windows) / CHAY_GAME.command (Mac) → file này:
+  1. tạo môi trường Python riêng (.venv) nếu chưa có;
+  2. mở máy chủ nội bộ http://localhost:8123 và mở trình duyệt vào trang khởi động;
+  3. kiểm tra/cài Node.js, ffmpeg, trình duyệt quay video, giọng đọc tạm, build game — tiến độ hiện trên trang;
+  4. chuyển sang trang xưởng phim. Từ đó mọi việc (viết kịch bản, chọn giọng, xuất MP4, hàng loạt, thử hook,
+     ghép bản YouTube, mở thư mục video, cập nhật, cài lại, tắt phần mềm) đều bấm trên trang (xem /api/... ở dưới).
 
-    python tools/gss.py            # kiểm tra/cài đặt rồi mở menu
-    python tools/gss.py setup      # chỉ kiểm tra/cài đặt
-    python tools/gss.py make <id> ["Ten video.mp4"]      # xuất video từ stories/<id>.json
-    python tools/gss.py vieneu <id> ["Giọng"] ["Ten.mp4"]  # xuất video với giọng VieNeu-TTS
-    python tools/gss.py ab <id>    # thử nhiều hook
-    python tools/gss.py web        # mở xưởng phim trong trình duyệt
+Từ lần thứ 2 trên Windows, phần mềm chạy ngầm (không hiện cửa sổ đen); nhật ký ở .runtime/nhat-ky.txt và
+xem được trên trang (🖥 Máy của bạn → Nhật ký). Tự tắt sau 20 phút không mở trang (nếu không có video đang xuất).
+
+Lệnh cho người rành máy tính (không bắt buộc):
+    python tools/gss.py              # = app: như trên
+    python tools/gss.py hien         # như trên nhưng giữ cửa sổ dòng lệnh (xem log trực tiếp)
+    python tools/gss.py setup        # chỉ kiểm tra/cài đặt
+    python tools/gss.py make <id> ["Ten video.mp4"]          # xuất video từ stories/<id>.json (giọng tạm)
+    python tools/gss.py vieneu <id> ["Giọng"] ["Ten.mp4"]   # xuất video giọng VieNeu-TTS
+    python tools/gss.py ab <id>      # thử nhiều hook
 
 Mọi thứ cài thêm nằm gọn trong .runtime/ và .venv/ của thư mục phần mềm (không cần quyền admin,
 không đụng tới cài đặt của máy). Xoá 2 thư mục đó là gỡ sạch.
 """
-import os, sys, subprocess, shutil, json, platform, zipfile, tarfile, urllib.request, hashlib, threading, time, webbrowser, glob, re, tempfile, socket
+import os, sys, subprocess, shutil, json, platform, zipfile, tarfile, urllib.request, urllib.parse, hashlib, threading, time, webbrowser, glob, re, tempfile, socket, importlib.util, collections
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RT = os.path.join(ROOT, '.runtime')
@@ -24,51 +32,90 @@ ARCH = platform.machine().lower()
 VBIN = os.path.join(VENV, 'Scripts' if IS_WIN else 'bin')
 VPY = os.path.join(VBIN, 'python.exe' if IS_WIN else 'python')
 SETTINGS = os.path.join(RT, 'settings.json')
+LOG = os.path.join(RT, 'nhat-ky.txt')
 REPO_ZIP = 'https://github.com/alohabeauty36-bot/game-sosanh/archive/refs/heads/main.zip'
 NODE_VER = '22.12.0'
 MODEL_URL = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-vi_VN-vais1000-medium.tar.bz2'
 MODEL_DIR = os.path.join(ROOT, 'models', 'vits-piper-vi_VN-vais1000-medium')
+NO_WINDOW = 0x08000000 if IS_WIN else 0          # subprocess không bật cửa sổ đen trên Windows
 
+# Chạy bằng pythonw (không có cửa sổ) → stdout là None; GSS_HIDDEN=1 khi được khởi động lại ngầm.
+HIDDEN = sys.stdout is None or os.environ.get('GSS_HIDDEN') == '1'
+if sys.stdout is None: sys.stdout = open(os.devnull, 'w', encoding='utf-8')
+if sys.stderr is None: sys.stderr = sys.stdout
 try: sys.stdout.reconfigure(encoding='utf-8'); sys.stderr.reconfigure(encoding='utf-8')
 except Exception: pass
 
 # ---------------------------------------------------------------- helpers
-def say(msg=''): print(msg, flush=True)
+LOG_LOCK = threading.Lock()
+TAIL = collections.deque(maxlen=400)          # nhật ký gần nhất, trang web đọc qua /api/log
+def say(msg=''):
+    msg = str(msg)
+    try: print(msg, flush=True)
+    except Exception: pass
+    with LOG_LOCK:
+        for line in msg.splitlines() or ['']: TAIL.append(time.strftime('%H:%M:%S ') + line)
+        try:
+            os.makedirs(RT, exist_ok=True)
+            with open(LOG, 'a', encoding='utf-8') as f: f.write(msg + '\n')
+        except Exception: pass
 def ok(msg): say(f'  ✅ {msg}')
-def work(msg): say(f'  ⏳ {msg}')
+def work(msg): say(f'  ⏳ {msg}'); setup_msg(msg)
 def bad(msg): say(f'  ❌ {msg}')
+
+def rotate_log():
+    try:
+        if os.path.getsize(LOG) > 2_000_000: os.replace(LOG, LOG + '.cu')
+    except Exception: pass
 
 def load_settings():
     try: return json.load(open(SETTINGS, encoding='utf-8'))
     except Exception: return {}
+SETTINGS_LOCK = threading.Lock()
 def save_settings(s):
-    os.makedirs(RT, exist_ok=True); json.dump(s, open(SETTINGS, 'w', encoding='utf-8'), indent=1)
+    with SETTINGS_LOCK:
+        os.makedirs(RT, exist_ok=True); json.dump(s, open(SETTINGS, 'w', encoding='utf-8'), indent=1)
 
 def env():
     e = dict(os.environ)
     extra = [VBIN, os.path.join(RT, 'node') if IS_WIN else os.path.join(RT, 'node', 'bin'), os.path.join(RT, 'ffmpeg', 'bin')]
     e['PATH'] = os.pathsep.join([p for p in extra if os.path.isdir(p)] + [e.get('PATH', '')])
-    e['PYTHONUTF8'] = '1'; e['PYTHONIOENCODING'] = 'utf-8'
+    e['PYTHONUTF8'] = '1'; e['PYTHONIOENCODING'] = 'utf-8'; e.pop('GSS_HIDDEN', None)
     s = load_settings()
     for k in ('CHROME_PATH', 'GSS_CHANNEL', 'GSS_GPU', 'GSS_PORT'):
         if s.get(k): e[k] = str(s[k])
+    if PORT: e['GSS_PORT'] = str(PORT)
     if 'GSS_GPU' not in e: e['GSS_GPU'] = '1' if (IS_WIN or IS_MAC or os.environ.get('DISPLAY')) else '0'
     return e
 
 def run(cmd, check=True, quiet=False, cwd=ROOT, **kw):
+    """Chạy lệnh. Đầu ra được chép vào nhật ký (và cửa sổ nếu có); lỗi kèm dòng cuối để hiện trên trang."""
+    kw.setdefault('creationflags', NO_WINDOW)
     if quiet: kw.setdefault('stdout', subprocess.DEVNULL); kw.setdefault('stderr', subprocess.DEVNULL)
-    r = subprocess.run(cmd, cwd=cwd, env=env(), shell=False, **kw)
-    if check and r.returncode != 0: raise RuntimeError(f'Lệnh lỗi ({r.returncode}): {" ".join(map(str, cmd))[:200]}')
+    if 'stdout' in kw or kw.get('capture_output'):
+        r = subprocess.run(cmd, cwd=cwd, env=env(), shell=False, **kw)
+        if check and r.returncode != 0: raise RuntimeError(f'Lệnh lỗi ({r.returncode}): {" ".join(map(str, cmd))[:200]}')
+        return r
+    p = subprocess.Popen(cmd, cwd=cwd, env=env(), shell=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                         text=True, encoding='utf-8', errors='replace', **kw)
+    last = collections.deque(maxlen=6)
+    for line in p.stdout:
+        line = line.rstrip()
+        if line: say('     ' + line); last.append(line)
+    p.wait()
+    r = subprocess.CompletedProcess(cmd, p.returncode)
+    if check and r.returncode != 0:
+        hint = (' — ' + last[-1][:220]) if last else ''
+        raise RuntimeError(f'Bước "{os.path.basename(str(cmd[1] if len(cmd) > 1 else cmd[0]))}" bị lỗi (mã {r.returncode}){hint}')
     return r
 
 def out(cmd):
-    try: return subprocess.run(cmd, cwd=ROOT, env=env(), capture_output=True, text=True, timeout=60).stdout.strip()
+    try: return subprocess.run(cmd, cwd=ROOT, env=env(), capture_output=True, text=True, timeout=60, creationflags=NO_WINDOW).stdout.strip()
     except Exception: return ''
 
 def tool(name):
     """Full path of an executable, looking in .runtime and .venv first."""
-    p = shutil.which(name, path=env()['PATH'])
-    return p
+    return shutil.which(name, path=env()['PATH'])
 
 def download(url, dest, label):
     work(f'Đang tải {label}…')
@@ -80,8 +127,11 @@ def download(url, dest, label):
             b = r.read(1 << 16)
             if not b: break
             f.write(b); got += len(b)
-            if total and time.time() - last > 1: last = time.time(); print(f'\r     {got * 100 // total}% ({got >> 20}/{total >> 20} MB)   ', end='', flush=True)
-    print('\r' + ' ' * 40 + '\r', end=''); os.replace(tmp, dest)
+            if total and time.time() - last > 1:
+                last = time.time(); setup_msg(f'Đang tải {label}… {got * 100 // total}% ({got >> 20}/{total >> 20} MB)')
+                if not HIDDEN: print(f'\r     {got * 100 // total}% ({got >> 20}/{total >> 20} MB)   ', end='', flush=True)
+    if not HIDDEN: print('\r' + ' ' * 40 + '\r', end='')
+    os.replace(tmp, dest)
 
 def extract(archive, dest):
     os.makedirs(dest, exist_ok=True)
@@ -105,17 +155,42 @@ def file_hash(*paths):
         if os.path.exists(p): h.update(open(p, 'rb').read())
     return h.hexdigest()[:16]
 
+def strip_accents(s):
+    import unicodedata
+    return ''.join(c for c in unicodedata.normalize('NFD', s.replace('đ', 'd').replace('Đ', 'D')) if unicodedata.category(c) != 'Mn')
+
+def safe_name(s): return re.sub(r'\s+', ' ', re.sub(r'[^\w \-.()]', ' ', s, flags=re.UNICODE)).strip()[:80] or 'video'
+
+def open_path(p):
+    try:
+        if IS_WIN: os.startfile(p)
+        elif IS_MAC: subprocess.run(['open', p])
+        else: subprocess.run(['xdg-open', p], stderr=subprocess.DEVNULL)
+    except Exception: say(p)
+
+# ---------------------------------------------------------------- giọng VieNeu (dùng chung với trang web)
+def load_voices():
+    try: return json.load(open(os.path.join(ROOT, 'vieneu', 'giong.json'), encoding='utf-8'))
+    except Exception: return [{'name': 'Thiện Minh', 'gender': 'nam', 'region': 'Bắc', 'style': 'kể chuyện', 'featured': True}]
+VOICES = load_voices()                       # 25 giọng VieNeu-TTS v3 Turbo
+VOICE_NAMES = [v['name'] for v in VOICES]
+def default_voice(): v = load_settings().get('voice'); return v if v in VOICE_NAMES else 'Thiện Minh'
+def remember_voice(v): s = load_settings(); s['voice'] = v; save_settings(s)
+
+PORT = None
+
 # ---------------------------------------------------------------- stage 0: own Python environment
 def ensure_venv():
     if os.path.abspath(sys.prefix) == os.path.abspath(VENV): return
     if sys.version_info < (3, 10): bad('Cần Python 3.10 trở lên.'); sys.exit(1)
     if not os.path.exists(VPY):
         work('Tạo môi trường Python riêng (.venv)…')
-        r = subprocess.run([sys.executable, '-m', 'venv', VENV])
+        r = subprocess.run([sys.executable, '-m', 'venv', VENV], creationflags=NO_WINDOW)
         if r.returncode != 0 or not os.path.exists(VPY):
             bad('Không tạo được môi trường Python. Trên Ubuntu/Debian hãy chạy: sudo apt install python3-venv'); sys.exit(1)
     e = dict(os.environ, PYTHONUTF8='1', PYTHONIOENCODING='utf-8')
-    sys.exit(subprocess.call([VPY, os.path.abspath(__file__)] + sys.argv[1:], env=e))
+    if HIDDEN: e['GSS_HIDDEN'] = '1'
+    sys.exit(subprocess.call([VPY, os.path.abspath(__file__)] + sys.argv[1:], env=e, creationflags=NO_WINDOW if HIDDEN else 0))
 
 # ---------------------------------------------------------------- stage 1: setup
 def ensure_pip(st):
@@ -216,34 +291,299 @@ def ensure_model():
     arc = os.path.join(ROOT, 'models', 'vi.tar.bz2'); download(MODEL_URL, arc, 'giọng đọc tạm tiếng Việt (~67 MB)')
     extract(arc, os.path.join(ROOT, 'models')); os.remove(arc); ok('Giọng đọc tạm tiếng Việt')
 
+SETUP = {'state': 'idle', 'steps': [], 'msg': ''}     # tiến độ cài đặt, trang khoi-dong.html đọc qua /api/setup
+SETUP_STEPS = ['Thư viện Python', 'Node.js', 'ffmpeg', 'Build game', 'Trình duyệt quay video', 'Giọng đọc tạm']
+
+def setup_msg(msg):
+    if SETUP.get('state') == 'running' and SETUP.get('thread') == threading.current_thread().name: SETUP['msg'] = msg
+
 def setup():
     say('\n🔧 KIỂM TRA & CÀI ĐẶT MÔI TRƯỜNG'); say(f'   Thư mục phần mềm: {ROOT}')
     os.makedirs(RT, exist_ok=True); st = load_settings().get('state', {})
-    steps = [('Python', lambda: ensure_pip(st)), ('Node.js', ensure_node), ('ffmpeg', ensure_ffmpeg), ('Game', lambda: ensure_build(st)),
-             ('Trình duyệt', lambda: ensure_browser(st)), ('Giọng đọc', ensure_model)]
+    fns = [lambda: ensure_pip(st), ensure_node, ensure_ffmpeg, lambda: ensure_build(st), lambda: ensure_browser(st), ensure_model]
+    SETUP.update(state='running', msg='', thread=threading.current_thread().name, started=time.time(),
+                 steps=[{'name': n, 'state': 'wait'} for n in SETUP_STEPS])
     failed = []
-    for name, fn in steps:
-        try: fn()
-        except Exception as ex: bad(f'{name}: {ex}'); failed.append(name)
+    for step, fn in zip(SETUP['steps'], fns):
+        step['state'] = 'running'; SETUP['msg'] = ''
+        try: fn(); step['state'] = 'ok'
+        except Exception as ex: bad(f'{step["name"]}: {ex}'); failed.append(step['name']); step.update(state='error', error=str(ex)[:300])
         s = load_settings(); s['state'] = st; save_settings(s)
+    built = os.path.exists(os.path.join(ROOT, 'web', 'dist', 'game.js'))
+    SETUP.update(state='ready' if not failed else ('partial' if built else 'error'), msg='', ended=time.time())
+    with QCOND: QCOND.notify_all()
     if failed:
-        say(f'\n⚠️  Chưa cài xong: {", ".join(failed)}. Kiểm tra kết nối Internet rồi chạy lại file này.'); return False
+        say(f'\n⚠️  Chưa cài xong: {", ".join(failed)}. Kiểm tra kết nối Internet rồi bấm "Thử cài lại" trên trang.'); return False
     say('\n🎉 Môi trường đã sẵn sàng.'); return True
 
-# ---------------------------------------------------------------- local web server
-PORT = None
-def start_server():
+# ---------------------------------------------------------------- hàng đợi xuất video (trang web gửi việc vào đây)
+QUEUE, CUR, HIST = [], {}, []        # việc chờ · việc đang chạy · kết quả gần nhất
+QCOND = threading.Condition()
+VN_LOCK = threading.Lock()
+BOOT = f'{os.getpid()}-{int(time.time())}'      # đổi sau mỗi lần khởi động lại → trang biết để tải lại
+QUIT = threading.Event()
+LAST_SEEN = [time.time()]
+SERVER = [None]
+UPDATE = {'state': 'idle'}
+LOCAL_HOSTS = ('localhost', '127.0.0.1')
+
+def progress(msg):
+    """Báo bước đang làm: ghi nhật ký và (nếu là việc trong hàng đợi) hiện trên trang."""
+    if CUR.get('thread') == threading.current_thread().name: CUR['step'] = msg
+    work(msg)
+
+def enqueue(item):
+    with QCOND: QUEUE.append(item); QCOND.notify_all()
+    say(f'\n🌐 Trang web thêm việc: {item["title"]} [{item["kind"]}]')
+
+def do_item(it):
+    k = it['kind']
+    if k == 'tam': return [make_video(it['sid'], it['name'])]
+    if k == 'vieneu': return [vieneu_video(it['sid'], it['voice'], it['name'])]
+    if k == 'ab': return make_variants(it['sid'])
+    if k == 'long': return [compile_long([os.path.join(ROOT, 'out', f) for f in it['files']], it['name'])]
+    raise RuntimeError('Loại việc lạ: ' + k)
+
+def worker():
+    while not QUIT.is_set():
+        with QCOND:
+            while not QUIT.is_set() and (not QUEUE or SETUP.get('state') not in ('ready', 'partial')): QCOND.wait(2)
+            if QUIT.is_set(): return
+            it = QUEUE.pop(0)
+        CUR.clear(); CUR.update(it, step='Bắt đầu…', started=time.time(), thread=threading.current_thread().name)
+        res = {k: it.get(k) for k in ('title', 'kind', 'voice')}
+        try:
+            outs = [p for p in do_item(it) if p]
+            for p in outs:   # bảng phân cảnh (trang web gửi kèm) nằm cạnh video
+                if it.get('storyboard'): open(os.path.splitext(p)[0] + ' - phan canh.md', 'w', encoding='utf-8').write(it['storyboard'])
+            res.update(state='done', outs=[os.path.basename(p) for p in outs])
+        except Exception as ex: res.update(state='error', error=str(ex)[:400]); bad(str(ex))
+        res.update(ended=time.time(), secs=round(time.time() - CUR.get('started', time.time())))
+        HIST.insert(0, res); del HIST[12:]; CUR.clear()
+
+def job_view():
+    run_ = None
+    if CUR: run_ = {k: CUR.get(k) for k in ('title', 'kind', 'voice', 'step')}; run_['elapsed'] = round(time.time() - CUR.get('started', time.time()))
+    return {'running': run_, 'queue': [{k: q.get(k) for k in ('title', 'kind', 'voice')} for q in QUEUE], 'history': HIST[:6]}
+
+def busy(): return bool(CUR) or bool(QUEUE)
+
+def vieneu_installed():
+    try: return importlib.util.find_spec('vieneu') is not None and os.path.dirname(importlib.util.find_spec('vieneu').origin or '') != os.path.join(ROOT, 'vieneu')
+    except Exception: return False
+
+def voice_sample(voice):
+    """Câu mẫu giọng VieNeu (có cache trong .runtime/giong_mau/)."""
+    d = os.path.join(RT, 'giong_mau'); os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, safe_name(voice) + '.wav')
+    if os.path.exists(path): return path
+    with VN_LOCK:
+        if os.path.exists(path): return path
+        ensure_vieneu(); work(f'Tạo mẫu giọng VieNeu "{voice}" (lần đầu sẽ tải mô hình từ HuggingFace)…')
+        tmp = path + '.tmp.wav'
+        try: run([VPY, os.path.join(ROOT, 'vieneu', 'nghe_thu.py'), voice, tmp], cwd=os.path.join(ROOT, 'vieneu'))
+        except RuntimeError as ex: raise RuntimeError(f'VieNeu không tạo được giọng: {ex}')
+        if not os.path.exists(tmp): raise RuntimeError('VieNeu không tạo được file giọng')
+        os.replace(tmp, path); ok(f'Mẫu giọng {voice}')
+    return path
+
+def list_videos():
+    vids = []
+    for p in glob.glob(os.path.join(ROOT, 'out', '*.mp4')):
+        n = os.path.basename(p); base = os.path.splitext(p)[0]
+        extra = [os.path.basename(x) for x in (base + ' - caption.txt', base + ' - chuong.txt', base + ' - phan canh.md') if os.path.exists(x)]
+        vids.append({'name': n, 'size': os.path.getsize(p), 'mtime': os.path.getmtime(p), 'files': extra})
+    return sorted(vids, key=lambda v: -v['mtime'])
+
+def video_name(story, kind, voice, variant=0):
+    base = safe_name(str(story.get('title', 'video')))
+    if kind == 'ab': return base
+    return base + (f' - hook {variant + 1}' if variant else '') + (f' ({voice})' if kind == 'vieneu' else ' (giong tam)') + '.mp4'
+
+def do_update():
+    """Tải bản mới từ GitHub (giữ kịch bản trong stories/), rồi khởi động lại phần mềm."""
+    UPDATE.update(state='running', msg='Đang tải bản mới nhất từ GitHub…', error=None)
+    try:
+        tmp = tempfile.mkdtemp(); arc = os.path.join(tmp, 'main.zip'); download(REPO_ZIP, arc, 'bản cập nhật')
+        UPDATE['msg'] = 'Đang chép file mới…'
+        extract(arc, tmp); src = [os.path.join(tmp, d) for d in os.listdir(tmp) if os.path.isdir(os.path.join(tmp, d))][0]
+        for dp, dns, fns in os.walk(src):
+            rel = os.path.relpath(dp, src)
+            for fn in fns:
+                dst = os.path.join(ROOT, rel, fn)
+                if rel.split(os.sep)[0] == 'stories' and os.path.exists(dst): continue   # giữ kịch bản của bạn
+                os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copy2(os.path.join(dp, fn), dst)
+        shutil.rmtree(tmp, ignore_errors=True); ok('Đã cập nhật. Khởi động lại…')
+        UPDATE.update(state='restarting', msg='Đã cập nhật — đang khởi động lại…')
+        time.sleep(1); restart()
+    except Exception as ex:
+        UPDATE.update(state='error', error=str(ex)[:300]); bad(f'Cập nhật lỗi: {ex}')
+
+def restart():
+    """Tắt máy chủ này rồi chạy lại phần mềm ngầm (dùng sau khi cập nhật)."""
+    srv = SERVER[0]
+    if srv: srv.shutdown(); srv.server_close()
+    e = dict(os.environ, PYTHONUTF8='1', PYTHONIOENCODING='utf-8', GSS_HIDDEN='1')
+    exe = os.path.join(VBIN, 'pythonw.exe') if IS_WIN and os.path.exists(os.path.join(VBIN, 'pythonw.exe')) else VPY
+    kw = {'creationflags': 0x00000008 | 0x00000200 | NO_WINDOW} if IS_WIN else {'start_new_session': True}
+    subprocess.Popen([exe, os.path.abspath(__file__), 'app', '--restart', '--port', str(PORT)], cwd=ROOT, env=e, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
+    if not HIDDEN: say('\nPhần mềm đã chạy lại ở chế độ ngầm — có thể đóng cửa sổ này.')
+    QUIT.set()
+
+# ---------------------------------------------------------------- máy chủ nội bộ + API cho trang web
+def start_server(wait_port=None):
     global PORT
     if PORT: return PORT
     import http.server, functools
-    class Quiet(http.server.SimpleHTTPRequestHandler):
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *a): pass
         def end_headers(self): self.send_header('Cache-Control', 'no-store'); super().end_headers()
+        def do_GET(self):
+            if self.path.startswith('/api/'): return self.api('GET')
+            if self.path in ('/', '/index.html?'): self.send_response(302); self.send_header('Location', '/web/'); self.end_headers(); return
+            super().do_GET()
+        def do_POST(self):
+            if self.path.startswith('/api/'): return self.api('POST')
+            self.send_error(405)
+
+        def send_json(self, code, obj):
+            b = json.dumps(obj, ensure_ascii=False).encode('utf-8')
+            self.send_response(code); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+
+        def allowed(self):
+            # Chỉ nhận lệnh từ chính trang xưởng phim trên máy này: header riêng X-GSS (trang web lạ không gửi được
+            # khi không có CORS), Host/Origin phải là localhost (chống DNS rebinding).
+            if self.headers.get('X-GSS') != '1': return False
+            if (self.headers.get('Host') or '').rsplit(':', 1)[0] not in LOCAL_HOSTS: return False
+            o = self.headers.get('Origin')
+            return not o or urllib.parse.urlparse(o).hostname in LOCAL_HOSTS
+
+        def api(self, method):
+            if not self.allowed(): return self.send_json(403, {'error': 'Từ chối: chỉ trang xưởng phim trên máy này được gọi.'})
+            LAST_SEEN[0] = time.time()
+            u = urllib.parse.urlparse(self.path); name = u.path[5:]; q = urllib.parse.parse_qs(u.query)
+            body = {}
+            if method == 'POST':
+                n = int(self.headers.get('Content-Length') or 0)
+                if n > 4_000_000: return self.send_json(413, {'error': 'Dữ liệu quá lớn'})
+                try: body = json.loads(self.rfile.read(n) or b'{}')
+                except Exception: return self.send_json(400, {'error': 'JSON không hợp lệ'})
+            try:
+                h = getattr(self, f'{method.lower()}_{name.replace("-", "_")}', None)
+                if not h: return self.send_json(404, {'error': 'Không có lệnh này'})
+                return h(body if method == 'POST' else q)
+            except Exception as ex:
+                return self.send_json(500, {'error': str(ex)[:300]})
+
+        # ---- GET
+        def get_info(self, q):
+            return self.send_json(200, {'app': 'game-sosanh', 'boot': BOOT, 'hidden': HIDDEN, 'root': ROOT, 'vieneu': vieneu_installed(), 'voices': VOICE_NAMES,
+                                        'voice': default_voice(), 'setup': SETUP.get('state'), 'update': UPDATE, 'job': job_view()})
+        def get_ping(self, q): return self.send_json(200, {'boot': BOOT})
+        def get_setup(self, q): return self.send_json(200, {k: v for k, v in SETUP.items() if k != 'thread'})
+        def get_job(self, q): return self.send_json(200, job_view())
+        def get_videos(self, q): return self.send_json(200, {'videos': list_videos()})
+        def get_stories(self, q): return self.send_json(200, {'stories': [{'id': sid, 'title': t, 'story': d} for sid, t, d in stories()]})
+        def get_log(self, q): return self.send_json(200, {'lines': list(TAIL)[-300:]})
+        def get_voice_sample(self, q):
+            voice = (q.get('voice') or [''])[0]
+            if voice not in VOICE_NAMES: return self.send_json(400, {'error': f'Không có giọng "{voice}"'})
+            data = open(voice_sample(voice), 'rb').read()
+            self.send_response(200); self.send_header('Content-Type', 'audio/wav'); self.send_header('Content-Length', str(len(data))); self.end_headers(); self.wfile.write(data)
+
+        # ---- POST
+        def post_export(self, body):
+            """{story, engine: vieneu|tam|ab, voice?, variant?} → thêm vào hàng đợi."""
+            story, kind = body.get('story'), body.get('engine')
+            if not isinstance(story, dict) or 'scenes' not in story or 'teams' not in story: return self.send_json(400, {'error': 'Không phải kịch bản Game So Sánh'})
+            if kind not in ('vieneu', 'tam', 'ab'): return self.send_json(400, {'error': 'engine phải là vieneu, tam hoặc ab'})
+            if kind == 'ab' and not story.get('variants'): return self.send_json(400, {'error': 'Kịch bản này không có phương án hook khác'})
+            voice = body.get('voice') or story.get('voice') or default_voice()
+            if kind == 'vieneu':
+                if voice not in VOICE_NAMES: return self.send_json(400, {'error': f'Không có giọng "{voice}"'})
+                story['voice'] = voice; remember_voice(voice)
+            sid = save_story(story); v = int(body.get('variant') or 0)
+            it = {'kind': kind, 'sid': sid, 'title': str(story.get('title', sid))[:80], 'voice': voice if kind == 'vieneu' else None, 'name': video_name(story, kind, voice, v),
+                  'storyboard': str(body.get('storyboard') or '')[:200_000]}
+            enqueue(it)
+            return self.send_json(200, {'ok': True, 'id': sid, 'name': it['name'], 'position': len(QUEUE) + (1 if CUR else 0)})
+        def post_compile(self, body):
+            have = {v['name'] for v in list_videos()}
+            files = [f for f in body.get('files') or [] if f in have]
+            if len(files) < 2: return self.send_json(400, {'error': 'Chọn ít nhất 2 video để ghép'})
+            name = safe_name(str(body.get('name') or 'Tuyen tap')) + '.mp4'
+            enqueue({'kind': 'long', 'files': files, 'title': f'Bản YouTube: {name}', 'name': name})
+            return self.send_json(200, {'ok': True, 'name': name})
+        def post_queue_clear(self, body):
+            with QCOND: n = len(QUEUE); QUEUE.clear()
+            return self.send_json(200, {'ok': True, 'removed': n})
+        def post_setup(self, body):
+            if SETUP.get('state') == 'running': return self.send_json(409, {'error': 'Đang cài đặt rồi'})
+            if body.get('reset'): s = load_settings(); s['state'] = {}; save_settings(s)
+            threading.Thread(target=setup, daemon=True, name='setup').start()
+            return self.send_json(200, {'ok': True})
+        def post_open_out(self, body):
+            os.makedirs(os.path.join(ROOT, 'out'), exist_ok=True); open_path(os.path.join(ROOT, 'out')); return self.send_json(200, {'ok': True})
+        def post_update(self, body):
+            if busy(): return self.send_json(409, {'error': 'Đang xuất video — đợi xong (hoặc xoá hàng đợi) rồi cập nhật.'})
+            if UPDATE.get('state') == 'running': return self.send_json(409, {'error': 'Đang cập nhật'})
+            threading.Thread(target=do_update, daemon=True, name='update').start()
+            return self.send_json(200, {'ok': True})
+        def post_quit(self, body):
+            self.send_json(200, {'ok': True}); say('\n⏻ Trang web yêu cầu tắt phần mềm.')
+            threading.Timer(.5, QUIT.set).start()
+
+    srv = None
+    for attempt in range(40 if wait_port else 1):
+        for port in ([wait_port] if wait_port else range(8123, 8160)):
+            try: srv = http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(Handler, directory=ROOT)); break
+            except OSError: continue
+        if srv: break
+        time.sleep(.5)
+    if not srv: raise RuntimeError('Không mở được cổng máy chủ nội bộ (8123–8159)')
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True, name='http').start()
+    SERVER[0] = srv; PORT = port; os.environ['GSS_PORT'] = str(port)
+    threading.Thread(target=worker, daemon=True, name='worker').start()
+    return port
+
+def find_running():
+    """Cổng của phần mềm đang chạy sẵn (bấm đúp CHAY_GAME lần 2 → chỉ mở lại trình duyệt)."""
     for port in range(8123, 8160):
-        try: srv = http.server.ThreadingHTTPServer(('127.0.0.1', port), functools.partial(Quiet, directory=ROOT)); break
+        try:
+            with socket.create_connection(('127.0.0.1', port), timeout=.2): pass
         except OSError: continue
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    PORT = port; os.environ['GSS_PORT'] = str(port); return port
+        try:
+            r = urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{port}/api/info', headers={'X-GSS': '1'}), timeout=2)
+            if json.load(r).get('app') == 'game-sosanh': return port
+        except Exception: pass
+    return None
+
+IDLE_MIN = 20
+def app(restarting=False, port=None):
+    rotate_log()
+    if not restarting:
+        p = find_running()
+        if p: say(f'Phần mềm đang chạy sẵn — mở lại trình duyệt: http://localhost:{p}/web/'); webbrowser.open(f'http://localhost:{p}/web/'); return
+    port = start_server(wait_port=port if restarting else None)
+    threading.Thread(target=setup, daemon=True, name='setup').start()
+    url = f'http://localhost:{port}/web/khoi-dong.html'
+    if not restarting: webbrowser.open(url)
+    say('\n' + '═' * 60)
+    say('  🎮 GAME SO SÁNH đang chạy — MỌI THAO TÁC LÀM TRÊN TRÌNH DUYỆT')
+    say(f'  {url}')
+    say('  (trình duyệt tự mở; nếu không, chép địa chỉ trên dán vào trình duyệt)')
+    if not HIDDEN: say('  Giữ cửa sổ này mở trong lúc dùng (có thể thu nhỏ). Đóng nó = tắt phần mềm.\n  Lần sau bấm CHAY_GAME, phần mềm sẽ chạy ngầm, không hiện cửa sổ này.')
+    say('═' * 60)
+    try:
+        while not QUIT.wait(5):
+            # chạy ngầm: tự tắt khi không mở trang lâu và không có việc
+            if HIDDEN and not busy() and SETUP.get('state') != 'running' and UPDATE.get('state') != 'running' and time.time() - LAST_SEEN[0] > IDLE_MIN * 60:
+                say(f'Không mở trang trong {IDLE_MIN} phút — tự tắt.'); break
+    except KeyboardInterrupt: pass
+    QUIT.set()
+    with QCOND: QCOND.notify_all()
 
 # ---------------------------------------------------------------- video pipeline
 def py(script, *args): run([VPY, os.path.join(ROOT, 'tools', script), *map(str, args)])
@@ -257,8 +597,6 @@ def stories():
         except Exception: continue
         if 'scenes' in d and 'teams' in d: out_.append((sid, d.get('title', sid), d))
     return out_
-
-def safe_name(s): return re.sub(r'[^\w \-.]', '', s, flags=re.UNICODE).strip()[:80] or 'video'
 
 def final(sid, name):
     d = os.path.join(ROOT, 'render', sid)
@@ -279,40 +617,45 @@ def make_video(sid, name=None, voice_zip=None, only_teaser=False):
     t0 = time.time(); say(f'\n🎬 Xuất "{name}" (quay khoảng 1.800 khung hình — vài phút đến ~15 phút tuỳ máy)…')
     tj = os.path.join(ROOT, 'timing', sid + '.json')
     if os.path.exists(tj): os.remove(tj)
-    py('dumplines.py', sid)
+    progress('Đọc lời thoại từ kịch bản…'); py('dumplines.py', sid)
+    progress('Ghép giọng VieNeu, căn phụ đề…' if voice_zip else 'Tạo giọng đọc tạm…')
     py('vo_from_wavs.py', sid, voice_zip) if voice_zip else py('vo.py', sid)
-    py('capture.py', sid, *(['0,1'] if only_teaser else []))
-    py('audio.py', sid, 60)
-    dest = final(sid, name)
+    progress('Quay ~1.800 khung hình (bước lâu nhất)…'); py('capture.py', sid, *(['0,1'] if only_teaser else []))
+    progress('Trộn nhạc, hiệu ứng, giọng…'); py('audio.py', sid, 60)
+    progress('Ghép video cuối…'); dest = final(sid, name)
     try: py('caption.py', sid, os.path.splitext(dest)[0] + ' - caption.txt')
     except Exception: pass
     say(f'✅ Xong sau {int(time.time() - t0) // 60} phút: {dest}'); return dest
 
 def make_variants(sid, base=None):
     st = dict((s, d) for s, _, d in stories())[sid]
-    if not st.get('variants'): say('Kịch bản này chưa có "variants" (phương án hook khác).'); return
+    if not st.get('variants'): raise RuntimeError('Kịch bản này chưa có "variants" (phương án hook khác).')
     base = base or safe_name(st.get('title', sid))
     nsc = len(glob.glob(os.path.join(ROOT, 'render', sid, 's*.mp4')))
-    if nsc < 4: make_video(sid, f'{base} - hook 1.mp4')
+    dests = [make_video(sid, f'{base} - hook 1.mp4')] if nsc < 4 else []
     for i, v in enumerate(st['variants']):
         vid = f'{sid}__v{i + 2}'; t = dict(st); t.pop('variants', None)
         for k in ('teaser', 'hook', 'climax'):
             if k in v: t[k] = {**st.get(k, {}), **v[k]} if isinstance(v[k], dict) else v[k]
         json.dump(t, open(os.path.join(ROOT, 'stories', vid + '.json'), 'w', encoding='utf-8'), ensure_ascii=False)
         make_video_part = os.path.join(ROOT, 'render', vid); os.makedirs(make_video_part, exist_ok=True)
+        progress(f'Hook {i + 2}/{len(st["variants"]) + 1}: quay lại phần mở đầu…')
         start_server(); py('dumplines.py', vid); py('vo.py', vid); py('capture.py', vid, '0,1')
         for f in glob.glob(os.path.join(ROOT, 'render', sid, 's*.mp4')):
             b = os.path.basename(f)
             if b not in ('s00.mp4', 's01.mp4') and not b.endswith('.tmp.mp4'): shutil.copy(f, os.path.join(make_video_part, b))
-        py('audio.py', vid, 60); dest = final(vid, f'{base} - hook {i + 2}.mp4'); say(f'✅ {dest}')
+        py('audio.py', vid, 60); dest = final(vid, f'{base} - hook {i + 2}.mp4'); say(f'✅ {dest}'); dests.append(dest)
+    return dests
 
 def ensure_vieneu():
-    if run([VPY, '-c', 'import vieneu'], check=False, quiet=True).returncode == 0: return
+    # chạy ở thư mục tạm: ở ROOT, "import vieneu" sẽ nhầm sang thư mục vieneu/ của phần mềm
+    if run([VPY, '-c', 'from vieneu import Vieneu'], check=False, quiet=True, cwd=tempfile.gettempdir()).returncode == 0: return
     work('Cài VieNeu-TTS (lần đầu, có thể mất vài phút)…'); run([VPY, '-m', 'pip', 'install', '-q', 'vieneu'])
 
-def vieneu_video(sid, voice='Thiện Minh', name=None):
-    ensure_vieneu(); start_server(); py('make_job.py', sid)
-    work(f'Tạo giọng VieNeu "{voice}" (lần đầu sẽ tải mô hình từ HuggingFace)…')
+def vieneu_video(sid, voice=None, name=None):
+    voice = voice or default_voice()
+    progress('Kiểm tra VieNeu-TTS…'); ensure_vieneu(); start_server(); py('make_job.py', sid)
+    progress(f'Tạo giọng VieNeu "{voice}" (lần đầu sẽ tải mô hình từ HuggingFace)…')
     run([VPY, os.path.join(ROOT, 'vieneu', 'lam_giong.py'), os.path.join('jobs', sid + '.json'), '--voice', voice], cwd=os.path.join(ROOT, 'vieneu'))
     return make_video(sid, name, voice_zip=os.path.join(ROOT, 'vieneu', f'giong_{sid}.zip'))
 
@@ -320,6 +663,7 @@ def compile_long(files, name):
     tmp = os.path.join(ROOT, 'render', '_long'); shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)
     parts, chapters, t = [], [], 0
     for i, f in enumerate(files, 1):
+        progress(f'Ghép phần {i}/{len(files)}…')
         title = os.path.splitext(os.path.basename(f))[0]
         open(os.path.join(tmp, f't{i}.txt'), 'w', encoding='utf-8').write(title)
         open(os.path.join(tmp, f'p{i}.txt'), 'w', encoding='utf-8').write(f'Phần {i}')
@@ -335,132 +679,39 @@ def compile_long(files, name):
     dest = os.path.join(ROOT, 'out', name)
     run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-c', 'copy', '-movflags', '+faststart', dest])
     open(os.path.splitext(dest)[0] + ' - chuong.txt', 'w', encoding='utf-8').write('\n'.join(chapters) + '\n')
-    say(f'✅ {dest}\n' + '\n'.join(chapters))
+    say(f'✅ {dest}\n' + '\n'.join(chapters)); return dest
 
-def paste_story():
-    text = ''
-    try:
-        import tkinter; r = tkinter.Tk(); r.withdraw(); text = r.clipboard_get(); r.destroy()
-    except Exception: pass
-    if not text.strip().startswith('{'):
-        say('Không thấy kịch bản JSON trong clipboard. Trên trang xưởng phim, bấm "📋 Chép kịch bản JSON" rồi chọn lại mục này.'); return None
-    try: d = json.loads(text)
-    except Exception as ex: say(f'JSON không hợp lệ: {ex}'); return None
-    if 'scenes' not in d or 'teams' not in d: say('Đây không phải kịch bản Game So Sánh.'); return None
-    slug = re.sub(r'[^a-z0-9]+', '-', strip_accents(d.get('title', 'kich-ban')).lower()).strip('-')[:40] or 'kich-ban'
+def save_story(d):
+    """Lưu kịch bản vào stories/<slug>.json; trùng nội dung với file cũ thì dùng lại file đó."""
+    slug = re.sub(r'[^a-z0-9]+', '-', strip_accents(str(d.get('title', 'kich-ban'))).lower()).strip('-')[:40] or 'kich-ban'
     p = os.path.join(ROOT, 'stories', slug + '.json'); n = 2
-    while os.path.exists(p): p = os.path.join(ROOT, 'stories', f'{slug}-{n}.json'); n += 1
-    json.dump(d, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    sid = os.path.splitext(os.path.basename(p))[0]; say(f'✅ Đã lưu stories/{sid}.json — "{d.get("title", "")}"'); return sid
-
-def strip_accents(s):
-    import unicodedata
-    return ''.join(c for c in unicodedata.normalize('NFD', s.replace('đ', 'd').replace('Đ', 'D')) if unicodedata.category(c) != 'Mn')
-
-def update_app():
-    work('Tải bản mới nhất từ GitHub…')
-    tmp = tempfile.mkdtemp(); arc = os.path.join(tmp, 'main.zip'); download(REPO_ZIP, arc, 'bản cập nhật')
-    extract(arc, tmp); src = [os.path.join(tmp, d) for d in os.listdir(tmp) if os.path.isdir(os.path.join(tmp, d))][0]
-    for dp, dns, fns in os.walk(src):
-        rel = os.path.relpath(dp, src)
-        for fn in fns:
-            dst = os.path.join(ROOT, rel, fn)
-            if rel.split(os.sep)[0] == 'stories' and os.path.exists(dst): continue   # giữ kịch bản của bạn
-            os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copy2(os.path.join(dp, fn), dst)
-    shutil.rmtree(tmp, ignore_errors=True); ok('Đã cập nhật. Khởi động lại…')
-    sys.exit(subprocess.call([VPY, os.path.abspath(__file__)] + sys.argv[1:], env=env()))
-
-def open_path(p):
-    try:
-        if IS_WIN: os.startfile(p)
-        elif IS_MAC: subprocess.run(['open', p])
-        else: subprocess.run(['xdg-open', p], stderr=subprocess.DEVNULL)
-    except Exception: say(p)
-
-# ---------------------------------------------------------------- menu
-def pick_story(prompt='Chọn kịch bản số'):
-    items = stories()
-    for i, (sid, title, d) in enumerate(items, 1):
-        tag = ' 🎲' if d.get('sim') else ''; tag += f' 🔀{len(d["variants"]) + 1}' if d.get('variants') else ''
-        say(f'   {i:2d}. {title}{tag}   [{sid}]')
-    v = input(f'{prompt} (Enter = quay lại): ').strip()
-    if not v.isdigit() or not 1 <= int(v) <= len(items): return None
-    return items[int(v) - 1][0]
-
-VOICES = ['Thiện Minh', 'Adam bựa', 'Trúc Ly', 'Hải Đăng', 'Mai Anh', 'Thùy Dung', 'Quang Sơn', 'Ngọc Trân', 'Ngọc Huyền', 'Thái Sơn']
-
-def menu():
-    port = start_server()
-    while True:
-        say('\n' + '═' * 56)
-        say('  🎮 GAME SO SÁNH — XƯỞNG PHIM CHIBI 3D')
-        say('═' * 56)
-        say('  1. Mở xưởng phim trong trình duyệt (xem game diễn)')
-        say('  2. Xuất video từ kịch bản (giọng đọc tạm)')
-        say('  3. Xuất video với giọng VieNeu-TTS (giọng xuất bản)')
-        say('  4. Thử nhiều hook (A/B) cho một kịch bản')
-        say('  5. Lấy kịch bản vừa chép từ trang web (clipboard)')
-        say('  6. Xuất hàng loạt nhiều kịch bản')
-        say('  7. Ghép nhiều video thành bản YouTube 16:9')
-        say('  8. Mở thư mục video đã xuất')
-        say('  9. Kiểm tra / cài lại môi trường')
-        say('  U. Cập nhật phần mềm từ GitHub')
-        say('  0. Thoát')
-        c = input('Chọn: ').strip().lower()
+    while os.path.exists(p):
         try:
-            if c == '1':
-                url = f'http://localhost:{port}/web/'; say(f'Mở {url}  (cửa sổ này phải mở trong lúc dùng)'); webbrowser.open(url)
-            elif c == '2':
-                sid = pick_story()
-                if sid: make_video(sid); open_path(os.path.join(ROOT, 'out'))
-            elif c == '3':
-                sid = pick_story()
-                if not sid: continue
-                for i, v in enumerate(VOICES, 1): say(f'   {i:2d}. {v}')
-                v = input('Chọn giọng (Enter = Thiện Minh, hoặc gõ tên giọng khác): ').strip()
-                voice = VOICES[int(v) - 1] if v.isdigit() and 1 <= int(v) <= len(VOICES) else (v or 'Thiện Minh')
-                vieneu_video(sid, voice); open_path(os.path.join(ROOT, 'out'))
-            elif c == '4':
-                sid = pick_story()
-                if sid: make_variants(sid); open_path(os.path.join(ROOT, 'out'))
-            elif c == '5':
-                sid = paste_story()
-                if sid and input('Xuất video ngay? (c/k): ').strip().lower() in ('c', 'y', 'co', 'có'): make_video(sid); open_path(os.path.join(ROOT, 'out'))
-            elif c == '6':
-                items = stories()
-                for i, (sid, title, _) in enumerate(items, 1): say(f'   {i:2d}. {title}')
-                v = input('Các số cách nhau dấu phẩy, hoặc "all": ').strip().lower()
-                idx = range(1, len(items) + 1) if v == 'all' else [int(x) for x in re.findall(r'\d+', v)]
-                for i in idx:
-                    if 1 <= i <= len(items): make_video(items[i - 1][0])
-                open_path(os.path.join(ROOT, 'out'))
-            elif c == '7':
-                vids = sorted(glob.glob(os.path.join(ROOT, 'out', '*.mp4')))
-                for i, f in enumerate(vids, 1): say(f'   {i:2d}. {os.path.basename(f)}')
-                idx = [int(x) for x in re.findall(r'\d+', input('Các số theo thứ tự muốn ghép: '))]
-                files = [vids[i - 1] for i in idx if 1 <= i <= len(vids)]
-                if files: compile_long(files, safe_name(input('Tên video (Enter = Tuyen tap): ').strip() or 'Tuyen tap') + '.mp4'); open_path(os.path.join(ROOT, 'out'))
-            elif c == '8': open_path(os.path.join(ROOT, 'out'))
-            elif c == '9': s = load_settings(); s['state'] = {}; save_settings(s); setup()
-            elif c == 'u': update_app()
-            elif c in ('0', 'q', 'exit'): return
-        except KeyboardInterrupt: say('\n(Đã dừng)')
-        except Exception as ex: bad(str(ex))
+            if json.load(open(p, encoding='utf-8')) == d: return os.path.splitext(os.path.basename(p))[0]
+        except Exception: pass
+        p = os.path.join(ROOT, 'stories', f'{slug}-{n}.json'); n += 1
+    json.dump(d, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    return os.path.splitext(os.path.basename(p))[0]
 
+
+# ---------------------------------------------------------------- main
 def main():
-    ensure_venv()
     args = sys.argv[1:]
-    cmd = args[0] if args else 'menu'
-    if cmd == 'update': update_app()
+    cmd = args[0] if args else 'app'
+    ensure_venv()
+    if cmd in ('app', 'hien', 'web'):
+        port = int(args[args.index('--port') + 1]) if '--port' in args else None
+        return app('--restart' in args, port)
     ready = setup()
     if cmd == 'setup': return
-    if not ready and cmd == 'menu' and input('Vẫn mở menu? (c/k): ').strip().lower() not in ('c', 'y'): return
     if cmd == 'make': make_video(args[1], args[2] if len(args) > 2 else None)
-    elif cmd == 'vieneu': vieneu_video(args[1], args[2] if len(args) > 2 else 'Thiện Minh', args[3] if len(args) > 3 else None)
+    elif cmd == 'vieneu': vieneu_video(args[1], args[2] if len(args) > 2 else None, args[3] if len(args) > 3 else None)
     elif cmd == 'ab': make_variants(args[1])
-    elif cmd == 'web': port = start_server(); webbrowser.open(f'http://localhost:{port}/web/'); input('Đang chạy xưởng phim. Enter để thoát…')
-    else: menu()
+    else: say(f'Lệnh lạ: {cmd}. Bấm đúp CHAY_GAME để mở phần mềm trên trình duyệt.')
 
 if __name__ == '__main__':
     try: main()
     except KeyboardInterrupt: pass
+    except Exception as ex:
+        bad(f'Lỗi: {ex}')
+        if not HIDDEN and sys.stdin and sys.stdin.isatty(): input('Enter để đóng…')
