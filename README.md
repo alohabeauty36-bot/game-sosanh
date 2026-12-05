@@ -1,9 +1,9 @@
 # Game So Sánh — xưởng phim chibi 3D
 
-Phần mềm làm video short 60 giây cho kênh TikTok **"Game So Sánh"**: từ một ý tưởng như *"10 người giỏi vs 100 kẻ khờ, 20 năm sau ai còn sống?"*, Claude viết kịch bản, game 3D chibi (Three.js) tự dựng đảo, nhân vật, công trình và diễn theo kịch bản, rồi bộ công cụ quay lại thành MP4 dọc 1080×1920 có lời đọc, phụ đề chạy từng chữ, nhạc và hiệu ứng âm thanh.
+Phần mềm làm video short **63 giây** (hơn 1 phút — đủ điều kiện TikTok Creator Rewards) cho kênh TikTok **"Game So Sánh"**: từ một ý tưởng như *"10 người giỏi vs 100 kẻ khờ, 20 năm sau ai còn sống?"*, Claude viết kịch bản, game 3D chibi (Three.js) tự dựng đảo, nhân vật, công trình và diễn theo kịch bản, rồi bộ công cụ quay lại thành MP4 dọc 1080×1920 có lời đọc, phụ đề chạy từng chữ, nhạc và hiệu ứng âm thanh.
 
 ```
-Ý tưởng ──► Kịch bản (story JSON) ──► Engine 3D diễn ──► Quay 1800 khung hình ──► Giọng đọc + nhạc + SFX ──► MP4 60s
+Ý tưởng ──► Kịch bản (story JSON) ──► Engine 3D diễn ──► Quay ~1.900 khung hình ──► Giọng đọc + nhạc + SFX ──► MP4 63s
             (Claude / tự viết)        (src/)              (tools/capture.py)        (tools/vo.py, audio.py)    (out/)
 ```
 

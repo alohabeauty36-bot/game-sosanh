@@ -6,5 +6,5 @@ set -e
 [ -f "timing/$1.lines.json" ] || $PY tools/dumplines.py "$1"
 $PY tools/vo_from_wavs.py "$1" "$2"
 $PY tools/capture.py "$1"
-$PY tools/audio.py "$1" 60
+$PY tools/audio.py "$1"
 tools/final.sh "$1" "$3"

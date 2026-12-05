@@ -13,7 +13,7 @@ for V in "$@"; do
   ffmpeg -v error -y -i "$V" -filter_complex "[0:v]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,boxblur=30:5,eq=brightness=-0.15[bg];[0:v]scale=-2:1080[fg];[bg][fg]overlay=(W-w)/2:0" \
     -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -r 30 -c:a aac -b:a 192k -ar 44100 "$T/v$i.mp4"
   printf "%02d:%02d %s\n" $((t/60)) $((t%60)) "$TITLE" >> "$CH"
-  t=$((t+62))
+  t=$((t + 2 + $(ffprobe -v error -show_entries format=duration -of csv=p=0 "$T/v$i.mp4" | cut -d. -f1)))
   echo "file '$T/c$i.mp4'" >> "$T/list.txt"; echo "file '$T/v$i.mp4'" >> "$T/list.txt"
 done
 ffmpeg -v error -y -f concat -safe 0 -i "$T/list.txt" -c copy -movflags +faststart "$ROOT/out/$OUT"

@@ -1,9 +1,15 @@
-"""Synthesize background music + SFX, mix with voiceover. usage: audio.py <scenario-id> <duration>"""
+"""Synthesize background music + SFX, mix with voiceover. usage: audio.py <scenario-id> [duration]
+(không ghi duration → đọc render/<id>/duration.txt do capture.py ghi = độ dài thật của video)"""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import ROOT, RENDER, OUT, URL, MODEL_DIR, launch
 import sys, json, numpy as np, soundfile as sf
 SR = 44100
-sid = sys.argv[1]; DUR = float(sys.argv[2])
+sid = sys.argv[1]
+def _dur():
+    if len(sys.argv) > 2: return float(sys.argv[2])
+    try: return float(open(os.path.join(RENDER, sid, 'duration.txt')).read())
+    except (OSError, ValueError): raise SystemExit(f'Thiếu render/{sid}/duration.txt — chạy tools/capture.py {sid} trước (hoặc ghi độ dài: audio.py {sid} 63)')
+DUR = _dur()
 rng = np.random.default_rng(7 if sid == 'toan-ly' else 11)
 N = int(DUR * SR)
 

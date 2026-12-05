@@ -21,6 +21,6 @@ for V in $(ls stories/ | grep "^${ID}__v" | sed 's/.json$//'); do
   $PY tools/vo.py "$V"
   $PY tools/capture.py "$V" 0,1
   for f in render/$ID/s*.mp4; do b=$(basename "$f"); case $b in s00.mp4|s01.mp4|*.tmp.mp4) ;; *) cp "$f" "render/$V/$b";; esac; done
-  $PY tools/audio.py "$V" 60
+  $PY tools/audio.py "$V"
   tools/final.sh "$V" "$NAME - hook $N.mp4"
 done

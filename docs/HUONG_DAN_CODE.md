@@ -69,7 +69,7 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 - `validateStory(raw)`: làm sạch mọi trường (giới hạn độ dài, danh sách giá trị cho phép, màu hex), chuẩn hóa tổng thời lượng cảnh giữa = 46,4 s; nếu có `sim` thì **ghi đè** chỉ số, dân số, thời đại, sự kiện bằng số liệu mô phỏng.
 - `CAM_MOVES` + `move()`: chuyển động máy theo `shot.cam` của đạo diễn, áp lên góc máy của từng đoạn `focus`.
 - `compileStory(raw)` → scenario của engine:
-  - Cấu trúc 60 s: **teaser 1,6 s** (`mirror` cảnh cao trào + `rewind`) → **hook 6 s** (rơi từ trời, chữ đối đầu, câu hỏi, huy hiệu mô phỏng/ý tưởng khán giả) → **6–8 cảnh** → **kết 6 s** (pháo hoa, bảng % mô phỏng, câu hỏi bình luận).
+  - Cấu trúc `VIDEO_SECONDS` = 63 s (hơn 1 phút cho TikTok Creator Rewards): **teaser 1,6 s** (`mirror` cảnh cao trào + `rewind`) → **hook 6 s** (rơi từ trời, chữ đối đầu, câu hỏi, huy hiệu mô phỏng/ý tưởng khán giả) → **6–8 cảnh** → **kết 7 s** (pháo hoa, bảng % mô phỏng, câu hỏi bình luận).
   - `zonesFor(n)`: vị trí đám đông + 8–12 ô xây dựng cho từng phe (2/3/4 phe); `crossings(n)`: vị trí cầu.
   - Máy quay theo `focus`: cảnh phe (`A`…`D`), cận mặt nhân vật chính (`heroA`…), toàn cảnh (`both`), giữa đảo (`mid`); di chuyển 0,45 s giữa các đoạn.
   - Công trình **giữ lại** qua các cảnh (`kept`), nâng cấp thời đại, sập khi thảm họa; tự gắn quay chậm/zoom/rung, cho phe bị ảnh hưởng hoảng loạn, chọn nhạc (`autoMood`).
@@ -145,7 +145,7 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 
 - **Thêm hành động nhân vật**: thêm `case 'ten':` trong `computeCrowd` (`src/engine.js`) đặt các trường `pose`, thêm vào `ACTIONS` (`src/story.js`) và prompt.
 - **Thêm thảm họa**: (1) đạo cụ/hiệu ứng trong `props.js` hoặc tham số cảnh trong `engine.js`; (2) nhánh `if (ev.has('ten'))` trong `compileStory` đặt thời điểm, `slowmo`, `punch`, `panicAt`; (3) âm thanh trong `sfxEvents` + `tools/audio.py` + `src/audio.js`; (4) thêm vào regex `DISASTER`, prompt, và (tuỳ chọn) `HAZ` của `simulate.js`.
-- **Đổi khung thời gian**: hằng số `MIDDLE, HOOK, TEASER, END` trong `src/story.js` (tổng phải bằng 60 nếu muốn video 60 s).
+- **Đổi khung thời gian**: `VIDEO_SECONDS` và `TEASER, HOOK, END` trong `src/story.js` (`MIDDLE` tự tính = phần còn lại); sửa cả câu "KHUNG … GIÂY" trong `src/prompt.js`. 2 kịch bản viết tay đời đầu được `padScenario()` kéo dài cảnh cuối cho đủ. `tools/capture.py` ghi `render/<id>/duration.txt`, `tools/audio.py` đọc file đó nên nhạc/giọng luôn khớp độ dài video.
 - **Đổi độ phân giải/fps**: `W, H` trong `src/hud.js`, `FPS` trong `tools/capture.py`.
 - **Kiểm tra nhanh sau khi sửa**: `npm run build && npm run serve`, rồi `python tools/shot.py <id> <các mốc giây> /tmp/thu` và xem ảnh.
 

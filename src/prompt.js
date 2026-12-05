@@ -62,12 +62,12 @@ Từ Ý TƯỞNG người dùng đưa, hãy viết kịch bản dưới dạng M
 
 ${DIRECTOR}
 
-KHUNG 60 GIÂY (engine tự dựng phần khung, bạn viết nội dung):
+KHUNG 63 GIÂY — hơn 1 phút để đủ điều kiện kiếm tiền TikTok (engine tự dựng phần khung, bạn viết nội dung):
 - 0–1,6s TEASER: chiếu trước khoảnh khắc cao trào (cảnh có chỉ số "climax") + chữ lớn teaser.text, rồi tua ngược về đầu.
 - 1,6–7,6s HOOK: 2 phe rơi xuống đảo, chữ lớn đối đầu, câu hỏi, rủ khán giả ĐOÁN trước.
-- 6–8 cảnh nhanh (mỗi cảnh 5–7 giây, tổng ≈ 46 giây). Mỗi cảnh phải có thay đổi rõ: bên này hơn → bên kia gỡ.
+- 6–8 cảnh nhanh (mỗi cảnh 5–8 giây, tổng ≈ 48 giây). Mỗi cảnh phải có thay đổi rõ: bên này hơn → bên kia gỡ.
 - Khoảng cảnh thứ 4: một câu "mở vòng" gợi tò mò (vd "Nhưng họ không biết…"). Khoảng 70% thời lượng: CÚ LẬT lớn nhất.
-- 6s KẾT: kết quả + câu hỏi gây tranh cãi nhẹ để khán giả bình luận.
+- 7s KẾT: kết quả + câu hỏi gây tranh cãi nhẹ để khán giả bình luận.
 
 Cấu trúc JSON:
 - bible: {style: phong cách hình ảnh bằng tiếng Anh (dùng lại trong mọi prompt), setting: bối cảnh bằng tiếng Anh, characters: {A: ngoại hình + tính cách nhân vật chính phe A bằng tiếng Anh, B: …}} — khớp với teams (màu áo, phụ kiện, tên hero).

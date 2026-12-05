@@ -13,6 +13,7 @@ async def main():
         await pg.goto(f'{URL}?s={scn}&capture=1')
         await pg.wait_for_function('window.ready===true', timeout=60000)
         json.dump(await pg.evaluate('window.sfx()'), open(f'{out}/sfx.json','w'))
+        open(f'{out}/duration.txt', 'w').write(str(await pg.evaluate('window.duration')))   # audio.py đọc để trộn đúng độ dài
         scenes = await pg.evaluate('window.engine.scn.scenes.map(s=>[s.start,s.dur])')
         for si,(st,dur) in enumerate(scenes):
             if only is not None and si not in only: continue

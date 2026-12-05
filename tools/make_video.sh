@@ -8,5 +8,5 @@ rm -f "timing/$ID.json"
 $PY tools/dumplines.py "$ID"      # read the VO lines + timing slots from the compiled story
 $PY tools/vo.py "$ID"             # synthesize the voice-over, write timing/<id>.json + audio/<id>_vo.wav
 $PY tools/capture.py "$ID"        # film 30 fps frames scene by scene -> render/<id>/sNN.mp4
-$PY tools/audio.py "$ID" 60       # music + SFX + voice mix -> render/<id>/mix.wav
+$PY tools/audio.py "$ID"          # music + SFX + voice mix -> render/<id>/mix.wav
 tools/final.sh "$ID" "$NAME"

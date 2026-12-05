@@ -1,7 +1,7 @@
 import { Engine } from './engine.js';
 import toanLy from './scenarios/toan-ly.js';
 import gioiKho from './scenarios/gioi-kho.js';
-import { compileStory } from './story.js';
+import { compileStory, padScenario } from './story.js';
 import { EXAMPLE, buildRequest, simSetupRequest, commentsRequest, lessonsRequest, translateRequest, directorReviewRequest, externalRequest, externalReviewRequest } from './prompt.js';
 import { storyboard, storyboardMarkdown, storyboardCSV, COLUMNS } from './storyboard.js';
 import { renderSoundtrack } from './audio.js';
@@ -20,7 +20,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 async function bootCapture() {
   const id = qs.get('s') || 'toan-ly';
   let scn;
-  if (id === 'toan-ly') scn = toanLy; else if (id === 'gioi-kho') scn = gioiKho; else if (id === 'example') scn = compileStory(EXAMPLE);
+  if (id === 'toan-ly') scn = padScenario(toanLy); else if (id === 'gioi-kho') scn = padScenario(gioiKho); else if (id === 'example') scn = compileStory(EXAMPLE);
   else scn = compileStory(await (await fetch(`stories/${id}.json`)).json());
   try { const r = await fetch(`timing/${id}.json`); if (r.ok) applyTiming(scn, await r.json()); } catch (e) { }
   await fonts();
@@ -39,8 +39,8 @@ const BUILTIN = [
   { id: 'gioi-kho-sim', title: '10 Giỏi vs 100 Khờ — mô phỏng 1.000 lần (mẫu GĐ 3)', story: gioiKhoSim, audio: 'audio/gioi-kho-sim.mp3', timing: 'timing/gioi-kho-sim.json', builtin: true },
   { id: 'nui-lua-4phe', title: '4 nghề trên đảo núi lửa (mẫu GĐ 2)', story: nuiLua, audio: 'audio/nui-lua-4phe.mp3', timing: 'timing/nui-lua-4phe.json', builtin: true },
   { id: 'toan-ly-v2', title: 'Toán vs Lý — bản 2 (mẫu GĐ 1)', story: EXAMPLE, audio: 'audio/toan-ly-v2.mp3', timing: 'timing/toan-ly-v2.json', builtin: true },
-  { id: 'toan-ly', title: 'Toán vs Lý — bản 1', make: () => toanLy, audio: 'audio/toan-ly.mp3', timing: 'timing/toan-ly.json', builtin: true },
-  { id: 'gioi-kho', title: '10 Giỏi vs 100 Khờ — bản 1', make: () => gioiKho, audio: 'audio/gioi-kho.mp3', timing: 'timing/gioi-kho.json', builtin: true },
+  { id: 'toan-ly', title: 'Toán vs Lý — bản 1', make: () => padScenario(toanLy), audio: 'audio/toan-ly.mp3', timing: 'timing/toan-ly.json', builtin: true },
+  { id: 'gioi-kho', title: '10 Giỏi vs 100 Khờ — bản 1', make: () => padScenario(gioiKho), audio: 'audio/gioi-kho.mp3', timing: 'timing/gioi-kho.json', builtin: true },
 ];
 let store = localStore(), saved = [], lessons = [], metrics = [];
 let claudeSample = null, inClaude = false, claudeInit = null, localSrv = null, downloads = browserDownloads();
@@ -354,7 +354,7 @@ async function record() {
     catch (e) { status(e?.code === 'declined' ? 'Bạn đã huỷ lưu.' : 'Không lưu được: ' + (e?.code || ''), 'err'); }
   };
   stop(); t = 0; rec.start(1000); play(); $('rec').textContent = '⏹ Đang quay…';
-  status('Đang quay 60 giây (nhạc + hiệu ứng, chưa gồm giọng đọc)… giữ tab này mở.');
+  status(`Đang quay ${Math.round(eng.duration)} giây (nhạc + hiệu ứng, chưa gồm giọng đọc)… giữ tab này mở.`);
 }
 
 // ---------------- ⚙️ cài đặt: Claude API + giọng đọc ----------------
