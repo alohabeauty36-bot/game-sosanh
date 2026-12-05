@@ -78,6 +78,7 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 
 ### `src/simulate.js` — mô phỏng Monte Carlo
 - `simulate({teams, steps, hazards, runs, seed})`: mỗi phe có `count`, `era`, `traits {smart, strong, teamwork, luck}` (1–10). Mỗi bước: lương thực tăng theo sức lao động × đoàn kết × hiệu quả quy mô (`P/(P+8)`) × công nghệ, trừ tiêu thụ; công nghệ tăng theo trí tuệ × √dân số; dân số tăng khi no, giảm khi đói; thảm họa ngẫu nhiên gây thiệt hại giảm dần theo công nghệ/may mắn/thể lực. Điểm cuối = 40% dân số giữ được + 30% lương thực + 30% công nghệ.
+- `winRate` là phần trăm nguyên chia 100, tổng đúng 100% (`pct100`, chia phần dư lớn nhất) — trang, prompt và bảng cuối video hiện cùng số.
 - Trả về `{runs, winRate, winner, timeline}` — `timeline` là một lần chạy tiêu biểu của phe thắng nhiều nhất (ưu tiên lần có thảm họa để video có kịch tính).
 - `simEvents(step, biome)` đổi thảm họa mô phỏng thành sự kiện của engine.
 - Các hệ số là lựa chọn thiết kế cho game, chỉnh trong `runOnce` nếu muốn cân bằng lại.
@@ -87,7 +88,7 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 - `directorReviewRequest(story, {bible})`: bước 2 — đạo diễn chấm 6 tiêu chí rồi trả về bản viết lại tốt hơn (+ `review`, `notes`). Trang bật bằng ô "🎬 Đạo diễn duyệt & nâng cấp" (mặc định bật) hoặc nút "🎬 Đạo diễn nâng cấp" cho kịch bản có sẵn.
 - `buildRequest(…, {bible})`: chèn "Nhân vật & bối cảnh cố định của kênh" người dùng nhập (lưu ở `prefs.bible`).
 - `buildRequest(idea, {sim, credit, lessons})`: ghép ý tưởng + kết quả mô phỏng + tên khán giả + bài học từ số liệu kênh.
-- `externalRequest(idea, o)` / `externalReviewRequest(story, o)`: như `buildRequest` / `directorReviewRequest` + `EXTERNAL_TAIL` (dặn ChatGPT/AI khác trả đúng một khối ```json hợp lệ) — cho thẻ "🆓 Viết kịch bản bằng ChatGPT".
+- `externalRequest(idea, o)` / `externalReviewRequest(story, o)`: như `buildRequest` / `directorReviewRequest` + `EXTERNAL_TAIL` (dặn ChatGPT/AI khác trả đúng một khối ```json hợp lệ) — cho thẻ "🆓 Viết kịch bản bằng ChatGPT". `externalSimSetupRequest(idea)`: lượt 1/2 khi tích 🎲 Mô phỏng — ChatGPT chỉ chấm đặc điểm các phe; trang (`importSimSetup` trong `src/main.js`) chạy `simulate()` 1.000 lần trên máy, giữ kết quả trong `sessionStorage['gss.freeSim']` và chép prompt lượt 2 (`buildRequest` kèm `sim`); kịch bản dán về được gắn `sim` như cách dùng Claude API.
 - `simSetupRequest`, `commentsRequest`, `lessonsRequest`, `translateRequest`: các bước phụ (chấm đặc điểm phe, lọc bình luận, rút bài học, dịch sang tiếng Anh).
 
 ### `src/audio.js` — âm thanh trong trình duyệt

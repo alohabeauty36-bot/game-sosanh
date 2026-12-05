@@ -120,6 +120,14 @@ QUAN TRỌNG — cách trả lời (bạn là ChatGPT hoặc một AI khác, kh�
 - Giữ đúng tên khóa và giá trị cho phép như đặc tả ở trên (engine game đọc trực tiếp JSON này).`;
 export function externalRequest(idea, o = {}) { return buildRequest(idea, o) + EXTERNAL_TAIL; }
 export function externalReviewRequest(story, o = {}) { return directorReviewRequest(story, o) + EXTERNAL_TAIL; }
+// Bước 1/2 khi có "🎲 Mô phỏng 1.000 lần": ChatGPT chỉ chấm đặc điểm các phe, máy người dùng tự chạy mô phỏng.
+export function externalSimSetupRequest(idea) {
+  return simSetupRequest(idea) + `
+
+QUAN TRỌNG — cách trả lời (bạn là ChatGPT hoặc một AI khác, không phải Claude):
+- Chỉ trả lời bằng MỘT khối mã \`\`\`json … \`\`\` chứa đúng một đối tượng JSON hợp lệ (dấu ngoặc kép thẳng, không chú thích, không dấu phẩy thừa), không viết gì trước hay sau.
+- Đây mới là bước chấm thông số; KHÔNG viết kịch bản.`;
+}
 
 export function simSetupRequest(idea) {
   return `Bạn thiết kế thông số cho một mô phỏng sinh tồn "Game So Sánh" (các phe sống trên một hòn đảo).

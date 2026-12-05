@@ -39,6 +39,14 @@ function runOnce(teams, steps, hazards, R, hazardRate) {
 }
 
 // cfg: {teams: {A: {count, era?, traits:{smart,strong,teamwork,luck}}, ...}, steps, hazards[], runs, seed}
+// Phần trăm nguyên có tổng đúng 100 (chia phần dư lớn nhất) — tránh hiện "4% · 97%" trên trang, prompt và video.
+export function pct100(rates) {
+  const e = Object.entries(rates), raw = e.map(([, v]) => v * 100), out = raw.map(Math.floor);
+  let left = 100 - out.reduce((a, x) => a + x, 0);
+  raw.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left-- > 0) out[i]++; });
+  return Object.fromEntries(e.map(([k], i) => [k, out[i]]));
+}
+
 export function simulate(cfg) {
   const runs = Math.max(50, Math.min(5000, cfg.runs || 1000)), steps = Math.max(3, Math.min(8, cfg.steps || 6));
   const hazards = (cfg.hazards || []).filter(h => HAZ.includes(h));
@@ -51,7 +59,8 @@ export function simulate(cfg) {
   const rep = pool[Math.floor(pool.length / 2)];
   // make sure the representative run shows at least one dramatic event
   const dramatic = pool.filter(r => r.timeline.some(s => s.events.length)).sort((a, b) => Math.abs(a.margin - rep.margin) - Math.abs(b.margin - rep.margin))[0] || rep;
-  const winRate = Object.fromEntries(Object.entries(wins).map(([k, v]) => [k, +(v / runs).toFixed(3)]));
+  const pct = pct100(Object.fromEntries(Object.entries(wins).map(([k, v]) => [k, v / runs])));
+  const winRate = Object.fromEntries(Object.entries(pct).map(([k, v]) => [k, v / 100]));
   return { runs, winRate, winner: top, timeline: dramatic.timeline, traits: Object.fromEntries(Object.entries(teams).map(([k, t]) => [k, t.traits])) };
 }
 

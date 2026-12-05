@@ -153,11 +153,13 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
           <li>Mở ChatGPT (hoặc Gemini…), dán vào ô chat rồi gửi.</li>
           <li>Bấm <b>Copy code</b> ở khối JSON ChatGPT trả về, dán vào ô dưới đây, bấm <b>📥 Nhập kịch bản</b>.</li>
         </ol>
+        <p class="note">Có tích <b>🎲 Mô phỏng 1.000 lần</b>: làm 2 lượt — lượt 1 ChatGPT chấm điểm các phe, dán về là máy tự mô phỏng 1.000 lần (miễn phí) và chép sẵn prompt lượt 2 để ChatGPT viết kịch bản theo kết quả.</p>
+        <div id="p-sim" class="simcard" hidden><span id="p-sim-text"></span> <button id="p-sim-cancel" class="btn" type="button">✖ Huỷ</button></div>
         <div class="row"><button id="p-copy" class="btn primary" type="button">📋 Chép prompt viết kịch bản</button><a class="btn linkbtn" href="https://chatgpt.com/" target="_blank" rel="noopener">↗ Mở ChatGPT</a></div>
         <textarea id="p-text" readonly hidden aria-label="Prompt để chép"></textarea>
         <textarea id="p-paste" placeholder="Dán câu trả lời của ChatGPT vào đây (cả khối ```json … ``` cũng được)…" aria-label="Câu trả lời của ChatGPT"></textarea>
         <div class="row"><button id="p-import" class="btn primary" type="button">📥 Nhập kịch bản &amp; chơi</button><button id="p-review" class="btn" type="button" title="Gửi kịch bản đang mở cho ChatGPT chấm điểm và viết lại hay hơn">🎬 Chép prompt đạo diễn duyệt</button></div>
-        <p class="note" id="p-note" role="status" aria-live="polite">Cách này không dùng API key. Chưa hỗ trợ "🎲 Mô phỏng 1.000 lần" (bước đó cần Claude API).</p>
+        <p class="note" id="p-note" role="status" aria-live="polite">Cách này không dùng API key.</p>
       </details>
       <details class="more"><summary>📚 Làm hàng loạt</summary>
         <textarea id="batch" placeholder="Mỗi dòng một ý tưởng (tối đa 10)…"></textarea>
