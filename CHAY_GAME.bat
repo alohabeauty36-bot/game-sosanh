@@ -8,7 +8,9 @@ rem  - Neu chua co phan mem: tu tai tu GitHub vao thu muc canh file nay.
 rem  - Tu kiem tra va cai: Python, Node.js, ffmpeg, trinh duyet quay video,
 rem    giong doc tam, thu vien game. Moi thu cai rieng trong .runtime va
 rem    .venv cua thu muc phan mem (khong can quyen admin).
-rem  - Sau do mo menu de dung.
+rem  - Sau do tu mo TRINH DUYET: moi thao tac lam tren trang web.
+rem  - Tu lan 2: chay ngam, khong hien cua so nay.
+rem    (Muon xem log truc tiep: CHAY_GAME.bat hien)
 rem ======================================================================
 
 set "HERE=%~dp0"
@@ -60,10 +62,16 @@ if not exist ".runtime\python\python.exe" (
 set PY="%CD%\.runtime\python\python.exe"
 
 :have_py
-echo.
-echo  [3/3] Kiem tra moi truong va mo menu...
 set PYTHONUTF8=1
 set PYTHONIOENCODING=utf-8
+rem Da cai lan dau roi -> chay ngam (khong cua so), trinh duyet tu mo.
+if "%~1"=="" if exist ".venv\Scripts\pythonw.exe" if exist "web\dist\game.js" (
+  start "" ".venv\Scripts\pythonw.exe" tools\gss.py app
+  exit /b 0
+)
+echo.
+echo  [3/3] Lan dau: dang cai moi truong. Trinh duyet se tu mo de ban theo doi.
+echo        Moi thao tac lam tren trinh duyet - khong can go gi o day.
 %PY% tools\gss.py %*
 echo.
 pause

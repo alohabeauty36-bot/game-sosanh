@@ -1,5 +1,8 @@
 LÀM GIỌNG ĐỌC VIENEU-TTS CHO VIDEO GAME SO SÁNH
 
+*** Cách dễ nhất: bấm đúp CHAY_GAME, chọn giọng trong ⚙️ Cài đặt trên trang và bấm 🎬 Xuất MP4 —
+    máy tự làm hết các bước dưới đây. Phần dưới chỉ dành cho ai muốn chạy tay. ***
+
 1) Cài Python 3.10 - 3.12 (python.org, nhớ tick "Add Python to PATH").
 2) Mở Terminal / Command Prompt trong thư mục này, chạy:
        pip install vieneu

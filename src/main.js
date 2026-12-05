@@ -97,7 +97,9 @@ function speakScene(scene) {
   tts.speak(scene.voTiming.chunks.map((c, i) => ({ text: c.say, language: lang, id: String(i), rate: Math.min(1.5, scene.voTiming.rate * 1.05) }))).catch(() => { if (eng) eng.liveCaption = undefined; });
 }
 let hasRealAudio = false; // true khi web/audio/<id>.mp3 có sẵn (đã có giọng trong nhạc)
+let halted = false;
 function loop() {
+  if (halted) return;
   if (eng) {
     if (playing) {
       t = ctx().currentTime - startAt;
@@ -137,13 +139,14 @@ function simCard(sim, teams) {
   return c;
 }
 
-function allEntries() { return [...saved.map(s => ({ id: s.id, title: s.title, story: s.story })), ...BUILTIN]; }
+function allEntries() { return [...saved.map(s => ({ id: s.id, title: s.title, story: s.story })), ...serverStories, ...BUILTIN]; }
 function renderList() {
   const list = $('list'); list.textContent = '';
   for (const e of allEntries()) { const b = el('button', null, (e.story?.sim ? '🎲 ' : '') + (e.story?.lang === 'en' ? '🇬🇧 ' : '') + e.title); b.dataset.id = e.id; b.onclick = () => load(e).catch(err => status('Lỗi: ' + err.message, 'err')); list.append(b); }
   const sel = $('m-video'); const v = sel.value; sel.textContent = '';
   for (const e of allEntries()) { const o = el('option', null, e.title); o.value = e.id; sel.append(o); }
   if (v) sel.value = v;
+  if (localSrv) renderBatchList();
 }
 async function saveStory(story) {
   const entry = { id: 's' + Date.now(), title: compileStory(story).title, story, created: Date.now() };
@@ -357,7 +360,7 @@ function setupVoiceForm() {
 }
 async function previewVieneu() {
   const voice = $('vn-voice').value, a = $('vn-audio'), btn = $('vn-test'), note = $('vn-note');
-  if (!localSrv) { note.textContent = 'Nghe thử giọng VieNeu cần mở trang qua CHAY_GAME (menu mục 1) — VieNeu chạy trên máy bạn.'; return; }
+  if (!localSrv) { note.textContent = 'Nghe thử giọng VieNeu cần mở trang bằng cách bấm đúp CHAY_GAME — VieNeu chạy trên máy bạn.'; return; }
   btn.disabled = true; note.textContent = `⏳ Đang tạo mẫu giọng "${voice}"… lần đầu máy sẽ cài VieNeu và tải mô hình (vài phút), các lần sau vài giây.`;
   try {
     const blob = await local.call('voice-sample?voice=' + encodeURIComponent(voice));
@@ -366,32 +369,124 @@ async function previewVieneu() {
   finally { btn.disabled = false; }
 }
 
-// ---------------- 🎬 xuất MP4 qua máy (tools/gss.py) ----------------
+// ---------------- 🖥 máy của bạn: xuất MP4, hàng đợi, video, cập nhật (tools/gss.py) ----------------
+let serverStories = [];
+const KIND = { vieneu: 'giọng VieNeu', tam: 'giọng tạm', ab: 'thử hook A/B', long: 'bản YouTube' };
+const mmss = s => `${Math.floor(s / 60)} phút ${Math.round(s % 60)} giây`;
 function exportVoice() { return $('vn-voice').value || prefs.get().exportVoice; }
 function updateExportButtons() {
   const can = !!localSrv && !!cur?.story;
-  $('export-vn').hidden = !can; $('export-tam').hidden = !can;
+  $('export-vn').hidden = !can; $('export-tam').hidden = !can; $('export-ab').hidden = !can || !cur.story.variants?.length;
   if (can) $('export-vn').textContent = `🎬 Xuất MP4 — giọng ${exportVoice()}`;
+  if ($('bvoice')) $('bvoice').textContent = exportVoice();
+}
+async function sendExport(story, engine, v = 0) {
+  return local.call('export', { method: 'POST', body: JSON.stringify({ story: { ...story, voice: exportVoice() }, voice: engine === 'vieneu' ? exportVoice() : null, engine, variant: v }) });
 }
 async function exportVideo(engine) {
   if (!cur?.story || !localSrv) return;
-  const story = { ...storyOf(cur), voice: exportVoice() };
   try {
-    const r = await local.call('export', { method: 'POST', body: JSON.stringify({ story, voice: engine === 'vieneu' ? exportVoice() : null, engine, variant }) });
-    status(`🎬 Đã gửi sang máy: stories/${r.id}.json — đang xuất video${engine === 'vieneu' ? ' giọng ' + exportVoice() : ' giọng tạm'}…`, 'ok');
-    pollJob();
+    const r = await sendExport(engine === 'ab' ? cur.story : storyOf(cur), engine, engine === 'ab' ? 0 : variant);
+    status(r.position > 1 ? `🎬 Đã thêm vào hàng đợi (thứ ${r.position}): ${r.name}` : `🎬 Máy đang bắt đầu xuất: ${r.name}`, 'ok');
+    pollJob(true);
   } catch (e) { status('Không xuất được: ' + errText(e), 'err'); }
 }
-let jobTimer = null;
-async function pollJob() {
+let jobTimer = null, lastDone = null;
+async function pollJob(now) {
   clearTimeout(jobTimer);
-  let j; try { j = await local.call('job'); } catch (e) { jobTimer = setTimeout(pollJob, 4000); return; }
-  const box = $('job'); box.hidden = j.state === 'idle';
-  $('job-text').textContent = j.state === 'running' ? `⏳ ${j.step || 'Đang xuất…'} (${Math.floor((j.elapsed || 0) / 60)} phút ${Math.round((j.elapsed || 0) % 60)} giây)`
-    : j.state === 'done' ? `✅ Xong: out/${j.out}` : j.state === 'error' ? `❌ ${j.error}` : '';
-  $('job-open').hidden = j.state !== 'done';
-  ['export-vn', 'export-tam'].forEach(id => $(id).disabled = j.state === 'running');
-  if (j.state === 'running') jobTimer = setTimeout(pollJob, 2000);
+  let j; try { j = await local.call('job'); } catch (e) { jobTimer = setTimeout(pollJob, 5000); return; }
+  const r = j.running, h = j.history?.[0], box = $('pc-job'); box.textContent = '';
+  if (r) box.append(el('p', 'qitem', `⏳ Đang làm: ${r.title} (${KIND[r.kind] || r.kind}${r.voice ? ' ' + r.voice : ''}) — ${r.step || '…'} · ${mmss(r.elapsed || 0)}`));
+  j.queue.forEach((q, i) => box.append(el('p', 'qitem', `🕒 Chờ ${i + 1}: ${q.title} (${KIND[q.kind] || q.kind}${q.voice ? ' ' + q.voice : ''})`)));
+  for (const x of (j.history || []).slice(0, 4)) box.append(el('p', 'qitem', x.state === 'done' ? `✅ ${x.title} — xong sau ${mmss(x.secs || 0)}: ${(x.outs || []).join(', ')}` : `❌ ${x.title}: ${x.error}`));
+  if (!r && !j.queue.length && !(j.history || []).length) box.append(el('p', 'muted', 'Chưa có video nào đang xuất.'));
+  $('q-clear').hidden = !j.queue.length;
+  // dòng ngắn cạnh nút xuất
+  $('job').hidden = !r && !h;
+  $('job-text').textContent = r ? `⏳ ${r.title}: ${r.step || '…'} (${mmss(r.elapsed || 0)})${j.queue.length ? ` · còn ${j.queue.length} video chờ` : ''}`
+    : h?.state === 'done' ? `✅ Xong: ${(h.outs || []).join(', ')}` : h ? `❌ ${h.error}` : '';
+  $('job-open').hidden = !!r || h?.state !== 'done';
+  const key = h ? h.ended : null;
+  if (key !== lastDone) { if (lastDone !== null || now) loadVideos(); lastDone = key; }
+  if (r || j.queue.length) jobTimer = setTimeout(pollJob, 2000);
+}
+async function loadVideos() {
+  let v; try { v = (await local.call('videos')).videos; } catch (e) { return; }
+  const box = $('vids'); box.textContent = '';
+  if (!v.length) { box.append(el('p', 'muted', 'Chưa có video nào trong thư mục out/.')); return; }
+  for (const x of v) {
+    const row = el('div', 'vid'); const cb = el('input'); cb.type = 'checkbox'; cb.value = x.name; cb.setAttribute('aria-label', 'Chọn ' + x.name);
+    const nm = el('div', 'nm', x.name); nm.append(el('small', null, `${(x.size / 1048576).toFixed(1)} MB · ${new Date(x.mtime * 1000).toLocaleString('vi-VN')}`));
+    const acts = el('div', 'acts'); const url = '/out/' + encodeURIComponent(x.name);
+    const view = el('a', null, '▶ Xem'); view.href = url; view.target = '_blank'; view.rel = 'noopener';
+    const dl = el('a', null, '⬇ Tải'); dl.href = url; dl.download = x.name;
+    acts.append(view, dl);
+    for (const f of x.files || []) { const a = el('a', null, f.includes('caption') ? '📝 Caption' : '📑 Chương'); a.href = '/out/' + encodeURIComponent(f); a.target = '_blank'; a.rel = 'noopener'; acts.append(a); }
+    row.append(cb, nm, acts); box.append(row);
+  }
+}
+function renderBatchList() {
+  const box = $('batch-list'); if (!box) return; const was = new Set([...box.querySelectorAll('input:checked')].map(i => i.value)); box.textContent = '';
+  for (const e of allEntries().filter(e => e.story)) {
+    const l = el('label'); const cb = el('input'); cb.type = 'checkbox'; cb.value = e.id; cb.checked = was.has(e.id);
+    l.append(cb, el('span', null, e.title)); box.append(l);
+  }
+}
+async function batchExport() {
+  const ids = [...$('batch-list').querySelectorAll('input:checked')].map(i => i.value);
+  if (!ids.length) { $('pc-note').textContent = 'Chọn ít nhất một kịch bản.'; return; }
+  const kind = document.querySelector('input[name=bkind]:checked').value; let n = 0;
+  for (const id of ids) { const e = allEntries().find(x => x.id === id); if (!e?.story) continue; try { await sendExport(e.story, kind); n++; } catch (err) { $('pc-note').textContent = '❌ ' + errText(err); } }
+  $('pc-note').textContent = `📚 Đã thêm ${n} video vào hàng đợi.`; pollJob(true);
+}
+async function compileLong() {
+  const files = [...$('vids').querySelectorAll('input:checked')].map(i => i.value);
+  if (files.length < 2) { $('pc-note').textContent = 'Tích chọn ít nhất 2 video ở danh sách trên (theo thứ tự từ trên xuống).'; return; }
+  try { const r = await local.call('compile', { method: 'POST', body: JSON.stringify({ files, name: $('long-name').value.trim() || 'Tuyen tap' }) }); $('pc-note').textContent = `📺 Đã thêm vào hàng đợi: ${r.name}`; pollJob(true); }
+  catch (e) { $('pc-note').textContent = '❌ ' + errText(e); }
+}
+async function loadServerStories() {
+  if (!localSrv) return;
+  try {
+    const list = (await local.call('stories')).stories;
+    const builtin = new Set(BUILTIN.map(b => b.id)); const strip = s => JSON.stringify({ ...s, voice: undefined });
+    const seen = new Set([...saved, ...BUILTIN].filter(x => x.story).map(x => strip(x.story)));
+    serverStories = list.filter(x => { const k = strip(x.story); if (builtin.has(x.id) || seen.has(k)) return false; seen.add(k); return true; })
+      .map(x => ({ id: 'f:' + x.id, title: '💻 ' + x.title, story: x.story }));
+    renderList();
+  } catch (e) { }
+}
+let pingFails = 0;
+function heartbeat() {
+  setInterval(async () => {
+    try { const r = await local.call('ping'); pingFails = 0; $('offline').hidden = true; if (r.boot !== localSrv.boot) location.replace('/web/khoi-dong.html'); }
+    catch (e) { if (++pingFails >= 2) $('offline').hidden = false; }
+  }, 20000);
+}
+function setupMachine() {
+  $('pc-card').hidden = false; heartbeat(); pollJob(true); loadVideos(); loadServerStories(); renderBatchList();
+  $('q-clear').onclick = async () => { await local.call('queue-clear', { method: 'POST', body: '{}' }).catch(() => { }); pollJob(); };
+  $('b-all').onclick = () => $('batch-list').querySelectorAll('input').forEach(i => i.checked = true);
+  $('b-none').onclick = () => $('batch-list').querySelectorAll('input').forEach(i => i.checked = false);
+  $('batch-export').onclick = batchExport; $('long-go').onclick = compileLong;
+  $('pc-open').onclick = () => local.call('open-out', { method: 'POST', body: '{}' }).catch(() => { });
+  $('pc-setup').onclick = async () => { try { await local.call('setup', { method: 'POST', body: JSON.stringify({ reset: true }) }); location.replace('/web/khoi-dong.html'); } catch (e) { $('pc-note').textContent = '❌ ' + errText(e); } };
+  $('pc-update').onclick = async () => {
+    if (!confirm('Tải bản mới nhất từ GitHub rồi khởi động lại phần mềm? Kịch bản và video của bạn được giữ nguyên.')) return;
+    try {
+      await local.call('update', { method: 'POST', body: '{}' }); $('pc-note').textContent = '⬆️ Đang tải bản mới… trang sẽ tự tải lại khi xong.';
+      const wait = setInterval(async () => { try { const i = await local.call('info'); if (i.boot !== localSrv.boot) location.replace('/web/khoi-dong.html'); else if (i.update?.state === 'error') { clearInterval(wait); $('pc-note').textContent = '❌ Cập nhật lỗi: ' + i.update.error; } } catch (e) { } }, 2000);
+    } catch (e) { $('pc-note').textContent = '❌ ' + errText(e); }
+  };
+  $('pc-quit').onclick = async () => {
+    if (!confirm('Tắt phần mềm trên máy? (Video đang xuất sẽ dừng.) Muốn dùng lại thì bấm đúp CHAY_GAME.')) return;
+    await local.call('quit', { method: 'POST', body: '{}' }).catch(() => { });
+    stop(); halted = true; clearTimeout(jobTimer); document.body.textContent = ''; const m = el('main'); m.style.cssText = 'max-width:560px;margin:15vh auto;padding:0 20px;text-align:center';
+    m.append(el('h1', null, '⏻ Đã tắt Game So Sánh'), el('p', null, 'Muốn dùng lại: bấm đúp file CHAY_GAME. Có thể đóng tab này.')); document.body.append(m);
+  };
+  const lb = $('pc-logbox'); let logTimer = null;
+  const loadLog = async () => { try { $('pc-log').textContent = (await local.call('log')).lines.join('\n'); $('pc-log').scrollTop = 1e9; } catch (e) { } };
+  lb.ontoggle = () => { clearInterval(logTimer); if (lb.open) { loadLog(); logTimer = setInterval(loadLog, 3000); } };
 }
 
 async function bootStudio() {
@@ -404,11 +499,11 @@ async function bootStudio() {
   $('idea').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) generate(); };
   $('rec').onclick = () => rec ? rec.stop() : record();
   $('voice').onclick = () => { voiceOn = !voiceOn; $('voice').textContent = voiceOn ? '🔊 Giọng đọc' : '🔇 Giọng đọc'; $('voice').setAttribute('aria-pressed', String(voiceOn)); if (!voiceOn && tts) { try { tts.stop(); } catch (e) { } if (eng) eng.liveCaption = undefined; } };
-  $('copy').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify({ ...storyOf(cur), voice: exportVoice() }, null, 1)); status(`Đã chép kịch bản JSON (kèm giọng ${exportVoice()}) — trong menu CHAY_GAME chọn mục 5, hoặc dán vào chat để Claude xuất MP4.`, 'ok'); } catch (e) { status('Không chép được.', 'err'); } };
+  $('copy').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify({ ...storyOf(cur), voice: exportVoice() }, null, 1)); status(`Đã chép kịch bản JSON (kèm giọng ${exportVoice()}) — dán vào chat để Claude xuất MP4.`, 'ok'); } catch (e) { status('Không chép được.', 'err'); } };
   $('variant').onclick = () => { const nv = cur?.story?.variants?.length || 0; if (!nv) return; variant = (variant + 1) % (nv + 1); load(cur, true); };
   $('english').onclick = translateCurrent;
   $('batch-go').onclick = generateBatch; $('c-go').onclick = pickComments; $('learn').onclick = learn; $('m-form').onsubmit = saveMetric;
-  $('export-vn').onclick = () => exportVideo('vieneu'); $('export-tam').onclick = () => exportVideo('tam');
+  $('export-vn').onclick = () => exportVideo('vieneu'); $('export-tam').onclick = () => exportVideo('tam'); $('export-ab').onclick = () => exportVideo('ab');
   $('job-open').onclick = () => local.call('open-out', { method: 'POST', body: '{}' }).catch(() => { });
   document.querySelectorAll('.idea-chips .chip').forEach(c => c.onclick = () => { $('idea').value = c.textContent; $('idea').focus(); });
   setupApiForm(); setupVoiceForm(); renderAiBadge();
@@ -419,10 +514,10 @@ async function bootStudio() {
   const ttsOpts = () => ({ voice: prefs.get().liveVoice, rate: prefs.get().rate });
   local.info().then(info => {
     localSrv = info; updateExportButtons();
-    $('vn-note').textContent = info ? `Đang mở qua CHAY_GAME — nghe thử và bấm "🎬 Xuất MP4" để máy tự làm video.${info.vieneu ? '' : ' (VieNeu sẽ tự cài ở lần dùng đầu.)'}`
-      : 'Nghe thử & xuất MP4 thẳng từ trang cần mở trang bằng CHAY_GAME (menu mục 1). Cách khác: bấm "📋 Chép kịch bản JSON" (đã ghi kèm giọng đã chọn) rồi chọn mục 5 trong menu.';
+    $('vn-note').textContent = info ? `Nghe thử rồi bấm "🎬 Xuất MP4" dưới kịch bản — máy tự làm video.${info.vieneu ? '' : ' (VieNeu tự cài ở lần dùng đầu, vài phút.)'}`
+      : 'Nghe thử & xuất MP4 cần mở trang bằng cách bấm đúp file CHAY_GAME trên máy tính. Cách khác: bấm "📋 Chép kịch bản JSON" rồi dán vào chat để Claude xuất.';
     $('vn-test').disabled = !info;
-    if (info?.job?.state === 'running') pollJob();
+    if (info) { if (info.setup === 'running') { location.replace('/web/khoi-dong.html'); return; } setupMachine(); }
   });
   if (window.claude?.use) {
     inClaude = true;
