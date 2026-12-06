@@ -113,32 +113,100 @@ async def do_check(p, res, show):
     finally: await ctx.close()
 
 # ---------------------------------------------------------------- hỏi
+# ---------------------------------------------------------------- gỡ rối: ảnh chụp trực tiếp, lưu trang khi lỗi, lệnh từ trang web
+RT = os.path.join(ROOT, '.runtime')
+LIVE = os.path.join(RT, 'chatgpt-live.png')            # trang 🧪 Chạy thử hiện ảnh này (cập nhật vài giây/lần)
+DUMPS = os.path.join(RT, 'chatgpt-loi')                # ảnh + HTML lúc lỗi để gỡ rối
+CTRL = os.path.join(RT, 'chatgpt-lenh.txt')            # trang web ghi "take" (lấy câu trả lời đang có) | "abort" (huỷ)
+DEBUG = False
+
+def command():
+    try:
+        c = open(CTRL, encoding='utf-8').read().strip(); os.remove(CTRL); return c
+    except OSError: return None
+
+async def snap(page):
+    try:
+        await page.screenshot(path=LIVE + '.tmp.png', timeout=8000); os.replace(LIVE + '.tmp.png', LIVE)
+    except Exception: pass
+
+async def dump(page, tag):
+    """Lưu ảnh chụp + HTML trang ChatGPT để xem vì sao bị kẹt."""
+    try:
+        os.makedirs(DUMPS, exist_ok=True); base = os.path.join(DUMPS, time.strftime('%Y%m%d-%H%M%S') + '-' + tag)
+        await page.screenshot(path=base + '.png', full_page=True, timeout=15000)
+        open(base + '.html', 'w', encoding='utf-8').write(await page.content())
+        step(f'📸 Đã lưu ảnh + HTML gỡ rối: .runtime/chatgpt-loi/{os.path.basename(base)}.png')
+        return '/.runtime/chatgpt-loi/' + os.path.basename(base) + '.png'
+    except Exception as ex: print(f'(không lưu được ảnh gỡ rối: {ex})', flush=True)
+
+def json_done(t):
+    """Khối JSON đã viết xong chưa (đủ ngoặc và đọc được)."""
+    t = (t or '').strip(); a = t.find('{')
+    if a < 0 or not t.endswith('}'): return False
+    try: json.loads(t[a:]); return True
+    except Exception: pass
+    depth, ins, esc = 0, False, False
+    for ch in t[a:]:
+        if ins:
+            if esc: esc = False
+            elif ch == '\\': esc = True
+            elif ch == '"': ins = False
+        elif ch == '"': ins = True
+        elif ch in '{[': depth += 1
+        elif ch in '}]': depth -= 1
+    return depth == 0 and not ins
+
+ANSWER_SEL = ['[data-message-author-role="assistant"]', 'article[data-turn="assistant"]', '[data-testid^="conversation-turn"] .markdown', 'div.markdown']
+USER_SEL = ['[data-message-author-role="user"]', 'article[data-turn="user"]']
+
+async def count_of(page, sels):
+    for s in sels:
+        try:
+            n = await page.locator(s).count()
+            if n: return n, s
+        except Exception: pass
+    return 0, None
+
 async def last_answer(page):
-    msgs = None
-    for s in SEL['assistant']:
+    """(số câu trả lời, chữ, khối mã JSON dài nhất, bộ chọn dùng được) của câu trả lời cuối."""
+    for s in ANSWER_SEL:
         loc = page.locator(s)
-        if await loc.count(): msgs = loc; break
-    if not msgs: return 0, '', ''
-    n = await msgs.count(); m = msgs.nth(n - 1)
-    text = (await m.inner_text()).strip()
-    codes = [((await c.text_content()) or '').strip() for c in await m.locator('pre code, pre').all()]
-    code = max([c for c in codes if '{' in c] or [''], key=len)
-    return n, text, code
+        try:
+            n = await loc.count()
+            if not n: continue
+            m = loc.nth(n - 1)
+            text = (await m.inner_text(timeout=5000)).strip()
+            codes = [((await c.text_content()) or '').strip() for c in await m.locator('pre code, pre').all()]
+            code = max([c for c in codes if '{' in c] or [''], key=len)
+            return n, text, code, s
+        except Exception: continue
+    return 0, '', '', None
 
 async def do_ask(p, res, prompt, out, show, timeout):
+    """Gửi prompt, chờ ChatGPT viết xong. Chống treo:
+      - xong khi: hết nút Dừng + chữ đứng yên 6 giây; HOẶC khối JSON đã đủ ngoặc + đứng yên 10 giây (kể cả còn nút Dừng);
+      - chữ đứng yên STALL giây → lấy câu trả lời đang có; 4 phút không thấy câu trả lời → báo lỗi kèm ảnh chụp;
+      - trang web gửi lệnh "take" (lấy câu trả lời hiện có) / "abort" (huỷ) qua .runtime/chatgpt-lenh.txt;
+      - quá `timeout` giây: có chữ thì lấy, không thì báo lỗi."""
+    STALL, NOANS = 180, 240
+    try: os.remove(CTRL)
+    except OSError: pass
     ctx = await open_ctx(p, headless=HEADLESS, show=show, profile=PROFILE, busy=BUSY)
+    page = None
     try:
         page = ctx.pages[0] if ctx.pages else await ctx.new_page()
         step('Mở ChatGPT (chat mới)…')
         await page.goto(CHAT_URL, wait_until='domcontentloaded', timeout=90000)
-        if await wait_ready(page) != 'in': raise Fail('login', 'Chưa đăng nhập ChatGPT (hoặc phiên đã hết hạn) — bấm 🔑 Đăng nhập ChatGPT ở thẻ 🤖 Agent.')
+        if await wait_ready(page) != 'in': raise Fail('login', 'Chưa đăng nhập ChatGPT (hoặc phiên đã hết hạn) — bấm 🔑 Đăng nhập ChatGPT ở ⚙️ Cài đặt.')
+        await snap(page)
         box = None
         for _ in range(30):
             box = await first(page, 'composer')
             if box: break
             await asyncio.sleep(1)
         if not box: raise Fail('before', 'Không thấy ô nhập tin nhắn của ChatGPT (giao diện có thể đã đổi).')
-        n0, _, _ = await last_answer(page)
+        n0, _, _, _ = await last_answer(page); u0, _ = await count_of(page, USER_SEL)
         step(f'Dán prompt ({len(prompt):,} ký tự)…'.replace(',', '.'))
         await box.click()
         await page.keyboard.insert_text(prompt)
@@ -148,44 +216,81 @@ async def do_ask(p, res, prompt, out, show, timeout):
             b = await first(page, 'send')
             if b and await b.is_enabled(): await b.click(); sent = True; break
             await asyncio.sleep(1)
-        if not sent: await box.press('Enter')
+        if not sent: step('Không thấy nút Gửi bật — thử phím Enter…'); await box.press('Enter')
+        # xác nhận tin nhắn đã gửi đi (thấy tin nhắn của bạn hoặc nút Dừng)
+        for i in range(20):
+            await asyncio.sleep(1)
+            u, _ = await count_of(page, USER_SEL)
+            if u > u0 or await first(page, 'stop'): break
+            if i == 8: step('Chưa thấy tin nhắn gửi đi — bấm Gửi lại…'); b = await first(page, 'send'); await (b.click() if b else box.press('Enter'))
+        else: await snap(page); step('⚠️ Không chắc tin nhắn đã gửi (không thấy tin nhắn của bạn trên trang) — vẫn chờ câu trả lời.')
         step('Đã gửi — chờ ChatGPT viết…')
-        t0 = time.time(); last, stable, shown = '', 0, 0
-        while time.time() - t0 < timeout:
+        t0 = time.time(); last, t_change, stable, shown, t_diag, t_snap, sel_used, why = '', time.time(), 0, 0, 0, 0, None, ''
+        while True:
             await asyncio.sleep(2)
-            n, text, code = await last_answer(page)
+            now = time.time(); el = now - t0
+            n, text, code, sel_used = await last_answer(page)
+            has = n > n0 and bool(text)
             stop = await first(page, 'stop')
+            if has and text != last: last, t_change, stable = text, now, 0
+            idle = now - t_change
+            if now - t_snap >= (4 if DEBUG else 10): t_snap = now; await snap(page)
+            if now - t_diag >= (10 if DEBUG else 30):
+                t_diag = now
+                step(f'🔎 {int(el)}s · câu trả lời: {"có" if has else "chưa"} ({len(text) if has else 0} ký tự{", JSON đủ" if has and json_done(code or text) else ""})'
+                     f' · nút Dừng: {"có" if stop else "không"} · chữ đứng yên {int(idle) if has else "-"}s' + (f' · bộ chọn {sel_used}' if DEBUG and sel_used else ''))
+            cmd = command()
+            if cmd == 'abort': raise Fail('abort', 'Bạn đã huỷ bước ChatGPT.')
+            if cmd == 'take':
+                if has: why = 'bạn bấm "Lấy câu trả lời hiện có"'; break
+                step('⚠️ Chưa có câu trả lời nào để lấy — tiếp tục chờ.')
             try:
                 c = page.get_by_role('button', name=CONTINUE)
-                if not stop and await c.count() and await c.first.is_visible(): step('ChatGPT dừng giữa chừng — bấm "Tiếp tục tạo"…'); await c.first.click(); stable = 0; continue
+                if not stop and await c.count() and await c.first.is_visible(): step('ChatGPT dừng giữa chừng — bấm "Tiếp tục tạo"…'); await c.first.click(); t_change = now; continue
             except Exception: pass
-            if n <= n0 or not text:
+            if not has:
                 try:
                     body = await page.locator('main').inner_text(timeout=2000)
-                    if LIMIT.search(body[-1500:]) and time.time() - t0 > 20 and not stop: raise Fail('limit', 'ChatGPT báo lỗi hoặc hết lượt dùng: ' + LIMIT.search(body[-1500:])[0])
+                    if LIMIT.search(body[-1500:]) and el > 20 and not stop: raise Fail('limit', 'ChatGPT báo lỗi hoặc hết lượt dùng: ' + LIMIT.search(body[-1500:])[0])
                 except Fail: raise
                 except Exception: pass
+                if el > NOANS and not stop:
+                    raise Fail('stall', f'Sau {NOANS // 60} phút không thấy câu trả lời của ChatGPT (có thể giao diện đã đổi hoặc tin nhắn chưa gửi) — xem ảnh chụp gỡ rối.')
+                if el > timeout: raise Fail('stall', f'Quá {timeout // 60} phút chưa có câu trả lời.')
                 continue
             if len(text) - shown > 3000: shown = len(text); step(f'ChatGPT đang viết… {len(text):,} ký tự'.replace(',', '.'))
-            if stop or text != last: last, stable = text, 0; continue
-            stable += 1
-            if stable >= 3: break          # không đổi ~6 giây và không còn nút Dừng → viết xong
-        else: raise Fail('limit', f'ChatGPT viết quá {timeout // 60} phút chưa xong.')
-        n, text, code = await last_answer(page)
+            if stop: stable = 0
+            else:
+                stable += 1
+                if stable >= 3: break                                               # hết nút Dừng + đứng yên ~6 giây
+            if json_done(code or text) and idle >= 10: why = 'khối JSON đã đủ (nút Dừng vẫn hiện)'; break
+            if idle >= STALL: why = f'chữ đứng yên {STALL // 60} phút'; break
+            if el > timeout: why = f'quá {timeout // 60} phút'; break
+        if why: step(f'⚠️ Lấy câu trả lời hiện có vì {why}.')
+        n, text, code, _ = await last_answer(page)
         ans = code or text
         if LIMIT.search(text[:300]) and '{' not in ans: raise Fail('limit', 'ChatGPT báo: ' + text[:200])
         open(out, 'w', encoding='utf-8').write(ans)
-        res.update(ok=True, stage='done', msg=f'ChatGPT trả lời {len(ans)} ký tự', chars=len(ans), url=page.url)
+        res.update(ok=True, stage='done', msg=f'ChatGPT trả lời {len(ans)} ký tự' + (f' (lấy sớm: {why})' if why else ''), chars=len(ans), url=page.url)
         step(f'✅ ChatGPT viết xong ({len(ans):,} ký tự).'.replace(',', '.'))
-        await asyncio.sleep(1)
-    finally: await ctx.close()
+        await snap(page); await asyncio.sleep(1)
+    except Fail as ex:
+        if page and ex.stage not in ('login',): res['shot'] = await dump(page, ex.stage)
+        raise
+    except Exception:
+        if page: res['shot'] = await dump(page, 'loi')
+        raise
+    finally:
+        try: await ctx.close()
+        except Exception: pass
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('cmd', choices=['login', 'check', 'ask'])
     ap.add_argument('--prompt-file'); ap.add_argument('--out'); ap.add_argument('--result', required=True)
-    ap.add_argument('--show', action='store_true'); ap.add_argument('--timeout', type=int, default=900)
+    ap.add_argument('--show', action='store_true'); ap.add_argument('--timeout', type=int, default=600); ap.add_argument('--debug', action='store_true')
     a = ap.parse_args()
+    global DEBUG; DEBUG = a.debug
     res = {'ok': False, 'stage': 'before', 'msg': ''}
     from playwright.async_api import async_playwright
     async def run():

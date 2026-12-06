@@ -26,7 +26,7 @@ SEARCH_TOOLS = ['web_search_20260209', 'web_search_20250305']
 GENRES = ['sinh tồn/xây dựng', 'thi đấu/cuộc đua', 'học tập/thi cử', 'tính cách & thói quen', 'tiền bạc/làm ăn', 'nghề nghiệp',
           'khoa học/thử thách', 'động vật/thú cưng', 'hài đời thường', 'gia đình/tình bạn', 'lịch sử/tưởng tượng', 'công nghệ/AI', 'thể thao', 'ẩm thực']
 BRAINS = {'claude': 'Claude API (tốn tiền API)', 'chatgpt': 'ChatGPT Plus trên Chrome (không tốn tiền API)'}
-DEFAULTS = {'idea_brain': 'claude', 'script_brain': 'chatgpt', 'brief': True, 'cg_show': False, 'enabled': False, 'per_day': 2, 'run_at': '01:30', 'model': 'claude-sonnet-5-5', 'review': True, 'research': True,
+DEFAULTS = {'idea_brain': 'claude', 'script_brain': 'chatgpt', 'brief': True, 'cg_show': False, 'debug': False, 'enabled': False, 'per_day': 2, 'run_at': '01:30', 'model': 'claude-sonnet-5-5', 'review': True, 'research': True,
             'auto_post': True, 'voice': '', 'direction': '', 'avoid': '', 'budget': 20.0}
 STATE_VI = {'proposed': '💡 Đề xuất', 'writing': '✍️ Đang viết', 'queued': '🎬 Đang làm video', 'done': '✅ Đã có video',
             'error': '❌ Lỗi', 'dropped': '✖ Đã bỏ', 'dup': '♻️ Trùng'}
@@ -96,7 +96,7 @@ def _request(key, body, stream):
     req = urllib.request.Request(API_URL, data=json.dumps(body).encode('utf-8'), method='POST', headers={
         'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01'})
     for attempt in range(4):
-        try: return urllib.request.urlopen(req, timeout=900)
+        try: return urllib.request.urlopen(req, timeout=120 if stream else 360)   # luồng: 2 phút không nhận được chữ nào = treo
         except urllib.error.HTTPError as ex:
             text = ex.read().decode('utf-8', 'replace')
             if ex.code in (429, 500, 502, 503, 529) and attempt < 3:
@@ -104,7 +104,7 @@ def _request(key, body, stream):
             raise _explain(ex.code, text)
         except (urllib.error.URLError, TimeoutError, ConnectionError) as ex:
             if attempt < 3: time.sleep(15); continue
-            raise AgentError(f'Không kết nối được tới Claude API ({ex}) — kiểm tra Internet/tường lửa.')
+            raise AgentError(f'Không kết nối được tới Claude API hoặc Claude không trả lời ({ex}) — kiểm tra Internet/tường lửa.')
 
 def _system(text):
     return [{'type': 'text', 'text': text, 'cache_control': {'type': 'ephemeral', 'ttl': '1h'}}] if text else None
@@ -120,6 +120,12 @@ def _merge(a, b):
     a['searches'] = a.get('searches', 0) + int((b.get('server_tool_use') or {}).get('web_search_requests') or 0)
     return a
 
+def _lines(r):
+    """Đọc từng dòng SSE; 2 phút không nhận được gì (Claude treo) → AgentError thay vì chờ mãi."""
+    try:
+        for raw in r: yield raw
+    except TimeoutError: raise AgentError('Claude ngừng gửi chữ quá 2 phút — thử lại sau.')
+
 def stream_text(key, model, system, user, max_tokens=32000):
     """Gửi 1 yêu cầu dạng luồng (kịch bản dài vài phút) → (chữ, lý do dừng, usage)."""
     mt = max_tokens
@@ -132,7 +138,7 @@ def stream_text(key, model, system, user, max_tokens=32000):
             if getattr(ex, 'code', 0) == 400 and m and int(m[1]) < mt: mt = int(m[1]); continue
             raise
         text, stop, usage, got = [], None, {}, 0
-        for raw in r:
+        for raw in _lines(r):
             line = raw.decode('utf-8', 'replace').strip()
             if not line.startswith('data:'): continue
             try: ev = json.loads(line[5:])

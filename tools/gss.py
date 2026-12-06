@@ -52,8 +52,9 @@ except Exception: pass
 LOG_LOCK = threading.Lock()
 TAIL = collections.deque(maxlen=3000)         # (số thứ tự, 'HH:MM:SS dòng') — trang web đọc qua /api/log?since=…
 LOG_SEQ = [0]
+LAST_SAY = [time.time()]                      # lúc ghi dòng nhật ký gần nhất (🧪 Chạy thử dùng để báo "im lặng bao lâu")
 def say(msg=''):
-    msg = str(msg)
+    msg = str(msg); LAST_SAY[0] = time.time()
     try: print(msg, flush=True)
     except Exception: pass
     with LOG_LOCK:
@@ -121,6 +122,7 @@ def run(cmd, check=True, quiet=False, cwd=ROOT, **kw):
         return r
     p = subprocess.Popen(cmd, cwd=cwd, env=env(), shell=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                          text=True, encoding='utf-8', errors='replace', **kw)
+    if CUR.get('thread') == threading.current_thread().name: CUR['proc'] = p     # để nút ⛔ Huỷ bước dừng được việc đang xuất
     last = collections.deque(maxlen=6)
     for line in p.stdout:
         line = line.rstrip()
@@ -585,13 +587,13 @@ def tt_run(cmd, *args, timeout=1800, script='tiktok', state=None):
     except OSError: pass
     p = subprocess.Popen([VPY, os.path.join(ROOT, 'tools', script + '.py'), cmd, '--result', res_path, *args], cwd=ROOT, env=env(),
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', creationflags=NO_WINDOW)
-    killer = threading.Timer(timeout, p.kill); killer.start()
+    killer = threading.Timer(timeout, p.kill); killer.start(); state['proc'] = p
     for line in p.stdout:
         line = line.rstrip()
         if not line: continue
         say('     ' + line)
         if line.startswith('» '): state['msg'] = line[2:]
-    p.wait(); killer.cancel()
+    p.wait(); killer.cancel(); state.pop('proc', None)
     try: return json.load(open(res_path, encoding='utf-8'))
     except Exception: return {'ok': False, 'stage': 'before', 'msg': f'{"Trình đăng TikTok" if script == "tiktok" else "Trình điều khiển ChatGPT"} dừng bất thường (mã {p.returncode}) — xem 📜 nhật ký.'}
 
@@ -632,7 +634,7 @@ def tt_post(item_id, dry=False, slot=None):
         shot = os.path.join(TT_SHOTS, time.strftime('%Y%m%d-%H%M%S') + ('-chay-thu' if dry else '') + '.png')
         TT.update(state='posting', video=it['video'], dry=dry, msg='Mở Chrome…')
         say(f'\n{"🧪 Chạy thử đăng" if dry else "📤 Đăng TikTok"}: {it["video"]}')
-        res = tt_run('post', '--video', video, '--caption-file', capf, '--shot', shot, *(['--dry'] if dry else []), *(['--show'] if dry or d['show'] else []))
+        res = tt_run('post', '--video', video, '--caption-file', capf, '--shot', shot, *(['--dry'] if dry else []), *(['--show'] if dry or d['show'] else []), timeout=900)
         stage = res.get('stage')
         state = 'dry' if dry and res.get('ok') else 'done' if res.get('ok') else 'login' if stage == 'login' else 'check' if stage == 'after' else 'error'
         h = {'video': it['video'], 'caption': it['caption'], 'at': time.time(), 'state': state, 'msg': res.get('msg', ''), 'slot': slot,
@@ -758,10 +760,13 @@ def cg_ask(prompt, label='ChatGPT'):
         open(pf, 'w', encoding='utf-8').write(prompt)
         try: os.remove(of)
         except OSError: pass
-        CG.update(state='ask', msg=label)
-        res = tt_run('ask', '--prompt-file', pf, '--out', of, '--timeout', '1200', *(['--show'] if d.get('cg_show') else []), timeout=1500, script='chatgpt', state=CG)
+        CG.update(state='ask', msg=label, shot=None)
+        dbg = bool(d.get('debug'))
+        res = tt_run('ask', '--prompt-file', pf, '--out', of, '--timeout', '600', *(['--show'] if d.get('cg_show') or dbg else []), *(['--debug'] if dbg else []),
+                     timeout=900, script='chatgpt', state=CG)
+        if res.get('shot'): CG['shot'] = res['shot']
         if res.get('stage') in ('login', 'blocked'): cg_account(res)
-        if not res.get('ok'): raise agent.AgentError('ChatGPT: ' + (res.get('msg') or 'lỗi không rõ'))
+        if not res.get('ok'): raise agent.AgentError('ChatGPT: ' + (res.get('msg') or 'lỗi không rõ (có thể đã bị huỷ hoặc quá giờ)'))
         if not (d.get('cg') or {}).get('ok'): cg_account({'ok': True, 'msg': 'Đã đăng nhập ChatGPT'})
         return open(of, encoding='utf-8').read()
     finally: CG.update(state='idle', msg=''); CG_BUSY.release()
@@ -876,7 +881,26 @@ def pipeline_run(opts):
 def pipe_view():
     v = {k: PIPE.get(k) for k in ('state', 'started', 'ended', 'log_from', 'opts', 'video', 'error', 'shot', 'title', 'stages')}
     v['now'] = time.time(); v['job'] = job_view(); v['agent'] = agent.STATE.get('msg'); v['chatgpt'] = CG.get('msg'); v['tiktok'] = TT.get('msg')
+    live = os.path.join(RT, 'chatgpt-live.png')
+    v['quiet'] = round(time.time() - LAST_SAY[0]); v['debug'] = bool(agent.load().get('debug'))
+    v['cg_live'] = os.path.getmtime(live) if os.path.exists(live) else None; v['cg_busy'] = CG.get('state') == 'ask'; v['cg_shot'] = CG.get('shot')
+    v['export_busy'] = bool(CUR.get('proc')); v['tt_busy'] = bool(TT.get('proc'))
     return v
+
+def pipe_step_action(act):
+    """🧪 Gỡ rối bước đang chạy: take = lấy câu trả lời ChatGPT đang có; abort = huỷ bước (ChatGPT / xuất video / đăng TikTok)."""
+    ctrl = os.path.join(RT, 'chatgpt-lenh.txt'); done = []
+    if act == 'take':
+        if CG.get('state') != 'ask': raise RuntimeError('ChatGPT không chạy bước nào lúc này.')
+        open(ctrl, 'w', encoding='utf-8').write('take'); say('🧪 Bạn bấm "Lấy câu trả lời hiện có" — ChatGPT dừng chờ và lấy phần đã viết.'); return 'Đã gửi lệnh lấy câu trả lời.'
+    if CG.get('proc'):
+        open(ctrl, 'w', encoding='utf-8').write('abort'); p = CG['proc']
+        threading.Timer(20, lambda: p.poll() is None and p.kill()).start(); done.append('bước ChatGPT')
+    if TT.get('proc'): TT['proc'].kill(); done.append('bước đăng TikTok')
+    with QCOND: job = dict(CUR)
+    if job.get('proc') and (job.get('agent_id') or PIPE.get('state') == 'running'): job['proc'].kill(); done.append(f'việc xuất "{job.get("name")}"')
+    if not done: raise RuntimeError('Không có bước nào đang chạy để huỷ (bước tìm ý tưởng bằng Claude không huỷ giữa chừng được — bấm ⏹ Dừng).')
+    say('🧪 ⛔ Bạn huỷ: ' + ', '.join(done)); return 'Đã huỷ ' + ', '.join(done) + '.'
 
 # ---------------------------------------------------------------- máy chủ nội bộ + API cho trang web
 def no_lone_surrogates(x):
@@ -1089,7 +1113,7 @@ def start_server(wait_port=None):
                                                        'tt_enabled': bool(tt['enabled']), 'voices': VOICE_NAMES, 'default_voice': default_voice()})
         def post_agent_settings(self, body):
             def f(d):
-                for k in ('enabled', 'review', 'research', 'auto_post', 'cg_show', 'brief'):
+                for k in ('enabled', 'review', 'research', 'auto_post', 'cg_show', 'brief', 'debug'):
                     if k in body: d[k] = bool(body[k])
                 if 'per_day' in body: d['per_day'] = max(1, min(3, int(body['per_day'] or 2)))
                 if 'run_at' in body and re.fullmatch(r'\d{1,2}:\d{2}', str(body['run_at'])): d['run_at'] = str(body['run_at'])
@@ -1136,6 +1160,8 @@ def start_server(wait_port=None):
             PIPE.update(state='running', stages=[])
             threading.Thread(target=pipeline_run, args=(opts,), daemon=True, name='pipeline').start()
             return self.send_json(200, {'ok': True})
+        def post_pipeline_step(self, body):
+            return self.send_json(200, {'ok': True, 'msg': pipe_step_action(body.get('action'))})
         def post_pipeline_stop(self, body):
             PIPE_STOP.set(); say('🧪 Bạn bấm Dừng — dừng sau bước đang chạy.'); return self.send_json(200, {'ok': True})
         def post_chatgpt_login(self, body):

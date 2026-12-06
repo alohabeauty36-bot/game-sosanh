@@ -82,6 +82,8 @@ Chi phí (Claude Sonnet 5.5): ≈ $0,05–0,07 tìm ý tưởng/ngày + ≈ $0,2
 
 Thanh bên → **🧪 Chạy thử A→Z**: một nút chạy hết các bước cho 1 video — 💡 tìm ý tưởng (hoặc dùng ý tưởng của bạn) → 📝 ChatGPT lập prompt kịch bản → ✍️ ChatGPT viết kịch bản → 🎬 đạo diễn duyệt → 🎞 dựng game & xuất MP4 (giọng VieNeu hoặc giọng tạm cho nhanh) → 📤 đăng TikTok ngay (đăng thật / chạy thử không bấm Đăng / không đăng). Mỗi bước hiện ⏳/✅/⚠️/❌ kèm thời gian và lời nhắn; bên cạnh là **nhật ký trực tiếp** (tự cuộn, lọc chỉ lỗi/cảnh báo, tìm kiếm, chép / tải .txt để gửi cho Claude). Bước nào lỗi thì lượt chạy dừng ở đó và tô đỏ bước đó. Nút ⏹ Dừng: dừng sau bước đang chạy.
 
+**Chống treo & gỡ rối:** ChatGPT được coi là viết xong khi hết nút Dừng và chữ đứng yên 6 giây, hoặc khi khối JSON đã đủ ngoặc và đứng yên 10 giây (kể cả nút Dừng còn hiện — lỗi treo 20 phút trước đây); chữ đứng yên 3 phút → tự lấy phần đã viết; 4 phút không thấy câu trả lời → báo lỗi kèm ảnh chụp + HTML trang (`.runtime/chatgpt-loi/`); tối đa 10 phút/lượt. Bước đang chạy hiện 🟢/🟠/🔴 theo thời gian im lặng, có nút **⏭ Lấy câu trả lời hiện có** (ChatGPT) và **⛔ Huỷ bước này** (ChatGPT, xuất video, đăng TikTok). **🐞 Chế độ gỡ rối**: hiện cửa sổ ChatGPT, ghi trạng thái chi tiết mỗi 10 giây, chụp màn hình liên tục — xem trực tiếp ở thẻ 🖥 Màn hình ChatGPT. Claude API: 2 phút không nhận được chữ nào → báo lỗi thay vì chờ.
+
 ## Cài đặt thủ công (cho lập trình viên)
 
 Cần **Node.js 18+**, **Python 3.10+**, **ffmpeg**.
