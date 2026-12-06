@@ -32,11 +32,15 @@ function render() {
   $('ag-key').textContent = v.has_key ? `🟢 Đã có API key ${v.key}` : v.needs_key ? '⚪ Chưa có API key Claude' : '⚪ Không cần API key (cả hai bước dùng ChatGPT)';
   $('ag-key-clear').hidden = !v.has_key;
   const usesCg = v.idea_brain === 'chatgpt' || v.script_brain === 'chatgpt';
-  $('ag-cg-box').hidden = !usesCg;
+  $('ag-cg-box').classList.toggle('dim', !usesCg);
   const cg = v.cg || {}, cgs = v.cg_state || {}, cgBusy = cgs.state && cgs.state !== 'idle';
   $('ag-cg').textContent = cg.ok ? '✅ Đã đăng nhập ChatGPT' : cg.checked ? '⚠️ Chưa đăng nhập ChatGPT — ' + (cg.msg || '') : '❔ Chưa kiểm tra đăng nhập ChatGPT';
   $('ag-cg-state').hidden = !cgBusy; $('ag-cg-state').textContent = cgBusy ? '🤖 ChatGPT: ' + (cgs.msg || '…') : '';
-  for (const b of ['ag-cg-login', 'ag-cg-check']) $(b).disabled = cgBusy;
+  for (const b of ['ag-cg-login', 'ag-cg-check', 'cg-login', 'cg-check']) $(b).disabled = cgBusy;
+  // ⚙️ Cài đặt → 💬 Tài khoản ChatGPT (cùng trạng thái)
+  $('cg-acc').textContent = $('ag-cg').textContent;
+  if (cgBusy) { $('cg-note').textContent = '⏳ ' + (cgs.msg || '…'); $('cg-note').dataset.kind = ''; }
+  else if ($('cg-note').dataset.wait) { delete $('cg-note').dataset.wait; $('cg-note').textContent = cg.ok ? '✅ Xong — đã đăng nhập ChatGPT.' : '⚠️ ' + (cg.msg || 'Chưa đăng nhập.'); $('cg-note').dataset.kind = cg.ok ? 'ok' : 'err'; }
   $('ag-state').hidden = !running;
   $('ag-state').textContent = running ? `🤖 Agent đang làm việc (${Math.round((Date.now() / 1000 - v.state.started) / 60)} phút): ${v.state.msg || '…'}${v.state.chars ? ` — đã viết ${v.state.chars.toLocaleString('vi-VN')} ký tự` : ''}` : '';
   for (const b of ['ag-run', 'ag-propose']) $(b).disabled = running || !v.ready;
@@ -120,8 +124,14 @@ export function setupAgent(h = {}) {
   for (const [id, k] of [['ag-review', 'review'], ['ag-research', 'research'], ['ag-post', 'auto_post'], ['ag-cg-show', 'cg_show']]) $(id).onchange = () => set({ [k]: $(id).checked });
   $('ag-ib').onchange = () => set({ idea_brain: $('ag-ib').value }, '💾 Đã đổi bộ não tìm ý tưởng.');
   $('ag-sb').onchange = () => set({ script_brain: $('ag-sb').value }, '💾 Đã đổi bộ não viết kịch bản.');
-  $('ag-cg-login').onclick = () => act('chatgpt-login', {}, '🔑 Một cửa sổ Chrome vừa mở trên máy — đăng nhập tài khoản ChatGPT Plus trong đó. Xong cửa sổ tự đóng.');
-  $('ag-cg-check').onclick = () => act('chatgpt-login', { check: true }, '↻ Đang kiểm tra đăng nhập ChatGPT…');
+  const cgLogin = async () => {
+    $('cg-note').textContent = '🔑 Đang mở cửa sổ Chrome trên máy — đăng nhập tài khoản ChatGPT trong đó. Xong cửa sổ tự đóng.'; $('cg-note').dataset.kind = ''; $('cg-note').dataset.wait = '1';
+    await act('chatgpt-login', {}, '🔑 Một cửa sổ Chrome vừa mở trên máy — đăng nhập tài khoản ChatGPT Plus trong đó. Xong cửa sổ tự đóng.');
+  };
+  const cgCheck = async () => { $('cg-note').dataset.wait = '1'; await act('chatgpt-login', { check: true }, '↻ Đang kiểm tra đăng nhập ChatGPT…'); };
+  $('ag-cg-login').onclick = $('cg-login').onclick = cgLogin;
+  $('ag-cg-check').onclick = $('cg-check').onclick = cgCheck;
+  $('cg-set').hidden = false;
   $('ag-budget').onchange = () => set({ budget: +$('ag-budget').value || 0 });
   $('ag-dir').onchange = () => set({ direction: $('ag-dir').value }, '💾 Đã lưu định hướng nội dung.');
   $('ag-avoid').onchange = () => set({ avoid: $('ag-avoid').value }, '💾 Đã lưu.');
