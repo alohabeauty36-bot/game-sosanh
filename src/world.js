@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { toon, noise2, rng, smooth, lerp, mesh } from './util.js';
+import { riverFns } from './mapgen.js';
 
 // Biome presets: ground/water colours, vegetation style, sky tint.
 export const BIOMES = {
@@ -11,16 +12,22 @@ export const BIOMES = {
   mars: { grass: '#d4693a', grass2: '#c25a2e', sand: '#e0874f', water: '#9a4224', deep: '#7a2f18', bed: '#9a4224', rock: '#8a3c22', trees: 'crystal', noWater: true, sky: { top: '#d98a5c', bot: '#f6cfa0', fog: '#e9b384' } },
 };
 
-// cfg: {biome, divider: river|fence|river3|fence3|river4|fence4, rx, rz, riverWidth, seed, trees, clear}
+// cfg: {biome, divider: river|fence|river3|fence3|river4|fence4, rx, rz, riverWidth, seed, trees, clear, map}
+// map = mapParams(seed) của src/mapgen.js → bản đồ riêng cho kịch bản; không có map → bản đồ cũ (kịch bản viết tay).
 export function buildWorld(cfg) {
-  const rx = cfg.rx || 24, rz = cfg.rz || 36, rw = cfg.riverWidth || 5;
+  const P = cfg.map || null;
+  const rx = P ? P.rx : cfg.rx || 24, rz = P ? P.rz : cfg.rz || 36, rw = cfg.riverWidth || 5;
   const B = BIOMES[cfg.biome] || BIOMES.island;
   const pal = Object.assign({}, B, cfg.palette || {});
+  if (P) {   // sắc màu riêng của bản đồ (lệch nhẹ trong cùng bối cảnh)
+    const T = P.tint, sh = (c, k = 1) => '#' + new THREE.Color(c).offsetHSL(T.h * k, T.s * k, T.l * k).getHexString();
+    for (const k of ['grass', 'grass2', 'sand', 'rock']) pal[k] = sh(pal[k]);
+    if (!pal.lava) for (const k of ['water', 'deep', 'bed']) pal[k] = '#' + new THREE.Color(pal[k]).offsetHSL(T.wh, 0, 0).getHexString();
+  }
   const div = cfg.divider || 'river';
   const kind = div.startsWith('fence') ? 'fence' : 'river';
   const parts = div.endsWith('4') ? 4 : div.endsWith('3') ? 3 : 2;
-  const riverX = z => 1.0 * Math.sin(z * .11);
-  const riverZ = x => -3 + .8 * Math.sin(x * .13);
+  const { riverX, riverZ } = riverFns(P);
   const clear = cfg.clear || [];
   // distance to the divider network
   function divDist(x, z) {
@@ -30,18 +37,61 @@ export function buildWorld(cfg) {
     return d;
   }
 
-  function heightAt(x, z) {
+  // ---- bản đồ riêng: bờ biển, đảo nhỏ, đồi, hồ (chỉ khi có P)
+  const [ox, oz] = P ? P.noiseOff : [0, 0], TAU = Math.PI * 2;
+  const angDist = (a, b) => Math.abs(((a - b + Math.PI) % TAU + TAU) % TAU - Math.PI);
+  const clearW = (x, z) => { let w = 0; for (const [cx, cz, cr] of clear) w = Math.max(w, smooth(1 - Math.hypot(x - cx, z - cz) / cr)); return w; };
+  const islets = P ? P.islets.map(i => ({ x: Math.cos(i.ang) * rx * i.dist, z: Math.sin(i.ang) * rz * i.dist, r: i.r })) : [];
+  // Vùng chơi (các phe, ô xây dựng, cầu) luôn là đất: |x| ≤ ~23, z từ ~-31 tới ~24.
+  const protect = (x, z) => 1 - ((Math.abs(x) / 23) ** 4 + (z > 0 ? z / 24 : -z / 31) ** 4);
+  function landMask(x, z) {
     const nx = x / rx, nz = z / rz;
-    let m = 1 - (nx * nx + nz * nz);
-    m += (noise2(x * .08, z * .08) - .5) * .25;
+    let rr = 1;
+    if (P) {
+      const ang = Math.atan2(nz, nx);
+      for (const hm of P.harm) rr += hm.a * Math.cos(hm.k * ang + hm.p);
+      for (const l of P.lobes) rr += l.a * Math.exp(-((angDist(ang, l.ang) / l.w) ** 2));
+      rr = Math.min(1.3, Math.max(.72, rr));
+    }
+    let m = 1 - (nx * nx + nz * nz) / (rr * rr);
+    m += (noise2(x * .08 + ox, z * .08 + oz) - .5) * .25;
+    if (P) {
+      m = Math.max(m, protect(x, z) * .45);
+      for (const i of islets) m = Math.max(m, (1 - ((x - i.x) ** 2 + (z - i.z) ** 2) / (i.r * i.r)) * .55 + (noise2(x * .3 + ox, z * .3) - .5) * .12);
+    }
+    return m;
+  }
+  // đồi và hồ: chọn chỗ không đè lên vùng các phe / ranh giới
+  const hills = [], ponds = [];
+  if (P) {
+    for (const h of P.hills) {
+      const x = Math.cos(h.ang) * rx * h.frac, z = Math.sin(h.ang) * rz * h.frac;
+      if (clearW(x, z) < .05 && divDist(x, z) > h.r + rw) hills.push({ x, z, r: h.r, h: h.h });
+    }
+    if (!pal.lava) for (const p of P.ponds) {
+      for (let k = 0; k < 6; k++) {   // dò quanh góc đã chọn tới khi có chỗ trống
+        const a = p.ang + k * .9, x = Math.cos(a) * rx * p.frac, z = Math.sin(a) * rz * p.frac;
+        if (landMask(x, z) > .3 && clear.every(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) > cr + p.r + 1) && divDist(x, z) > p.r + rw * .5 + 2.5 && ponds.every(o => Math.hypot(x - o.x, z - o.z) > o.r + p.r + 2)) { ponds.push({ x, z, r: p.r }); break; }
+      }
+    }
+  }
+
+  function heightAt(x, z) {
+    const m = landMask(x, z);
     let h = m < 0 ? -2.5 : smooth(m / .22) * 1.9 - .7;
-    if (m > 0) h += (noise2(x * .15 + 9, z * .15) - .5) * .5 * smooth(m / .4);
+    if (!P) { if (m > 0) h += (noise2(x * .15 + 9, z * .15) - .5) * .5 * smooth(m / .4); }
+    else if (m > 0) {
+      const calm = 1 - .7 * clearW(x, z);   // chỗ các phe đứng thì phẳng hơn
+      h += (noise2(x * P.roughF + 9 + ox, z * P.roughF + oz) - .5) * P.relief * smooth(m / .4) * calm;
+      for (const hl of hills) h += hl.h * Math.exp(-((x - hl.x) ** 2 + (z - hl.z) ** 2) / (hl.r * hl.r)) * calm;
+      for (const pd of ponds) { const d = Math.hypot(x - pd.x, z - pd.z); if (d < pd.r + 1.4) h = lerp(h, pal.noWater ? -.35 : -.9, smooth((pd.r + 1.2 - d) / 1.4)); }
+    }
     if (kind === 'river') h = lerp(-0.9, h, smooth((divDist(x, z) - rw * .5) / 1.6));
     return h;
   }
 
   const group = new THREE.Group();
-  const W = rx * 2 + 30, D = rz * 2 + 30;
+  const W = rx * 2 + (P ? 44 : 30), D = rz * 2 + (P ? 44 : 30);
   const geo = new THREE.PlaneGeometry(W, D, 150, 210);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, cols = [];
@@ -67,7 +117,7 @@ export function buildWorld(cfg) {
     const foamPts = [];
     for (let a = 0; a < 200; a++) {
       const ang = a / 200 * Math.PI * 2; let r = 0.5;
-      while (r < 1.4 && heightAt(Math.cos(ang) * rx * r, Math.sin(ang) * rz * r) > 0) r += .005;
+      while (r < 1.7 && heightAt(Math.cos(ang) * rx * r, Math.sin(ang) * rz * r) > 0) r += .005;
       foamPts.push(new THREE.Vector3(Math.cos(ang) * rx * r, 0.03, Math.sin(ang) * rz * r));
     }
     const foam = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(foamPts, true), 200, .18, 4, true), new THREE.MeshBasicMaterial({ color: pal.lava ? '#ffd27a' : '#ffffff', transparent: true, opacity: .7 }));
@@ -75,7 +125,7 @@ export function buildWorld(cfg) {
   }
 
   if (pal.lava && kind === 'river') {
-    const lavaMat = new THREE.MeshBasicMaterial({ color: '#ff6a1a' });
+    const lavaMat = new THREE.MeshBasicMaterial({ color: '#ff6a1a', side: THREE.DoubleSide });   // nhánh ngang đổi trục x↔z nên mặt bị lật — vẽ cả 2 mặt
     const ribbon = (vertical) => {
       const L = vertical ? rz * 2.2 : rx * 2.2, g = new THREE.PlaneGeometry(rw * .9, L, 1, 120); g.rotateX(-Math.PI / 2);
       const p = g.attributes.position;
@@ -88,11 +138,12 @@ export function buildWorld(cfg) {
   // vegetation
   const R = rng(cfg.seed || 7);
   const isClear = (x, z, pad = 0) => clear.some(([cx, cz, cr]) => (x - cx) ** 2 + (z - cz) ** 2 < (cr + pad) ** 2) || divDist(x, z) < (kind === 'river' ? rw * .5 + 1.5 : 1.6);
-  const nTrees = Math.round((cfg.trees ?? 110) * ({ jungle: 1.35, dead: .45, cactus: .55, crystal: .5 }[pal.trees] || 1));
+  const nTrees = Math.round((cfg.trees ?? 110) * ({ jungle: 1.35, dead: .45, cactus: .55, crystal: .5 }[pal.trees] || 1) * (P ? P.forest.density : 1));
+  const F = P && P.forest, forestOk = (x, z) => !F || noise2(x * F.scale + F.off, z * F.scale + F.off) > F.thr;   // cây mọc theo cụm rừng
   const spots = []; let tries = 0;
   while (spots.length < nTrees && tries++ < 7000) {
-    const x = (R() * 2 - 1) * rx, z = (R() * 2 - 1) * rz, h = heightAt(x, z);
-    if (h < .35 || isClear(x, z)) continue;
+    const x = (R() * 2 - 1) * rx * (P ? 1.3 : 1), z = (R() * 2 - 1) * rz * (P ? 1.3 : 1), h = heightAt(x, z);
+    if (h < .35 || isClear(x, z) || !forestOk(x, z)) continue;
     if (spots.some(s => (s[0] - x) ** 2 + (s[1] - z) ** 2 < 4)) continue;
     spots.push([x, z, h, R()]);
   }
@@ -104,8 +155,9 @@ export function buildWorld(cfg) {
   const trunkGeo = new THREE.CylinderGeometry(.18, .28, 1.4, 6); trunkGeo.translate(0, .7, 0);
   const T = pal.trees;
   if (T === 'mixed' || T === 'jungle' || T === 'snowpine') {
-    const round = T === 'snowpine' ? [] : spots.filter(s => s[3] < (T === 'jungle' ? .75 : .6));
-    const pines = T === 'snowpine' ? spots : spots.filter(s => s[3] >= (T === 'jungle' ? .75 : .6));
+    const cut = P ? (T === 'jungle' ? 1 - P.forest.pineShare * .5 : 1 - P.forest.pineShare) : (T === 'jungle' ? .75 : .6);
+    const round = T === 'snowpine' ? [] : spots.filter(s => s[3] < cut);
+    const pines = T === 'snowpine' ? spots : spots.filter(s => s[3] >= cut);
     inst(trunkGeo, toon('#9b6a3c'), spots, (s, i, im) => { const sc = .8 + hsh(i) * .6; place(im, i, s[0], s[2] - .1, s[1], sc, sc, sc, hsh(i + 3) * 6); });
     const crownGeo = new THREE.IcosahedronGeometry(1.1, 1); crownGeo.translate(0, 2.1, 0);
     const cm = inst(crownGeo, toon('#ffffff'), round, (s, i, im) => { const sc = (.8 + hsh(i * 7) * .6) * (T === 'jungle' ? 1.35 : 1); place(im, i, s[0], s[2] - .1, s[1], sc, sc * .95, sc); im.setColorAt(i, T === 'jungle' ? new THREE.Color(['#2f8f3a', '#3aa344', '#24803a', '#47b04a'][i % 4]) : greens[i % 4]); });
@@ -129,7 +181,7 @@ export function buildWorld(cfg) {
     inst(cg, new THREE.MeshBasicMaterial({ color: '#ffffff' }), spots, (s, i, im) => { const sc = .6 + hsh(i) * .9; place(im, i, s[0], s[2] - .1, s[1], sc, sc * 1.3, sc, hsh(i) * 6, (hsh(i + 1) - .5) * .5, (hsh(i + 2) - .5) * .5); im.setColorAt(i, ccols[i % 3]); });
   }
   // rocks & flowers
-  const rockN = T === 'crystal' || T === 'dead' ? 90 : 40;
+  const rockN = Math.round((T === 'crystal' || T === 'dead' ? 90 : 40) * (P ? P.rocksMul : 1));
   const rockGeo = new THREE.DodecahedronGeometry(.5, 0);
   const rocks = new THREE.InstancedMesh(rockGeo, toon(pal.rock), rockN);
   const flowerOk = T === 'mixed' || T === 'jungle';
@@ -151,8 +203,9 @@ export function buildWorld(cfg) {
     const cone = mesh(new THREE.CylinderGeometry(3.5, 15, 14, 18, 4, true), toon('#3f3844')); cone.position.y = 6; vg.add(cone);
     const crater = mesh(new THREE.CircleGeometry(3.4, 18), new THREE.MeshBasicMaterial({ color: '#ff7a1a' })); crater.rotation.x = -Math.PI / 2; crater.position.y = 12.9; vg.add(crater);
     for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + .3; const s = mesh(new THREE.BoxGeometry(.5, 9, .2), new THREE.MeshBasicMaterial({ color: '#ff5a14' })); s.position.set(Math.cos(a) * 7.6, 7.6, Math.sin(a) * 7.6); s.lookAt(0, 7.6, 0); s.rotateX(.55); vg.add(s); }
-    vg.position.set(0, -1, -36); group.add(vg);
-    volcano = { group: vg, top: new THREE.Vector3(0, 12, -36) };
+    const vx = P ? P.volcano.x : 0, vs = P ? P.volcano.s : 1;
+    vg.position.set(vx, -1, -36); vg.scale.setScalar(vs); group.add(vg);
+    volcano = { group: vg, top: new THREE.Vector3(vx, -1 + 13 * vs, -36) };
   }
 
   // fence network
@@ -188,7 +241,7 @@ export function buildWorld(cfg) {
 
   const gateC = parts >= 3 ? [0, riverZ(0)] : [0, 0];
   return {
-    group, heightAt, riverX, riverZ, divDist, parts, kind, sky, stars, water, fence, pal, volcano, biome: cfg.biome || 'island',
+    group, heightAt, riverX, riverZ, divDist, parts, kind, sky, stars, water, fence, pal, volcano, biome: cfg.biome || 'island', map: P, ponds, hills, islets,
     setGate(open) { if (!fence) return; fence.userData.segs.forEach(s => { const [x, z] = s.userData.p; s.visible = !(open && (x - gateC[0]) ** 2 + (z - gateC[1]) ** 2 < 22); }); },
     setFence(f) { if (fence) fence.visible = f !== false; }
   };

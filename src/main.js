@@ -7,6 +7,7 @@ import { storyboard, storyboardMarkdown, storyboardCSV, COLUMNS } from './storyb
 import { renderSoundtrack } from './audio.js';
 import { simulate, pct100 } from './simulate.js';
 import { varietyReport, recentHint } from './variety.js';
+import { newMapSeed } from './mapgen.js';
 import { MODELS, DEFAULT_MODEL, prefs, apiKey, maskKey, apiSampler, testKey, browserVoices, onVoicesChanged, browserTTS, claudeTTS, CLAUDE_VOICES, claudeStore, localStore, browserDownloads, local, parsePastedJson } from './ai.js';
 import vieneuVoices from '../vieneu/giong.json';
 import nuiLua from '../stories/nui-lua-4phe.json';
@@ -75,7 +76,7 @@ async function load(entry, keepVariant = false) {
   const nv = entry.story?.variants?.length || 0;
   $('variant').hidden = !nv; $('variant').textContent = `🔀 Hook ${variant + 1}/${nv + 1}`;
   $('copy').hidden = !entry.story; $('english').hidden = !entry.story || entry.story.lang === 'en';
-  $('direct').hidden = !entry.story; $('sb-toggle').hidden = false; curScn = scn; if (!$('sb-wrap').hidden) renderStoryboard();
+  $('direct').hidden = !entry.story; $('remap').hidden = !entry.story; $('sb-toggle').hidden = false; curScn = scn; if (!$('sb-wrap').hidden) renderStoryboard();
   updateExportButtons(); renderVariety(entry);
   status(entry.story ? 'Sẵn sàng. Bấm ▶ để xem game diễn kịch bản.' : 'Sẵn sàng.', 'ok');
 }
@@ -185,6 +186,7 @@ function renderList() {
   if (localSrv) renderBatchList();
 }
 async function saveStory(story) {
+  if (!story.map) story.map = { seed: newMapSeed() };   // mỗi kịch bản mới = một bản đồ mới (src/mapgen.js)
   const entry = { id: 's' + Date.now(), title: compileStory(story).title, story, created: Date.now() };
   saved.unshift(entry);
   try { await store.putStory(entry); }
@@ -236,7 +238,7 @@ async function generateOne(idea, opts = {}) {
 async function reviewStory(sample, story, label = '') {
   try {
     const r = await ask(sample, directorReviewRequest(story, { bible: prefs.get().bible || '' }), `🎬 Đạo diễn đang duyệt & nâng cấp${label}`);
-    for (const k of ['sim', 'credit', 'lang']) if (story[k] != null) r[k] = story[k];
+    for (const k of ['sim', 'credit', 'lang', 'map']) if (story[k] != null) r[k] = story[k];
     if (story.sim) r.simulate = true;
     compileStory(r); return r;
   } catch (e) { if (['bad_key', 'billing', 'network', 'rate_limited'].includes(e?.code)) throw e; return story; }
@@ -285,7 +287,7 @@ async function directCurrent() {
 }
 async function translateCurrent() {
   if (!cur?.story) return; const sample = await getSample(); if (!sample) return; busy(true);
-  try { const en = await ask(sample, translateRequest(cur.story), '🇬🇧 Claude đang dịch'); en.lang = 'en'; if (cur.story.sim) en.sim = cur.story.sim; compileStory(en); const e = await saveStory(en); await load(e); status('🇬🇧 Đã tạo bản tiếng Anh.', 'ok'); }
+  try { const en = await ask(sample, translateRequest(cur.story), '🇬🇧 Claude đang dịch'); en.lang = 'en'; if (cur.story.map) en.map = cur.story.map; if (cur.story.sim) en.sim = cur.story.sim; compileStory(en); const e = await saveStory(en); await load(e); status('🇬🇧 Đã tạo bản tiếng Anh.', 'ok'); }
   catch (e) { status('Không dịch được: ' + errText(e), 'err'); } finally { busy(false); }
 }
 // ---- 🆓 viết kịch bản bằng ChatGPT/AI khác: chép prompt → dán câu trả lời về
@@ -348,7 +350,7 @@ async function importPasted() {
   if (story && !story.scenes && story.teams && Object.values(story.teams).some(t => t?.traits)) return importSimSetup(story);
   if (!story || typeof story !== 'object' || !story.teams || !Array.isArray(story.scenes)) { pnote('❌ Đây không phải kịch bản Game So Sánh (thiếu "teams" hoặc "scenes"). Kiểm tra đã dán đúng câu trả lời chưa.', 'err'); return; }
   const ps = reviewBase ? null : pendingSim.get();
-  if (reviewBase && story.review) { for (const k of ['sim', 'credit', 'lang']) if (reviewBase[k] != null && story[k] == null) story[k] = reviewBase[k]; if (reviewBase.sim) story.simulate = true; }
+  if (reviewBase && story.review) { for (const k of ['sim', 'credit', 'lang', 'map']) if (reviewBase[k] != null && story[k] == null) story[k] = reviewBase[k]; if (reviewBase.sim) story.simulate = true; }
   else if (pendingCredit && !story.credit) story.credit = pendingCredit;
   if (ps) { story.sim = { runs: ps.sim.runs, winRate: ps.sim.winRate, timeline: ps.sim.timeline }; story.simulate = true; if (!story.biome) story.biome = ps.sim.biome; }
   try { compileStory(story); } catch (e) { pnote('❌ Kịch bản chưa dùng được: ' + errText(e) + '. Nhắn ChatGPT sửa lại rồi dán lại.', 'err'); return; }
@@ -357,6 +359,16 @@ async function importPasted() {
   const sc = story.scenes.length;
   pnote(`✅ Đã nhập "${e.title}" (${sc} cảnh) vào danh sách. Bấm ▶ để xem${localSrv ? ', rồi 🎬 Xuất MP4' : ''}. Muốn hay hơn: bấm 🎬 Chép prompt đạo diễn duyệt.`, 'ok');
   status('Đã nhập kịch bản từ ChatGPT — bấm ▶ để xem game diễn.' + ($('variety').hidden ? '' : ' ⚠️ Kịch bản khá giống video gần đây — xem ghi chú 🔁 dưới kịch bản.'), 'ok');
+}
+
+// ---- 🗺 đổi bản đồ: cùng kịch bản, seed bản đồ mới (đảo, sông, đồi, rừng khác hẳn)
+async function rerollMap() {
+  if (!cur?.story) return;
+  const story = { ...cur.story, map: { seed: newMapSeed() } };
+  const mine = saved.find(x => x.id === cur.id);
+  if (mine) { mine.story = story; try { await store.putStory(mine); } catch (e) { } renderList(); await load({ id: mine.id, title: mine.title, story }, true); }
+  else { const e = await saveStory(story); await load(e, true); }   // kịch bản mẫu / trên máy: lưu thành bản riêng
+  status('🗺 Đã đổi sang bản đồ mới. Bấm ▶ để xem — chưa ưng thì bấm lần nữa.', 'ok');
 }
 
 // ---- channel metrics & lessons
@@ -643,7 +655,7 @@ async function bootStudio() {
   $('voice').onclick = () => { voiceOn = !voiceOn; $('voice').textContent = voiceOn ? '🔊 Giọng đọc' : '🔇 Giọng đọc'; $('voice').setAttribute('aria-pressed', String(voiceOn)); if (!voiceOn && tts) { try { tts.stop(); } catch (e) { } if (eng) eng.liveCaption = undefined; } };
   $('copy').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify({ ...storyOf(cur), voice: exportVoice() }, null, 1)); status(`Đã chép kịch bản JSON (kèm giọng ${exportVoice()}) — dán vào chat để Claude xuất MP4.`, 'ok'); } catch (e) { status('Không chép được.', 'err'); } };
   $('variant').onclick = () => { const nv = cur?.story?.variants?.length || 0; if (!nv) return; variant = (variant + 1) % (nv + 1); load(cur, true); };
-  $('english').onclick = translateCurrent; $('direct').onclick = directCurrent;
+  $('english').onclick = translateCurrent; $('direct').onclick = directCurrent; $('remap').onclick = () => rerollMap().catch(e => status('Không đổi được bản đồ: ' + errText(e), 'err'));
   $('sb-toggle').onclick = () => { const show = $('sb-wrap').hidden; $('sb-wrap').hidden = !show; $('script').hidden = show; $('sb-toggle').setAttribute('aria-pressed', String(show)); $('sb-toggle').textContent = show ? '📜 Xem kịch bản' : '🎞 Bảng phân cảnh'; if (show) renderStoryboard(); };
   $('sb-copy').onclick = async () => { try { await navigator.clipboard.writeText(storyboardMarkdown(curScn)); status('📋 Đã chép bảng phân cảnh (Markdown) — dán vào Notion, Google Docs hoặc chat.', 'ok'); } catch (e) { status('Không chép được.', 'err'); } };
   $('sb-csv').onclick = () => { try { downloads.save({ filename: `${fileBase()} - phan canh.csv`, data: new Blob([storyboardCSV(curScn)], { type: 'text/csv' }) }); } catch (e) { status('Không tải được.', 'err'); } };

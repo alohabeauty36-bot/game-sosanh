@@ -2,6 +2,7 @@
 // Retention format: 1.6s cold open (climax teaser + rewind) → 6s hook → 6-8 fast scenes → 6s ending.
 // Supports 2–4 teams, 6 biomes, technology eras and disasters.
 import { simEvents } from './simulate.js';
+import { storySeed, mapParams, riverFns } from './mapgen.js';
 const BUILD_TYPES = ['home', 'hutMessy', 'hutNeat', 'house', 'farm', 'tent', 'lamppost', 'pile', 'crate', 'flag', 'tower', 'board', 'sign', 'campfire', 'tree', 'well', 'waterwheel'];
 const ACTIONS = ['idle', 'wave', 'cheer', 'work', 'think', 'sit', 'eat', 'tired', 'panic', 'wander', 'dance', 'point', 'clap', 'study', 'sleep', 'cry', 'angry'];
 const FACES = ['happy', 'cry', 'shock', 'love', 'angry', 'sleep', 'smug'];
@@ -55,6 +56,7 @@ export function validateStory(raw) {
     lang: s.lang === 'en' ? 'en' : 'vi', title: str(s.title, 60, 'Game So Sánh'), biome: pick(s.biome, BIOMES, 'island'), credit: str(s.credit, 30), caption: str(s.caption, 220), hashtags: (Array.isArray(s.hashtags) ? s.hashtags : []).slice(0, 10).map(h => str(h, 30)),
     sim: s.sim && s.sim.winRate && Array.isArray(s.sim.timeline) ? { runs: Math.round(num(s.sim.runs, 1, 100000, 1000)), winRate: Object.fromEntries(keys.map(k => [k, num(s.sim.winRate[k], 0, 1, 0)])), timeline: s.sim.timeline.slice(0, 8) } : null,
     divider: pick(s.divider, ['river', 'fence'], 'river'), keys, teams,
+    map: s.map && Number(s.map.seed) > 0 ? { seed: Number(s.map.seed) >>> 0 } : null,
     stats: (Array.isArray(s.stats) ? s.stats : []).slice(0, 2).map((x, i) => ({ name: str(x?.name, 16, 'Chỉ số'), icon: str(x?.icon, 4, i ? '⚡' : '🍖') })),
     teaser: { text: str(s.teaser?.text, 30), vo: lines(s.teaser?.vo).slice(0, 1) },
     climax: s.climax == null ? null : Math.round(num(s.climax, 0, 7, 0)),
@@ -95,7 +97,6 @@ export function validateStory(raw) {
   return out;
 }
 
-const rx = z => Math.sin(z * .11), rzf = x => -3 + .8 * Math.sin(x * .13);
 function zonesFor(n) {
   const row = (cx, zs, xs) => { const o = []; for (const z of zs) for (const dx of xs) o.push([cx + dx, z]); return o; };
   if (n === 2) return { A: { cx: -12, cz: 8.8, slots: row(-12, [-1.8, -6.3, -10.8], [6, 2, -2, -6]) }, B: { cx: 12, cz: 8.8, slots: row(12, [-1.8, -6.3, -10.8], [-6, -2, 2, 6]) } };
@@ -103,7 +104,8 @@ function zonesFor(n) {
   if (n === 3) return { ...bottom, C: { cx: 0, cz: -12.5, slots: row(0, [-19.5, -24], [-8, -4, 0, 4, 8]) } };
   return { ...bottom, C: { cx: -12, cz: -12.5, slots: row(-12, [-19.5, -24, -28], [6, 2, -2, -6]) }, D: { cx: 12, cz: -12.5, slots: row(12, [-19.5, -24, -28], [-6, -2, 2, 6]) } };
 }
-function crossings(n) {
+// Vị trí cầu: luôn nằm đúng trên đường sông của bản đồ (rx: sông dọc x(z), rzf: sông ngang z(x)).
+function crossings(n, rx, rzf) {
   if (n === 2) return [[rx(-4), -4, 0]];
   if (n === 3) return [[rx(8), 8, 0], [-8, rzf(-8), Math.PI / 2], [8, rzf(8), Math.PI / 2]];
   return [[rx(8), 8, 0], [rx(-14), -14, 0], [-12, rzf(-12), Math.PI / 2], [12, rzf(12), Math.PI / 2]];
@@ -131,6 +133,8 @@ const TXT = { vi: { guess: 'Đoán trước đi 👇', rewind: '⏪ QUAY LẠI T
   en: { guess: 'Guess now 👇', rewind: '⏪ REWIND', result: 'RESULT', comment: 'Comment below 👇', sim: n => `🎲 SIMULATED ${n.toLocaleString('en-US')} TIMES`, simTitle: n => `🎲 RESULT OF ${n.toLocaleString('en-US')} SIMULATIONS`, idea: 'Idea by', later: 'YEARS LATER...', who: 'WHO WINS?', what: 'WHAT HAPPENED?!', pick: 'WHICH SIDE ARE YOU?' } };
 export function compileStory(raw) {
   const S = validateStory(raw); const L = TXT[S.lang];
+  // Bản đồ riêng của kịch bản (src/mapgen.js): seed lưu trong kịch bản, chưa có thì tính từ nội dung.
+  const MAP = mapParams(storySeed(S)); const { riverX: rx, riverZ: rzf } = riverFns(MAP);
   const keys = S.keys, nT = keys.length;
   const river = S.divider === 'river';
   const Z = zonesFor(nT);
@@ -212,7 +216,7 @@ export function compileStory(raw) {
       }
     });
     keys.forEach(k => kept[k].forEach(p => { const c = { ...p, at: p.__up ?? 0, upgrade: p.__up != null ? true : undefined, build: undefined }; delete c.__up; delete p.__up; props.push(c); }));
-    if (bridge) crossings(nT).forEach(([x, z, r]) => props.push({ type: 'bridgeArch', pos: [x, z], rot: r, y: -.45, opts: { len: 9.5 } }));
+    if (bridge) crossings(nT, rx, rzf).forEach(([x, z, r]) => props.push({ type: 'bridgeArch', pos: [x, z], rot: r, y: -.45, opts: { len: 9.5 } }));
     for (const k of keys) {
       const s = segOf(k); const w0 = s ? s.t0 + (s.t0 ? .7 : .35) : .3, w1 = s ? s.t1 - .5 : 1.0;
       const items = []; for (const b of sc.sides[k].build) for (let i = 0; i < b.n; i++) items.push(b);
@@ -267,7 +271,7 @@ export function compileStory(raw) {
       slowmo.push([c - .05, c + 1.0, .35]); punch.push([c, .6, .28]);
     }
     if (ev.has('bridgeBuild')) {
-      if (river) { crossings(nT).forEach(([x, z, r], i) => props.push({ type: 'bridgeArch', pos: [x, z], rot: r, y: -.45, opts: { len: 9.5, buildFrom: m0 + .6 + i * .3, buildTo: Math.max(m0 + 1.6, m1 - .4) + i * .3 }, silent: i > 0 })); bridge = true; }
+      if (river) { crossings(nT, rx, rzf).forEach(([x, z, r], i) => props.push({ type: 'bridgeArch', pos: [x, z], rot: r, y: -.45, opts: { len: 9.5, buildFrom: m0 + .6 + i * .3, buildTo: Math.max(m0 + 1.6, m1 - .4) + i * .3 }, silent: i > 0 })); bridge = true; }
       else gate = true;
     }
     for (const e of ev) { const mm = /^plane([A-D])([A-D])$/.exec(e); if (!mm || !Z[mm[1]] || !Z[mm[2]]) continue;
@@ -312,7 +316,7 @@ export function compileStory(raw) {
     stats: mids[ci].stats, voTiming: voTiming(S.teaser.vo, TEASER, .05),
   };
   // ---- ending (6s)
-  const endProps = prev(); if (bridge) crossings(nT).forEach(([x, z, r]) => endProps.push({ type: 'bridgeArch', pos: [x, z], rot: r, y: -.45, opts: { len: 9.5 } }));
+  const endProps = prev(); if (bridge) crossings(nT, rx, rzf).forEach(([x, z, r]) => endProps.push({ type: 'bridgeArch', pos: [x, z], rot: r, y: -.45, opts: { len: 9.5 } }));
   endProps.push({ type: 'fireworks', opts: { bursts: [.4, 1.1, 1.9, 2.7, 3.5, 4.3].map((t, i) => ({ t, pos: [[-6, 6, 0, -8, 8, 0][i], 15 + (i % 3) * 2, -11], color: ['#ff4d6d', '#4dd2ff', '#ffd23f', '#7dff7a', '#ff8cff', '#ffffff'][i] })) } });
   const endPos = k => (nT === 2 ? [Z[k].cx > 0 ? 6.5 : -6.5, 7] : [Z[k].cx * .55, Z[k].cz * .5 + (Z[k].cz > 0 ? 1.5 : -1)]);
   keys.forEach(k => { const [x, z] = endPos(k); endProps.push({ type: 'flag', pos: [x + (x < 0 ? 2 : -2), z - 3.5], opts: { color: teams[k].color } }); });
@@ -331,5 +335,5 @@ export function compileStory(raw) {
   };
   const divider = S.divider + (nT > 2 ? String(nT) : '');
   const clear = keys.flatMap(k => [[Z[k].cx, Z[k].cz - 4, 12], [Z[k].cx, Z[k].cz + 8, 8]]).concat([[0, -4, 7], [0, 12, 6]]);
-  return { id: 'story', lang: S.lang, title: S.title, world: { biome: S.biome, divider, rx: 27, rz: 36, riverWidth: 5, seed: 11 + S.title.length, trees: 115, clear }, teams, stats, scenes: [teaser, hook, ...mids, ending], story: S };
+  return { id: 'story', lang: S.lang, title: S.title, world: { biome: S.biome, divider, rx: MAP.rx, rz: MAP.rz, riverWidth: 5, seed: MAP.seed, trees: 115, clear, map: MAP }, teams, stats, scenes: [teaser, hook, ...mids, ending], story: S };
 }
