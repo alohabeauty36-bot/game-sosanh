@@ -55,7 +55,7 @@ export function validateStory(raw) {
   const out = {
     lang: s.lang === 'en' ? 'en' : 'vi', title: str(s.title, 60, 'Game So Sánh'), biome: pick(s.biome, BIOMES, 'island'), credit: str(s.credit, 30), caption: str(s.caption, 220), hashtags: (Array.isArray(s.hashtags) ? s.hashtags : []).slice(0, 10).map(h => str(h, 30)),
     sim: s.sim && s.sim.winRate && Array.isArray(s.sim.timeline) ? { runs: Math.round(num(s.sim.runs, 1, 100000, 1000)), winRate: Object.fromEntries(keys.map(k => [k, num(s.sim.winRate[k], 0, 1, 0)])), timeline: s.sim.timeline.slice(0, 8) } : null,
-    divider: pick(s.divider, ['river', 'fence'], 'river'), keys, teams,
+    divider: pick(s.divider, ['river', 'fence', 'mountains', 'wall'], 'river'), keys, teams,
     map: s.map && Number(s.map.seed) > 0 ? { seed: Number(s.map.seed) >>> 0 } : null,
     stats: (Array.isArray(s.stats) ? s.stats : []).slice(0, 2).map((x, i) => ({ name: str(x?.name, 16, 'Chỉ số'), icon: str(x?.icon, 4, i ? '⚡' : '🍖') })),
     teaser: { text: str(s.teaser?.text, 30), vo: lines(s.teaser?.vo).slice(0, 1) },
@@ -318,7 +318,8 @@ export function compileStory(raw) {
   // ---- ending (6s)
   const endProps = prev(); if (bridge) crossings(nT, rx, rzf).forEach(([x, z, r]) => endProps.push({ type: 'bridgeArch', pos: [x, z], rot: r, y: -.45, opts: { len: 9.5 } }));
   endProps.push({ type: 'fireworks', opts: { bursts: [.4, 1.1, 1.9, 2.7, 3.5, 4.3].map((t, i) => ({ t, pos: [[-6, 6, 0, -8, 8, 0][i], 15 + (i % 3) * 2, -11], color: ['#ff4d6d', '#4dd2ff', '#ffd23f', '#7dff7a', '#ff8cff', '#ffffff'][i] })) } });
-  const endPos = k => (nT === 2 ? [Z[k].cx > 0 ? 6.5 : -6.5, 7] : [Z[k].cx * .55, Z[k].cz * .5 + (Z[k].cz > 0 ? 1.5 : -1)]);
+  const wide = S.divider === 'mountains' || S.divider === 'wall';   // núi/tường vẫn đứng ở cảnh kết → đám đông đứng xa đường giữa hơn
+  const endPos = k => (nT === 2 ? [Z[k].cx > 0 ? (wide ? 9 : 6.5) : (wide ? -9 : -6.5), 7] : [Z[k].cx * (wide ? .78 : .55), Z[k].cz * .5 + (Z[k].cz > 0 ? 1.5 : -1)]);
   keys.forEach(k => { const [x, z] = endPos(k); endProps.push({ type: 'flag', pos: [x + (x < 0 ? 2 : -2), z - 3.5], opts: { color: teams[k].color } }); });
   const last = S.scenes.at(-1);
   const opts = keys.map((k, i) => ({ text: S.ending.options[i] || `${teams[k].icon} ${teams[k].label}`, size: nT === 2 ? 80 : nT === 3 ? 68 : 60, box: teams[k].color, delay: .3 + i * .22, rot: i % 2 ? 4 : -4 }));

@@ -76,7 +76,7 @@ async function load(entry, keepVariant = false) {
   const nv = entry.story?.variants?.length || 0;
   $('variant').hidden = !nv; $('variant').textContent = `🔀 Hook ${variant + 1}/${nv + 1}`;
   $('copy').hidden = !entry.story; $('english').hidden = !entry.story || entry.story.lang === 'en';
-  $('direct').hidden = !entry.story; $('remap').hidden = !entry.story; $('sb-toggle').hidden = false; curScn = scn; if (!$('sb-wrap').hidden) renderStoryboard();
+  $('direct').hidden = !entry.story; $('remap').hidden = !entry.story; $('div-pick').hidden = !entry.story; if (entry.story) $('div-sel').value = entry.story.divider || 'river'; $('sb-toggle').hidden = false; curScn = scn; if (!$('sb-wrap').hidden) renderStoryboard();
   updateExportButtons(); renderVariety(entry);
   status(entry.story ? 'Sẵn sàng. Bấm ▶ để xem game diễn kịch bản.' : 'Sẵn sàng.', 'ok');
 }
@@ -392,13 +392,26 @@ async function importPasted() {
 }
 
 // ---- 🗺 đổi bản đồ: cùng kịch bản, seed bản đồ mới (đảo, sông, đồi, rừng khác hẳn)
-async function rerollMap() {
-  if (!cur?.story) return;
-  const story = { ...cur.story, map: { seed: newMapSeed() } };
+// Sửa kịch bản đang mở (bản của mình → cập nhật tại chỗ; mẫu / trên máy → lưu thành bản riêng).
+async function patchCurrent(patch) {
+  const story = { ...cur.story, ...patch };
   const mine = saved.find(x => x.id === cur.id);
   if (mine) { mine.story = story; try { await store.putStory(mine); } catch (e) { } renderList(); await load({ id: mine.id, title: mine.title, story }, true); }
-  else { const e = await saveStory(story); await load(e, true); }   // kịch bản mẫu / trên máy: lưu thành bản riêng
+  else { const e = await saveStory(story); await load(e, true); }
+}
+async function rerollMap() {
+  if (!cur?.story) return;
+  await patchCurrent({ map: { seed: newMapSeed() } });
   status('🗺 Đã đổi sang bản đồ mới. Bấm ▶ để xem — chưa ưng thì bấm lần nữa.', 'ok');
+}
+// Đổi kiểu ranh giới: sông / hàng rào / dãy núi / tường thành.
+const DIV_NAMES = { river: '🌊 sông', fence: '🪵 hàng rào', mountains: '⛰ dãy núi', wall: '🏯 tường thành' };
+async function changeDivider(div) {
+  if (!cur?.story || !DIV_NAMES[div] || (cur.story.divider || 'river') === div) return;
+  await patchCurrent({ divider: div });
+  const txt = JSON.stringify([cur.story.scenes, cur.story.teaser, cur.story.hook, cur.story.ending]).toLowerCase();
+  const stale = div !== 'river' && /sông|cầu|river|bridge/.test(txt) ? ' Lời thoại đang nhắc tới sông/cầu — nên sửa cho khớp (sự kiện sập cầu chỉ có với sông).' : '';
+  status(`Đã đổi ranh giới thành ${DIV_NAMES[div]}. Bấm ▶ để xem.${stale}`, stale ? '' : 'ok');
 }
 
 // ---- channel metrics & lessons
@@ -689,6 +702,7 @@ async function bootStudio() {
   $('copy').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify({ ...storyOf(cur), voice: exportVoice() }, null, 1)); status(`Đã chép kịch bản JSON (kèm giọng ${exportVoice()}) — dán vào chat để Claude xuất MP4.`, 'ok'); } catch (e) { status('Không chép được.', 'err'); } };
   $('variant').onclick = () => { const nv = cur?.story?.variants?.length || 0; if (!nv) return; variant = (variant + 1) % (nv + 1); load(cur, true); };
   $('english').onclick = translateCurrent; $('direct').onclick = directCurrent; $('remap').onclick = () => rerollMap().catch(e => status('Không đổi được bản đồ: ' + errText(e), 'err'));
+  $('div-sel').onchange = () => changeDivider($('div-sel').value).catch(e => status('Không đổi được ranh giới: ' + errText(e), 'err'));
   $('sb-toggle').onclick = () => { const show = $('sb-wrap').hidden; $('sb-wrap').hidden = !show; $('script').hidden = show; $('sb-toggle').setAttribute('aria-pressed', String(show)); $('sb-toggle').textContent = show ? '📜 Xem kịch bản' : '🎞 Bảng phân cảnh'; if (show) renderStoryboard(); };
   $('sb-copy').onclick = async () => { try { await navigator.clipboard.writeText(storyboardMarkdown(curScn)); status('📋 Đã chép bảng phân cảnh (Markdown) — dán vào Notion, Google Docs hoặc chat.', 'ok'); } catch (e) { status('Không chép được.', 'err'); } };
   $('sb-csv').onclick = () => { try { downloads.save({ filename: `${fileBase()} - phan canh.csv`, data: new Blob([storyboardCSV(curScn)], { type: 'text/csv' }) }); } catch (e) { status('Không tải được.', 'err'); } };
