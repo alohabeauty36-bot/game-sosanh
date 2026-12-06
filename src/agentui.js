@@ -29,8 +29,10 @@ export async function syncAgent() { try { await post('agent-sync', hooks.sync?.(
 function render() {
   const v = view; if (!v) return;
   const running = v.state?.state === 'running';
-  $('ag-card').dataset.on = v.enabled ? '1' : '0';
-  setBadge('agent', running ? '⏳' : v.enabled ? 'BẬT' : !v.ready ? '!' : '', running ? 'busy' : v.enabled ? 'on' : '');
+  const loop = v.mode === 'loop';
+  $('ag-card').dataset.on = v.enabled ? '1' : '0'; $('ag-card').dataset.mode = v.mode;
+  $('ag-on-l').textContent = loop ? 'Bật agent — làm video liên tục' : 'Bật agent tự động mỗi ngày';
+  setBadge('agent', running ? '⏳' : v.enabled ? (loop ? '♾️' : 'BẬT') : !v.ready ? '!' : '', running ? 'busy' : v.enabled ? 'on' : '');
   setSubCount('agent', 'ideas', v.ideas.filter(x => x.state === 'proposed').length);
   $('ag-key').textContent = v.has_key ? `🟢 Đã có API key ${v.key}` : v.needs_key ? '⚪ Chưa có API key Claude' : '⚪ Không cần API key (cả hai bước dùng ChatGPT)';
   $('ag-key-clear').hidden = !v.has_key;
@@ -54,7 +56,7 @@ function render() {
   for (const b of ['ag-run', 'ag-propose']) $(b).disabled = running || !v.ready;
   $('ag-spent').textContent = `Tháng ${v.month.slice(5)}: đã tiêu ${usd(v.spent)} / giới hạn ${usd(v.budget)} · đã làm ${v.made_total} video · loại ${v.dups} ý tưởng trùng`;
   if (!editing()) {
-    $('ag-on').checked = !!v.enabled; $('ag-per').value = String(v.per_day); $('ag-at').value = v.run_at;
+    $('ag-on').checked = !!v.enabled; $('ag-mode').value = v.mode; $('ag-per').value = String(v.per_day); $('ag-at').value = v.run_at;
     $('ag-review').checked = !!v.review; $('ag-research').checked = !!v.research; $('ag-post').checked = !!v.auto_post;
     $('ag-budget').value = String(v.budget); $('ag-cg-show').checked = !!v.cg_show; $('ag-brief').checked = !!v.brief;
     for (const [id, k] of [['ag-ib', 'idea_brain'], ['ag-sb', 'script_brain']]) {
@@ -68,13 +70,18 @@ function render() {
   // lịch + cảnh báo
   const info = $('ag-plan'); info.textContent = '';
   const p = el('p', 'muted');
+  const days = v.tt_per_day ? Math.ceil(v.tt_queue / v.tt_per_day) : 0;
   p.textContent = !v.ready ? 'Nhập API key Claude ở tab 🧠 Bộ não & tài khoản (hoặc chọn ChatGPT cho cả hai bước) để agent hoạt động.'
+    : v.enabled && loop ? `Đang BẬT — ♾️ LIÊN TỤC: làm xong video này là làm video tiếp theo, không giới hạn số video (viết kịch bản video sau trong lúc video trước đang xuất). Giới hạn duy nhất: TikTok đăng ${v.tt_per_day} video/ngày (sửa ở 📤 Đăng TikTok). Hôm nay đã làm ${v.made_today} video · sổ còn ${v.pool} ý tưởng chờ${v.pool ? '' : ' (vòng tới sẽ tìm ý tưởng mới)'} · hàng chờ đăng ${v.tt_queue} video${days ? ` ≈ đủ đăng ${days} ngày` : ''}.`
+    : !v.enabled && loop ? 'Đang TẮT — tích "Bật agent" để agent làm video liên tục, hoặc bấm "▶ Làm video ngay" để thử một lượt.'
     : v.enabled ? `Đang BẬT — mỗi ngày lúc ${v.run_at} agent tìm ${v.per_day} ý tưởng mới và làm ${v.per_day} video${v.last_auto ? ` (lần tự chạy gần nhất: ${v.last_auto.split('-').reverse().join('/')})` : ''}. Máy tắt lúc đó thì agent chạy bù khi bật phần mềm trong ngày.`
     : 'Đang TẮT — bấm "▶ Làm video ngay" để thử một lượt, hoặc bật để agent tự làm mỗi ngày.';
   info.append(p);
   const warn = t => { const w = el('p', 'note', t); w.dataset.kind = 'err'; info.append(w); };
   if (v.enabled && v.auto_post && !v.tt_enabled) warn('📤 Tự động đăng TikTok đang TẮT — video agent làm sẽ nằm chờ trong hàng đợi đăng. Bật ở màn hình 📤 Đăng TikTok.');
-  if (v.enabled && v.auto_post && v.tt_enabled && v.per_day > v.tt_per_day) warn(`Agent làm ${v.per_day} video/ngày nhưng TikTok chỉ đăng ${v.tt_per_day}/ngày — hàng chờ sẽ dồn lên (tới ${v.max_backlog} video chờ thì agent tạm nghỉ để đỡ tốn tiền).`);
+  if (v.enabled && loop && v.loop_wait > 0) warn(`⏸ Lỗi ${v.loop_fail?.n || 1} lần liền (${v.loop_fail?.msg || ''}) — agent nghỉ thêm ${Math.ceil(v.loop_wait / 60)} phút rồi tự làm tiếp. Bỏ tích rồi tích lại "Bật agent" để chạy lại ngay.`);
+  if (v.enabled && loop && v.needs_key && v.spent >= v.budget) warn(`♾️ Chế độ liên tục đang dừng vì chạm giới hạn chi tiêu tháng (${usd(v.budget)}) — nâng giới hạn ở ⚙️ Tuỳ chọn để chạy tiếp.`);
+  if (v.enabled && !loop && v.auto_post && v.tt_enabled && v.per_day > v.tt_per_day) warn(`Agent làm ${v.per_day} video/ngày nhưng TikTok chỉ đăng ${v.tt_per_day}/ngày — hàng chờ sẽ dồn lên (tới ${v.max_backlog} video chờ thì agent tạm nghỉ để đỡ tốn tiền).`);
   if (usesCg && v.cg?.checked && !v.cg.ok) warn('🔑 Chưa đăng nhập ChatGPT — bấm 🔑 Đăng nhập ChatGPT, nếu không agent sẽ không viết được kịch bản.');
   if (v.needs_key && v.spent >= v.budget) warn(`Đã chạm giới hạn chi tiêu tháng (${usd(v.budget)}) — agent dừng tới tháng sau, hoặc nâng giới hạn trong ⚙️ Tuỳ chọn.`);
   renderIdeas(); renderRuns();
@@ -138,9 +145,15 @@ export function setupAgent(h = {}) {
   const set = (body, msg = '💾 Đã lưu.') => act('agent-settings', body, msg);
   $('ag-on').onchange = () => {
     const on = $('ag-on').checked;
-    set({ enabled: on }, on ? `✅ Đã BẬT. Mỗi ngày lúc ${$('ag-at').value} agent tự tìm ý tưởng và làm video. Để phần mềm chạy (đóng tab được, không tắt máy).` : 'Đã TẮT agent tự động.');
+    const loop = $('ag-mode').value === 'loop';
+    set({ enabled: on }, on ? (loop ? '✅ Đã BẬT ♾️ chế độ liên tục — agent bắt đầu trong vòng 15 giây, làm xong video là làm tiếp.' : `✅ Đã BẬT. Mỗi ngày lúc ${$('ag-at').value} agent tự tìm ý tưởng và làm video.`) + ' Để phần mềm chạy (đóng tab được, không tắt máy).' : 'Đã TẮT agent tự động.');
   };
   $('ag-per').onchange = () => set({ per_day: +$('ag-per').value });
+  $('ag-mode').onchange = () => {
+    const loop = $('ag-mode').value === 'loop';
+    if (loop && !confirm('♾️ Chế độ liên tục: agent làm xong video là làm video tiếp theo, không giới hạn số video — máy chạy liên tục (CPU/ổ đĩa), ChatGPT được dùng ~3 lượt cho mỗi video. Video dồn vào hàng chờ và TikTok chỉ đăng theo số video/ngày bạn đặt ở 📤 Đăng TikTok. Bật chế độ này?')) { $('ag-mode').value = 'daily'; return; }
+    set({ mode: $('ag-mode').value }, loop ? '♾️ Đã chọn chế độ liên tục' + ($('ag-on').checked ? ' — agent làm video tiếp ngay khi rảnh.' : ' — tích "Bật agent" để bắt đầu.') : '📅 Đã chọn chế độ mỗi ngày.');
+  };
   $('ag-at').onchange = () => $('ag-at').value && set({ run_at: $('ag-at').value }, `⏰ Agent sẽ chạy lúc ${$('ag-at').value} mỗi ngày.`);
   $('ag-model').onchange = () => set({ model: $('ag-model').value });
   $('ag-voice').onchange = () => set({ voice: $('ag-voice').value });
@@ -157,7 +170,7 @@ export function setupAgent(h = {}) {
   $('ag-take').onclick = () => dbgCall('pipeline-step', { action: 'take' });
   $('ag-dump').onclick = () => dbgCall('pipeline-step', { action: 'dump' });
   $('ag-abort').onclick = () => dbgCall('pipeline-step', { action: 'abort' }, 'Huỷ bước đang chạy (ChatGPT / xuất video)? Kịch bản hoặc video đó sẽ báo lỗi, agent làm tiếp ý tưởng sau (nếu có).');
-  $('ag-stop').onclick = () => dbgCall('agent-stop', {}, 'Dừng agent? Bước ChatGPT đang chạy sẽ bị huỷ, agent không viết thêm kịch bản nào trong lượt này.');
+  $('ag-stop').onclick = () => dbgCall('agent-stop', {}, 'Dừng agent? Bước ChatGPT đang chạy sẽ bị huỷ, agent không viết thêm kịch bản nào trong lượt này.' + (view?.mode === 'loop' && view?.enabled ? ' Chế độ ♾️ liên tục cũng sẽ được TẮT.' : ''));
   $('ag-cg-check').onclick = $('cg-check').onclick = cgCheck;
   $('cg-set').hidden = false;
   $('ag-budget').onchange = () => set({ budget: +$('ag-budget').value || 0 });

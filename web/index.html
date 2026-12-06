@@ -66,6 +66,7 @@ details.more textarea{min-height:80px;margin-top:6px}
 #vn-audio{width:100%;margin-top:8px}
 #pc-card h3,#tt-card h3,#ag-card h3{margin:16px 0 6px;font-size:18px}
 #ag-card[data-on="1"]{border-color:var(--shell)}
+#ag-card[data-mode="loop"] .ag-daily{display:none}
 #ag-cg-box.dim{opacity:.6}
 .agtime{min-height:40px;border:3px solid var(--ink);border-radius:12px;padding:0 8px;font:inherit;font-weight:700;background:#fff;color:var(--ink);max-width:120px}
 .agi{border:2px solid rgba(255,255,255,.15);border-radius:14px;padding:8px 10px;margin:8px 0}.agi[data-state=dropped]{opacity:.55}.agi[data-state=done]{border-color:rgba(125,255,158,.5)}
@@ -320,7 +321,7 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
 </section>
 
 <section class="view" id="view-agent" role="tabpanel" aria-labelledby="tab-agent" data-view="agent" data-local hidden>
-  <header class="pagehead"><div><h1>🤖 Agent tự làm video</h1><p class="lede">Mỗi ngày tự tìm ý tưởng dễ viral, loại ý tưởng trùng với video cũ, viết kịch bản như đạo diễn 3D, xuất MP4 giọng VieNeu rồi đưa vào hàng chờ đăng TikTok. Chỉ cần để phần mềm chạy.</p></div></header>
+  <header class="pagehead"><div><h1>🤖 Agent tự làm video</h1><p class="lede">Mỗi ngày (hoặc ♾️ liên tục, làm xong video là làm tiếp) tự tìm ý tưởng dễ viral, loại ý tưởng trùng với video cũ, viết kịch bản như đạo diễn 3D, xuất MP4 giọng VieNeu rồi đưa vào hàng chờ đăng TikTok. Chỉ cần để phần mềm chạy.</p></div></header>
   <div class="card tabhost" id="ag-card" hidden>
     <div class="hero">
       <p id="ag-state" class="note" role="status" aria-live="polite" hidden></p>
@@ -329,9 +330,10 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
         <div class="row" style="margin-top:4px"><button id="ag-take" class="btn sm" type="button" title="ChatGPT đã viết xong mà agent vẫn chờ? Lấy luôn phần đã viết">⏭ Lấy câu trả lời ChatGPT hiện có</button><button id="ag-dump" class="btn sm" type="button" title="Lưu ảnh + HTML trang ChatGPT đang mở vào .runtime/chatgpt-loi/ — gửi file .html cho Claude">📄 Lưu HTML trang ChatGPT</button><button id="ag-abort" class="btn sm" type="button">⛔ Huỷ bước đang chạy</button><button id="ag-stop" class="btn sm" type="button">⏹ Dừng agent</button><a id="ag-live-a" class="btn sm linkbtn" target="_blank" rel="noopener" hidden>🖥 Xem màn hình ChatGPT</a></div>
         <a id="ag-live-a2" target="_blank" rel="noopener" hidden><img id="ag-live" class="pllive agl" alt="Ảnh chụp trực tiếp cửa sổ ChatGPT agent đang điều khiển"></a>
       </div>
-      <div class="row"><label class="tog"><input type="checkbox" id="ag-on"> <span>Bật agent tự động mỗi ngày</span></label>
-        <label class="divpick">Mỗi ngày <select id="ag-per"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option></select></label>
-        <label class="divpick">lúc <input type="time" id="ag-at" class="agtime" aria-label="Giờ agent chạy mỗi ngày"></label></div>
+      <div class="row"><label class="tog"><input type="checkbox" id="ag-on"> <span id="ag-on-l">Bật agent tự động mỗi ngày</span></label>
+        <label class="divpick">Chế độ <select id="ag-mode"><option value="daily">📅 Mỗi ngày</option><option value="loop">♾️ Liên tục</option></select></label>
+        <label class="divpick ag-daily">Mỗi ngày <select id="ag-per"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option></select></label>
+        <label class="divpick ag-daily">lúc <input type="time" id="ag-at" class="agtime" aria-label="Giờ agent chạy mỗi ngày"></label></div>
       <div id="ag-plan"></div>
       <div class="row"><button id="ag-run" class="btn primary" type="button">▶ Làm video ngay</button><button id="ag-propose" class="btn" type="button">💡 Chỉ đề xuất ý tưởng</button><button id="ag-pipe" class="btn" type="button">🧪 Chạy thử trọn quy trình</button></div>
       <p class="note" id="ag-note" role="status" aria-live="polite"></p>

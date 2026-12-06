@@ -728,7 +728,8 @@ def tt_view():
 
 # ---------------------------------------------------------------- 🤖 agent tự tìm ý tưởng + tự làm video (tools/agent.py)
 import agent
-AG_MAX_BACKLOG = 6          # đã có ≥ 6 video chờ đăng/chờ xuất thì lượt hẹn giờ không làm thêm (đỡ tốn tiền API)
+AG_MAX_BACKLOG = 6          # chế độ 📅 mỗi ngày: đã có ≥ 6 video chờ đăng/chờ xuất thì lượt hẹn giờ không làm thêm (đỡ tốn tiền API)
+                            # chế độ ♾️ liên tục: không giới hạn — chỉ giới hạn số video đăng TikTok mỗi ngày
 
 def node_json(mode, payload):
     """Gọi tools/agent_prompt.mjs (prompt, kiểm tra kịch bản, bảng phân cảnh — dùng chung code với trang web)."""
@@ -787,6 +788,11 @@ def agent_backlog():
     with TT_LOCK: q = len(tt_load()['queue'])
     with QCOND: return q + len(QUEUE) + (1 if CUR else 0)
 
+def agent_waiting():
+    """Số video của agent đang nằm chờ xuất (chưa tới lượt) — chế độ liên tục chỉ viết kịch bản tiếp khi con số này = 0,
+    tức là viết video sau trong lúc video trước đang xuất: máy luôn bận nhưng hàng đợi xuất không phình ra."""
+    with QCOND: return sum(1 for q in QUEUE if q.get('agent_id'))
+
 agent.setup(root=ROOT, say=say, node=node_json, stories=lambda: stories(), save_story=lambda d: save_story(d), enqueue=agent_enqueue,
             default_voice=default_voice, voices=lambda: VOICE_NAMES, chatgpt=cg_ask)
 
@@ -798,14 +804,27 @@ def agent_start(target, *args, **kw):
     threading.Thread(target=target, args=args, kwargs=kw, daemon=True, name='agent').start()
 
 def agent_scheduler():
-    """Mỗi 30 giây: tới giờ hẹn (hoặc máy bật trễ trong ngày) → chạy một lượt agent. Lỗi thì thử lại sau 1 giờ, tối đa 3 lần/ngày."""
-    awake = False
-    while not QUIT.wait(30):
+    """Mỗi 30 giây (15 giây ở chế độ liên tục):
+    📅 mỗi ngày — tới giờ hẹn (hoặc máy bật trễ trong ngày) → chạy một lượt agent. Lỗi thì thử lại sau 1 giờ, tối đa 3 lần/ngày.
+    ♾️ liên tục — agent rảnh và không còn video nào của agent chờ xuất → làm video kế tiếp (lỗi liên tiếp thì nghỉ dần, xem agent.loop_due)."""
+    awake, said_wait = False, None
+    tick = lambda: 15 if (lambda d: d['enabled'] and d['mode'] == 'loop')(agent.load()) else 30
+    while not QUIT.wait(tick()):
         try:
             d = agent.load()
             want = bool(d['enabled'] and tt_load().get('keep_awake'))
             if want != awake: keep_awake(want); awake = want
-            if SETUP.get('state') not in ('ready', 'partial') or agent.STATE['state'] == 'running' or not agent.due(d): continue
+            if SETUP.get('state') not in ('ready', 'partial') or agent.STATE['state'] == 'running' or PIPE.get('state') == 'running': continue
+            if d['enabled'] and d['mode'] == 'loop':
+                if agent_waiting(): continue                     # video trước còn chờ xuất → đợi tới lượt nó rồi mới viết tiếp
+                if not agent.loop_due(d):
+                    w = agent.loop_wait(d)
+                    if w and said_wait != (d.get('loop_fail') or {}).get('at'):
+                        said_wait = (d.get('loop_fail') or {}).get('at')
+                        say(f'🤖 ♾️ Chế độ liên tục: lỗi {d["loop_fail"]["n"]} lần liền ({d["loop_fail"].get("msg", "")[:120]}) — nghỉ {round(w / 60)} phút rồi làm tiếp.')
+                    continue
+                agent.run(reason='liên tục', loop=True); continue
+            if not agent.due(d): continue
             if agent_backlog() >= AG_MAX_BACKLOG:
                 say(f'🤖 Agent: đã có {agent_backlog()} video chờ đăng/chờ xuất — hôm nay không làm thêm (đỡ tốn tiền API).')
                 agent.update(lambda dd: dd.__setitem__('last_auto', time.strftime('%Y-%m-%d'))); continue
@@ -1054,6 +1073,7 @@ def start_server(wait_port=None):
                 for k in ('enabled', 'keep_awake', 'show', 'auto_add'):
                     if k in body: d[k] = bool(body[k])
                 if 'per_day' in body: d['per_day'] = max(1, min(3, int(body['per_day'] or 2)))
+                if body.get('mode') in agent.MODES and body['mode'] != d['mode']: d['mode'] = body['mode']; d.pop('loop_fail', None)
                 if 'jitter' in body: d['jitter'] = max(0, min(30, int(body['jitter'] or 0)))
                 if 'slots' in body: d['slots'] = lich_dang.clean_slots(body['slots'])
                 if body.get('reset_slots'): d['slots'] = lich_dang.clean_slots(lich_dang.DEFAULT_SLOTS)
@@ -1120,12 +1140,14 @@ def start_server(wait_port=None):
             return self.send_json(200, agent.view() | {'cg_state': public(CG), 'cg_busy': CG.get('state') == 'ask', 'cg_live': os.path.getmtime(live) if os.path.exists(live) else None,
                                                        'cg_shot': CG.get('shot'), 'export_busy': bool(CUR.get('proc') and CUR.get('agent_id')), 'quiet': round(time.time() - LAST_SAY[0]),
                                                        'agent_job': CUR.get('name') if CUR.get('agent_id') else None, 'backlog': agent_backlog(), 'max_backlog': AG_MAX_BACKLOG, 'tt_per_day': tt['per_day'],
+                                                       'tt_queue': len(tt['queue']), 'agent_waiting': agent_waiting(),
                                                        'tt_enabled': bool(tt['enabled']), 'voices': VOICE_NAMES, 'default_voice': default_voice()})
         def post_agent_settings(self, body):
             def f(d):
                 for k in ('enabled', 'review', 'research', 'auto_post', 'cg_show', 'brief', 'debug'):
                     if k in body: d[k] = bool(body[k])
                 if 'per_day' in body: d['per_day'] = max(1, min(3, int(body['per_day'] or 2)))
+                if body.get('mode') in agent.MODES and body['mode'] != d['mode']: d['mode'] = body['mode']; d.pop('loop_fail', None)
                 if 'run_at' in body and re.fullmatch(r'\d{1,2}:\d{2}', str(body['run_at'])): d['run_at'] = str(body['run_at'])
                 if body.get('model') in agent.MODELS: d['model'] = body['model']
                 for k in ('idea_brain', 'script_brain'):
@@ -1136,7 +1158,9 @@ def start_server(wait_port=None):
                 if 'budget' in body: d['budget'] = max(0.0, min(1000.0, float(body['budget'] or 0)))
                 return d['enabled']
             was = agent.load()['enabled']; on = agent.update(f)
-            if 'enabled' in body and on != was: say('🤖 Agent tự làm video: ' + ('BẬT' if on else 'TẮT'))
+            if on and not was: agent.update(lambda d: d.pop('loop_fail', None))   # bật lại = bắt đầu lại, không nghỉ vì lỗi cũ
+            if ('enabled' in body and on != was) or 'mode' in body:
+                say('🤖 Agent tự làm video: ' + ('BẬT' if on else 'TẮT') + (' — ♾️ chế độ liên tục (làm xong video là làm tiếp)' if agent.load()['mode'] == 'loop' else ' — 📅 mỗi ngày'))
             return self.get_agent({})
         def post_agent_key(self, body):
             if body.get('clear'):
@@ -1173,6 +1197,9 @@ def start_server(wait_port=None):
         def post_agent_stop(self, body):
             """⏹ Dừng agent: không viết thêm kịch bản nào nữa trong lượt này; kèm huỷ bước ChatGPT đang chạy (nếu có)."""
             agent.CANCEL.set(); msg = 'Agent sẽ dừng sau bước đang chạy.'
+            d = agent.load()
+            if d['enabled'] and d['mode'] == 'loop':   # ♾️ không tắt thì vòng sau lại chạy → Dừng = tắt chế độ liên tục
+                agent.update(lambda dd: dd.__setitem__('enabled', False)); msg += ' Đã TẮT chế độ ♾️ liên tục — tích lại "Bật agent" để chạy tiếp.'
             if CG.get('proc'):
                 try: msg = pipe_step_action('abort') + ' ' + msg
                 except RuntimeError: pass
