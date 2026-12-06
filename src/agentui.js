@@ -16,7 +16,7 @@ const editing = () => document.activeElement?.closest?.('#ag-card') && /^(INPUT|
 async function refresh() {
   clearTimeout(timer);
   try { view = await local.call('agent'); render(); } catch (e) { }
-  timer = setTimeout(refresh, view?.state?.state === 'running' ? 3000 : 20000);
+  timer = setTimeout(refresh, view?.state?.state === 'running' || (view?.cg_state?.state && view.cg_state.state !== 'idle') ? 3000 : 20000);
 }
 async function act(path, body, okMsg) {
   try { const r = await post(path, body); if (r && 'ideas' in r) { view = r; render(); } if (okMsg) note(okMsg, 'ok'); refresh(); return r; }
@@ -29,16 +29,25 @@ function render() {
   const v = view; if (!v) return;
   const running = v.state?.state === 'running';
   $('ag-card').dataset.on = v.enabled ? '1' : '0';
-  $('ag-key').textContent = v.has_key ? `🟢 Đã có API key ${v.key}` : '⚪ Chưa có API key Claude';
+  $('ag-key').textContent = v.has_key ? `🟢 Đã có API key ${v.key}` : v.needs_key ? '⚪ Chưa có API key Claude' : '⚪ Không cần API key (cả hai bước dùng ChatGPT)';
   $('ag-key-clear').hidden = !v.has_key;
+  const usesCg = v.idea_brain === 'chatgpt' || v.script_brain === 'chatgpt';
+  $('ag-cg-box').hidden = !usesCg;
+  const cg = v.cg || {}, cgs = v.cg_state || {}, cgBusy = cgs.state && cgs.state !== 'idle';
+  $('ag-cg').textContent = cg.ok ? '✅ Đã đăng nhập ChatGPT' : cg.checked ? '⚠️ Chưa đăng nhập ChatGPT — ' + (cg.msg || '') : '❔ Chưa kiểm tra đăng nhập ChatGPT';
+  $('ag-cg-state').hidden = !cgBusy; $('ag-cg-state').textContent = cgBusy ? '🤖 ChatGPT: ' + (cgs.msg || '…') : '';
+  for (const b of ['ag-cg-login', 'ag-cg-check']) $(b).disabled = cgBusy;
   $('ag-state').hidden = !running;
   $('ag-state').textContent = running ? `🤖 Agent đang làm việc (${Math.round((Date.now() / 1000 - v.state.started) / 60)} phút): ${v.state.msg || '…'}${v.state.chars ? ` — đã viết ${v.state.chars.toLocaleString('vi-VN')} ký tự` : ''}` : '';
-  for (const b of ['ag-run', 'ag-propose']) $(b).disabled = running || !v.has_key;
+  for (const b of ['ag-run', 'ag-propose']) $(b).disabled = running || !v.ready;
   $('ag-spent').textContent = `Tháng ${v.month.slice(5)}: đã tiêu ${usd(v.spent)} / giới hạn ${usd(v.budget)} · đã làm ${v.made_total} video · loại ${v.dups} ý tưởng trùng`;
   if (!editing()) {
     $('ag-on').checked = !!v.enabled; $('ag-per').value = String(v.per_day); $('ag-at').value = v.run_at;
     $('ag-review').checked = !!v.review; $('ag-research').checked = !!v.research; $('ag-post').checked = !!v.auto_post;
-    $('ag-budget').value = String(v.budget);
+    $('ag-budget').value = String(v.budget); $('ag-cg-show').checked = !!v.cg_show;
+    for (const [id, k] of [['ag-ib', 'idea_brain'], ['ag-sb', 'script_brain']]) {
+      const sel = $(id); if (!sel.options.length) for (const [b, label] of Object.entries(v.brains)) sel.append(new Option(label, b)); sel.value = v[k];
+    }
     const m = $('ag-model'); if (!m.options.length) for (const [id, label] of Object.entries(v.models)) m.append(new Option(label, id)); m.value = v.model;
     const vs = $('ag-voice'); if (!vs.options.length) { vs.append(new Option(`Giọng mặc định (${v.default_voice})`, '')); for (const n of v.voices) vs.append(new Option(n, n)); } vs.value = v.voice || '';
     if (document.activeElement !== $('ag-dir')) $('ag-dir').value = v.direction || '';
@@ -47,20 +56,21 @@ function render() {
   // lịch + cảnh báo
   const info = $('ag-plan'); info.textContent = '';
   const p = el('p', 'muted');
-  p.textContent = !v.has_key ? 'Nhập API key Claude bên dưới để agent hoạt động.'
+  p.textContent = !v.ready ? 'Nhập API key Claude bên dưới (hoặc chọn ChatGPT cho cả hai bước) để agent hoạt động.'
     : v.enabled ? `Đang BẬT — mỗi ngày lúc ${v.run_at} agent tìm ${v.per_day} ý tưởng mới và làm ${v.per_day} video${v.last_auto ? ` (lần tự chạy gần nhất: ${v.last_auto.split('-').reverse().join('/')})` : ''}. Máy tắt lúc đó thì agent chạy bù khi bật phần mềm trong ngày.`
     : 'Đang TẮT — bấm "▶ Làm video ngay" để thử một lượt, hoặc bật để agent tự làm mỗi ngày.';
   info.append(p);
   const warn = t => { const w = el('p', 'note', t); w.dataset.kind = 'err'; info.append(w); };
   if (v.enabled && v.auto_post && !v.tt_enabled) warn('📤 Tự động đăng TikTok đang TẮT — video agent làm sẽ nằm chờ trong hàng đợi đăng. Bật ở thẻ 📤 bên dưới.');
   if (v.enabled && v.auto_post && v.tt_enabled && v.per_day > v.tt_per_day) warn(`Agent làm ${v.per_day} video/ngày nhưng TikTok chỉ đăng ${v.tt_per_day}/ngày — hàng chờ sẽ dồn lên (tới ${v.max_backlog} video chờ thì agent tạm nghỉ để đỡ tốn tiền).`);
-  if (v.spent >= v.budget) warn(`Đã chạm giới hạn chi tiêu tháng (${usd(v.budget)}) — agent dừng tới tháng sau, hoặc nâng giới hạn trong ⚙️ Tuỳ chọn.`);
+  if (usesCg && v.cg?.checked && !v.cg.ok) warn('🔑 Chưa đăng nhập ChatGPT — bấm 🔑 Đăng nhập ChatGPT, nếu không agent sẽ không viết được kịch bản.');
+  if (v.needs_key && v.spent >= v.budget) warn(`Đã chạm giới hạn chi tiêu tháng (${usd(v.budget)}) — agent dừng tới tháng sau, hoặc nâng giới hạn trong ⚙️ Tuỳ chọn.`);
   renderIdeas(); renderRuns();
 }
 
 function renderIdeas() {
   const box = $('ag-ideas'); box.textContent = '';
-  if (!view.ideas.length) { box.append(el('p', 'muted', 'Chưa có ý tưởng nào. Bấm "💡 Chỉ đề xuất ý tưởng" để xem agent nghĩ ra gì (tốn khoảng $0,05).')); return; }
+  if (!view.ideas.length) { box.append(el('p', 'muted', `Chưa có ý tưởng nào. Bấm "💡 Chỉ đề xuất ý tưởng" để xem agent nghĩ ra gì${view.idea_brain === 'claude' ? ' (tốn khoảng $0,05)' : ''}.`)); return; }
   const running = view.state?.state === 'running';
   for (const it of view.ideas.slice(0, 24)) {
     const row = el('div', 'agi'); row.dataset.state = it.state;
@@ -75,7 +85,7 @@ function renderIdeas() {
     const acts = el('div', 'row'); acts.style.marginTop = '4px';
     const btn = (t, f, dis) => { const b = el('button', 'btn sm', t); b.type = 'button'; b.onclick = f; b.disabled = !!dis; acts.append(b); };
     if (['proposed', 'error'].includes(it.state)) {
-      btn('🎬 Làm video này', () => act('agent-make', { id: it.id }, `🤖 Agent đang viết kịch bản "${it.title || it.idea.slice(0, 40)}" rồi đưa vào hàng đợi xuất video.`), running || !view.has_key);
+      btn('🎬 Làm video này', () => act('agent-make', { id: it.id }, `🤖 Agent đang viết kịch bản "${it.title || it.idea.slice(0, 40)}" rồi đưa vào hàng đợi xuất video.`), running || !view.ready);
       btn('✍️ Mở trong ô ý tưởng', () => { hooks.useIdea?.(it.idea); note('Đã chép ý tưởng vào ô "Ý tưởng" ở trên — viết kịch bản bằng tay như mọi khi.', 'ok'); });
       btn('✖ Bỏ', () => act('agent-idea', { id: it.id, action: 'drop' }));
     }
@@ -107,7 +117,11 @@ export function setupAgent(h = {}) {
   $('ag-at').onchange = () => $('ag-at').value && set({ run_at: $('ag-at').value }, `⏰ Agent sẽ chạy lúc ${$('ag-at').value} mỗi ngày.`);
   $('ag-model').onchange = () => set({ model: $('ag-model').value });
   $('ag-voice').onchange = () => set({ voice: $('ag-voice').value });
-  for (const [id, k] of [['ag-review', 'review'], ['ag-research', 'research'], ['ag-post', 'auto_post']]) $(id).onchange = () => set({ [k]: $(id).checked });
+  for (const [id, k] of [['ag-review', 'review'], ['ag-research', 'research'], ['ag-post', 'auto_post'], ['ag-cg-show', 'cg_show']]) $(id).onchange = () => set({ [k]: $(id).checked });
+  $('ag-ib').onchange = () => set({ idea_brain: $('ag-ib').value }, '💾 Đã đổi bộ não tìm ý tưởng.');
+  $('ag-sb').onchange = () => set({ script_brain: $('ag-sb').value }, '💾 Đã đổi bộ não viết kịch bản.');
+  $('ag-cg-login').onclick = () => act('chatgpt-login', {}, '🔑 Một cửa sổ Chrome vừa mở trên máy — đăng nhập tài khoản ChatGPT Plus trong đó. Xong cửa sổ tự đóng.');
+  $('ag-cg-check').onclick = () => act('chatgpt-login', { check: true }, '↻ Đang kiểm tra đăng nhập ChatGPT…');
   $('ag-budget').onchange = () => set({ budget: +$('ag-budget').value || 0 });
   $('ag-dir').onchange = () => set({ direction: $('ag-dir').value }, '💾 Đã lưu định hướng nội dung.');
   $('ag-avoid').onchange = () => set({ avoid: $('ag-avoid').value }, '💾 Đã lưu.');
@@ -120,7 +134,9 @@ export function setupAgent(h = {}) {
   };
   $('ag-key-clear').onclick = () => { if (confirm('Xoá API key của agent khỏi máy này?')) act('agent-key', { clear: true }, 'Đã xoá key của agent.'); };
   $('ag-run').onclick = async () => {
-    if (!confirm(`Agent sẽ tìm ý tưởng mới rồi viết ${$('ag-per').value} kịch bản và đưa vào hàng đợi xuất video (tốn khoảng ${usd(0.06 + +$('ag-per').value * ($('ag-review').checked ? 0.25 : 0.13))} tiền API với Sonnet). Làm ngay?`)) return;
+    const n = +$('ag-per').value, v = view || {};
+    const cost = (v.idea_brain === 'claude' ? 0.06 : 0) + (v.script_brain === 'claude' ? n * ($('ag-review').checked ? 0.25 : 0.13) : 0);
+    if (!confirm(`Agent sẽ tìm ý tưởng mới rồi viết ${n} kịch bản${v.script_brain === 'chatgpt' ? ' bằng ChatGPT (máy tự mở Chrome)' : ''} và đưa vào hàng đợi xuất video${cost ? ` (tốn khoảng ${usd(cost)} tiền API)` : ' (không tốn tiền API)'}. Làm ngay?`)) return;
     await syncAgent(); act('agent-run', {}, '🤖 Agent bắt đầu — theo dõi tiến độ ngay trên thẻ này.');
   };
   $('ag-propose').onclick = async () => { await syncAgent(); act('agent-run', { propose: true }, '💡 Agent đang tìm ý tưởng (không làm video)…'); };

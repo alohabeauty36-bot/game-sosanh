@@ -576,22 +576,23 @@ def tt_add(video, caption=None, quiet=False, auto=False):
     if not quiet: say(f'📤 Thêm vào hàng chờ đăng TikTok: {video}')
     return it
 
-def tt_run(cmd, *args, timeout=1800):
-    """Chạy tools/tiktok.py, chép đầu ra vào nhật ký, dòng "» …" hiện lên trang; trả về JSON kết quả."""
-    os.makedirs(RT, exist_ok=True); res_path = os.path.join(RT, f'tiktok-ket-qua-{cmd}.json')
+def tt_run(cmd, *args, timeout=1800, script='tiktok', state=None):
+    """Chạy tools/<script>.py (tiktok | chatgpt), chép đầu ra vào nhật ký, dòng "» …" hiện lên trang; trả về JSON kết quả."""
+    state = TT if state is None else state
+    os.makedirs(RT, exist_ok=True); res_path = os.path.join(RT, f'{script}-ket-qua-{cmd}.json')
     try: os.remove(res_path)
     except OSError: pass
-    p = subprocess.Popen([VPY, os.path.join(ROOT, 'tools', 'tiktok.py'), cmd, '--result', res_path, *args], cwd=ROOT, env=env(),
+    p = subprocess.Popen([VPY, os.path.join(ROOT, 'tools', script + '.py'), cmd, '--result', res_path, *args], cwd=ROOT, env=env(),
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', creationflags=NO_WINDOW)
     killer = threading.Timer(timeout, p.kill); killer.start()
     for line in p.stdout:
         line = line.rstrip()
         if not line: continue
         say('     ' + line)
-        if line.startswith('» '): TT['msg'] = line[2:]
+        if line.startswith('» '): state['msg'] = line[2:]
     p.wait(); killer.cancel()
     try: return json.load(open(res_path, encoding='utf-8'))
-    except Exception: return {'ok': False, 'stage': 'before', 'msg': f'Trình đăng TikTok dừng bất thường (mã {p.returncode}) — xem 📜 nhật ký.'}
+    except Exception: return {'ok': False, 'stage': 'before', 'msg': f'{"Trình đăng TikTok" if script == "tiktok" else "Trình điều khiển ChatGPT"} dừng bất thường (mã {p.returncode}) — xem 📜 nhật ký.'}
 
 def tt_account(res):
     with TT_LOCK:
@@ -729,6 +730,40 @@ def node_json(mode, payload):
     if r.returncode: raise RuntimeError(f'agent_prompt.mjs {mode}: ' + ((r.stderr or '').strip().splitlines() or ['lỗi'])[-1][:220])
     return json.loads(r.stdout or '{}')
 
+# ---- ChatGPT trên Chrome (tools/chatgpt.py): agent dùng làm bộ não miễn phí (tài khoản ChatGPT Plus của bạn)
+CG = {'state': 'idle', 'msg': ''}
+CG_BUSY = threading.Lock()                     # mỗi lúc một cửa sổ ChatGPT (hồ sơ Chrome bị khoá khi mở)
+
+def cg_account(res):
+    agent.update(lambda d: d.__setitem__('cg', {'ok': bool(res.get('ok')), 'checked': time.time(), 'msg': res.get('msg')}))
+
+def cg_login_or_check(cmd):
+    if not CG_BUSY.acquire(blocking=False): return
+    try:
+        CG.update(state=cmd, msg='Đang mở Chrome để đăng nhập ChatGPT…' if cmd == 'login' else 'Kiểm tra đăng nhập ChatGPT…')
+        say('\n🔑 Mở Chrome để đăng nhập ChatGPT…' if cmd == 'login' else '\n↻ Kiểm tra đăng nhập ChatGPT…')
+        try: res = tt_run(cmd, *([] if cmd == 'login' or not agent.load().get('cg_show') else ['--show']), timeout=1000 if cmd == 'login' else 240, script='chatgpt', state=CG)
+        except Exception as ex: res = {'ok': False, 'msg': f'Không chạy được trình điều khiển ChatGPT: {ex}'}
+        cg_account(res); (ok if res.get('ok') else bad)(f'ChatGPT: {res.get("msg")}')
+    finally: CG.update(state='idle', msg=''); CG_BUSY.release()
+
+def cg_ask(prompt, label='ChatGPT'):
+    """Gửi prompt vào một chat mới trên ChatGPT, chờ viết xong, trả về câu trả lời (khối mã JSON nếu có)."""
+    if not CG_BUSY.acquire(timeout=1800): raise agent.AgentError('Cửa sổ ChatGPT đang bận quá lâu.')
+    try:
+        d = agent.load(); os.makedirs(RT, exist_ok=True)
+        pf, of = os.path.join(RT, 'chatgpt-prompt.txt'), os.path.join(RT, 'chatgpt-tra-loi.txt')
+        open(pf, 'w', encoding='utf-8').write(prompt)
+        try: os.remove(of)
+        except OSError: pass
+        CG.update(state='ask', msg=label)
+        res = tt_run('ask', '--prompt-file', pf, '--out', of, '--timeout', '1200', *(['--show'] if d.get('cg_show') else []), timeout=1500, script='chatgpt', state=CG)
+        if res.get('stage') in ('login', 'blocked'): cg_account(res)
+        if not res.get('ok'): raise agent.AgentError('ChatGPT: ' + (res.get('msg') or 'lỗi không rõ'))
+        if not (d.get('cg') or {}).get('ok'): cg_account({'ok': True, 'msg': 'Đã đăng nhập ChatGPT'})
+        return open(of, encoding='utf-8').read()
+    finally: CG.update(state='idle', msg=''); CG_BUSY.release()
+
 def agent_enqueue(sid, story, voice, board, agent_id, tiktok):
     it = {'kind': 'vieneu', 'sid': sid, 'title': '🤖 ' + str(story.get('title', sid))[:78], 'voice': voice, 'name': video_name(story, 'vieneu', voice),
           'storyboard': str(board or '')[:200_000], 'agent_id': agent_id, 'tiktok': bool(tiktok)}
@@ -739,7 +774,7 @@ def agent_backlog():
     with QCOND: return q + len(QUEUE) + (1 if CUR else 0)
 
 agent.setup(root=ROOT, say=say, node=node_json, stories=lambda: stories(), save_story=lambda d: save_story(d), enqueue=agent_enqueue,
-            default_voice=default_voice, voices=lambda: VOICE_NAMES)
+            default_voice=default_voice, voices=lambda: VOICE_NAMES, chatgpt=cg_ask)
 
 def agent_active():
     return agent.STATE['state'] == 'running' or bool(agent.load().get('enabled'))
@@ -971,15 +1006,17 @@ def start_server(wait_port=None):
         # ---- 🤖 agent
         def get_agent(self, q):
             with TT_LOCK: tt = tt_load()
-            return self.send_json(200, agent.view() | {'backlog': agent_backlog(), 'max_backlog': AG_MAX_BACKLOG, 'tt_per_day': tt['per_day'],
+            return self.send_json(200, agent.view() | {'cg_state': dict(CG), 'backlog': agent_backlog(), 'max_backlog': AG_MAX_BACKLOG, 'tt_per_day': tt['per_day'],
                                                        'tt_enabled': bool(tt['enabled']), 'voices': VOICE_NAMES, 'default_voice': default_voice()})
         def post_agent_settings(self, body):
             def f(d):
-                for k in ('enabled', 'review', 'research', 'auto_post'):
+                for k in ('enabled', 'review', 'research', 'auto_post', 'cg_show'):
                     if k in body: d[k] = bool(body[k])
                 if 'per_day' in body: d['per_day'] = max(1, min(3, int(body['per_day'] or 2)))
                 if 'run_at' in body and re.fullmatch(r'\d{1,2}:\d{2}', str(body['run_at'])): d['run_at'] = str(body['run_at'])
                 if body.get('model') in agent.MODELS: d['model'] = body['model']
+                for k in ('idea_brain', 'script_brain'):
+                    if body.get(k) in agent.BRAINS: d[k] = body[k]
                 if 'voice' in body: d['voice'] = body['voice'] if body['voice'] in VOICE_NAMES else ''
                 for k in ('direction', 'avoid'):
                     if k in body: d[k] = str(body[k] or '')[:2000]
@@ -1010,6 +1047,10 @@ def start_server(wait_port=None):
             return self.send_json(200, {'ok': True})
         def post_agent_make(self, body):
             agent_start(agent.make_one, str(body.get('id') or '')); return self.send_json(200, {'ok': True})
+        def post_chatgpt_login(self, body):
+            if CG_BUSY.locked(): return self.send_json(409, {'error': 'Cửa sổ ChatGPT đang bận — đợi xong việc hiện tại.'})
+            threading.Thread(target=cg_login_or_check, args=('check' if body.get('check') else 'login',), daemon=True, name='chatgpt').start()
+            return self.send_json(200, {'ok': True})
         def post_agent_idea(self, body):
             """{id, action: drop|restore}"""
             iid, act_ = str(body.get('id') or ''), body.get('action')

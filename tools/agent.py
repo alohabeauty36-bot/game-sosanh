@@ -25,7 +25,8 @@ SEARCH_USD = 0.01                                  # $10 / 1.000 lượt tìm ki
 SEARCH_TOOLS = ['web_search_20260209', 'web_search_20250305']
 GENRES = ['sinh tồn/xây dựng', 'thi đấu/cuộc đua', 'học tập/thi cử', 'tính cách & thói quen', 'tiền bạc/làm ăn', 'nghề nghiệp',
           'khoa học/thử thách', 'động vật/thú cưng', 'hài đời thường', 'gia đình/tình bạn', 'lịch sử/tưởng tượng', 'công nghệ/AI', 'thể thao', 'ẩm thực']
-DEFAULTS = {'enabled': False, 'per_day': 2, 'run_at': '01:30', 'model': 'claude-sonnet-5-5', 'review': True, 'research': True,
+BRAINS = {'claude': 'Claude API (tốn tiền API)', 'chatgpt': 'ChatGPT Plus trên Chrome (không tốn tiền API)'}
+DEFAULTS = {'idea_brain': 'claude', 'script_brain': 'chatgpt', 'cg_show': False, 'enabled': False, 'per_day': 2, 'run_at': '01:30', 'model': 'claude-sonnet-5-5', 'review': True, 'research': True,
             'auto_post': True, 'voice': '', 'direction': '', 'avoid': '', 'budget': 20.0}
 STATE_VI = {'proposed': '💡 Đề xuất', 'writing': '✍️ Đang viết', 'queued': '🎬 Đang làm video', 'done': '✅ Đã có video',
             'error': '❌ Lỗi', 'dropped': '✖ Đã bỏ', 'dup': '♻️ Trùng'}
@@ -47,6 +48,8 @@ def load():
     except Exception: d = {}
     for k, v in DEFAULTS.items(): d.setdefault(k, v)
     if d['model'] not in MODELS: d['model'] = DEFAULTS['model']
+    for k in ('idea_brain', 'script_brain'):
+        if d[k] not in BRAINS: d[k] = DEFAULTS[k]
     for k in ('ideas', 'runs', 'known', 'lessons'): d.setdefault(k, [])
     d.setdefault('spent', {}); d.setdefault('key', ''); d.setdefault('bible', '')
     return d
@@ -62,6 +65,12 @@ def save(d):
 def update(fn):
     """Đọc – sửa – ghi trong một khoá."""
     with LOCK: d = load(); r = fn(d); save(d); return r
+
+def needs_key(d): return 'claude' in (d['idea_brain'], d['script_brain'])
+def ready(d): return bool(d['key']) or not needs_key(d)
+def check_can_run(d):
+    if needs_key(d) and not d['key']: raise AgentError('Chưa có API key Claude — nhập ở thẻ 🤖 Agent, hoặc chọn bộ não ChatGPT cho cả hai bước.')
+    if needs_key(d) and spent(d) >= float(d['budget']): raise AgentError(f'Đã tiêu ${spent(d):.2f} tiền API trong tháng, chạm giới hạn ${float(d["budget"]):.2f} — nâng giới hạn ở thẻ 🤖 Agent nếu muốn chạy tiếp.')
 
 def month(): return time.strftime('%Y-%m')
 def spent(d): return float(d['spent'].get(month(), 0))
@@ -174,6 +183,20 @@ def parse_json(text):
         except Exception: pass
     raise AgentError('JSON của Claude bị lỗi hoặc bị cắt ngang.')
 
+def parse_pasted(text):
+    """JSON từ câu trả lời của ChatGPT: chấp nhận khối ```json, chữ thừa, dấu ngoặc kép cong, chú thích //, dấu phẩy thừa."""
+    s = str(text or '').replace('\ufeff', '').replace('\u00a0', ' ').strip()
+    m = re.search(r'```(?:json|JSON)?\s*([\s\S]*?)```', s)
+    if m and '{' in m[1]: s = m[1]
+    a, b = s.find('{'), s.rfind('}')
+    if a < 0 or b <= a: raise AgentError('Không thấy kịch bản JSON trong câu trả lời của ChatGPT.')
+    body = s[a:b + 1]
+    for cand in (body, re.sub(r',(\s*[}\]])', r'\1', re.sub(r'^\s*//.*$', '', body, flags=re.M)),
+                 re.sub(r',(\s*[}\]])', r'\1', re.sub(r'^\s*//.*$', '', body, flags=re.M)).replace('“', '"').replace('”', '"')):
+        try: return json.loads(cand)
+        except Exception: pass
+    raise AgentError('JSON ChatGPT viết bị lỗi hoặc thiếu đoạn cuối.')
+
 # ---------------------------------------------------------------- chống trùng
 STOP = set('''vs va voi sau truoc ai hon nao gi la co khong the nhu nhung cac mot hai ba nam muoi tram nghin ngay thang tuan nam gio phut
 nguoi phe ben doi team nhom tren duoi trong ngoai cua cho de duoc se da dang khi thi ma neu vay day do nay kia sao bao nhieu
@@ -247,6 +270,10 @@ CẤM: chính trị, tôn giáo, vùng miền/dân tộc theo hướng định k
 Trả lời bằng MỘT JSON duy nhất (không kèm chữ nào khác):
 {{"trends": ["2–5 điều nổi bật bạn thấy, mỗi điều ≤ 100 ký tự"], "ideas": [{{"idea": "ý tưởng viết thành 1–2 câu đầy đủ như chủ kênh gõ vào ô ý tưởng: ai vs ai (số người), ở đâu, sau bao lâu, so cái gì", "title": "tiêu đề video ≤ 50 ký tự", "genre": "một trong: {' | '.join(GENRES)}", "hook": "câu hỏi mở đầu ≤ 60 ký tự", "dilemma": "câu hỏi lưỡng nan cuối video ≤ 60 ký tự", "trend": "trend/sự kiện liên quan, rỗng nếu không có", "why": "vì sao dễ viral ≤ 140 ký tự", "score": 1–10}}]}}'''
 
+RELAY = '''
+
+QUAN TRỌNG — cách trả lời (bạn là ChatGPT): bật tìm kiếm web nếu có để xem xu hướng mới nhất. Chỉ trả lời bằng MỘT khối mã ```json … ``` chứa đúng một đối tượng JSON hợp lệ (dấu ngoặc kép thẳng, không chú thích, không dấu phẩy thừa), không viết gì trước hay sau khối mã.'''
+
 def pick(cands, n):
     """Chọn n ý tưởng điểm cao nhất, khác thể loại nhau và khác nhau."""
     chosen = []
@@ -261,10 +288,15 @@ def pick(cands, n):
 def find_ideas(d, n):
     past = past_ideas(d)
     hint = H['node']('hint', {'recent': recent_stories(5)}).get('hint', '')
-    step(f'Tìm ý tưởng {"(tra xu hướng trên mạng) " if d["research"] else ""}— so với {len(past)} ý tưởng đã có…')
-    text, usage = ask_with_search(d['key'], d['model'], '', research_prompt(d, n, past, hint), search=d['research'])
-    usd = cost_of(d['model'], usage); add_cost(usd)
-    j = parse_json(text); cands, dups, again = [], [], []
+    via = 'ChatGPT' if d['idea_brain'] == 'chatgpt' else 'Claude'
+    step(f'Tìm ý tưởng bằng {via} {"(tra xu hướng trên mạng) " if d["research"] else ""}— so với {len(past)} ý tưởng đã có…')
+    prompt = research_prompt(d, n, past, hint)
+    if via == 'ChatGPT':
+        text = H['chatgpt'](prompt + RELAY, 'Tìm ý tưởng'); usage = {}; j = parse_pasted(text)
+    else:
+        text, usage = ask_with_search(d['key'], d['model'], '', prompt, search=d['research']); j = parse_json(text)
+    usd = cost_of(d['model'], usage) if usage else 0; add_cost(usd)
+    cands, dups, again = [], [], []
     made = past_ideas(d, proposals=False); props = [x for x in d['ideas'] if x.get('state') == 'proposed']
     for x in j.get('ideas') or []:
         if not isinstance(x, dict) or not str(x.get('idea', '')).strip(): continue
@@ -293,6 +325,13 @@ def recent_stories(n):
 SHORTER = '\n\nLƯU Ý: lần trước câu trả lời quá dài nên bị cắt ngang. Lần này viết GỌN: JSON liền một dòng, không thụt lề; rút các đoạn mô tả dài (shot.prompt ≤ 300 ký tự, shot.visual ≤ 150 ký tự) còn khoảng một nửa; notes tối đa 2 ý; variants tối đa 1. Giữ đủ mọi trường bắt buộc.'
 
 def _story_call(d, req, label):
+    if d['script_brain'] == 'chatgpt':   # req = {prompt}: dán vào ChatGPT
+        for attempt in range(2):
+            text = H['chatgpt'](req['prompt'] + (SHORTER if attempt else ''), label)
+            try: return parse_pasted(text), 0
+            except AgentError as ex:
+                if attempt: raise
+                step(f'{label}: {ex} — nhờ ChatGPT viết lại gọn hơn…')
     usd = 0
     for attempt in range(2):
         text, stop, usage = stream_text(d['key'], d['model'], req['system'], req['user'] + (SHORTER if attempt else ''))
@@ -307,7 +346,7 @@ def _story_call(d, req, label):
 def write_story(d, idea):
     usd = 0; story = None
     for attempt in range(2):
-        req = H['node']('write', {'idea': idea, 'recent': recent_stories(5), 'bible': d['bible'], 'lessons': d['lessons']})
+        req = H['node']('external' if d['script_brain'] == 'chatgpt' else 'write', {'idea': idea, 'recent': recent_stories(5), 'bible': d['bible'], 'lessons': d['lessons']})
         story, c = _story_call(d, req, 'Viết kịch bản'); usd += c
         chk = H['node']('check', {'story': story})
         if chk.get('ok'): break
@@ -316,7 +355,7 @@ def write_story(d, idea):
     if d['review']:
         step('🎬 Đạo diễn duyệt & nâng cấp kịch bản…')
         try:
-            better, c = _story_call(d, H['node']('review', {'story': story, 'bible': d['bible']}), 'Đạo diễn duyệt'); usd += c
+            better, c = _story_call(d, H['node']('external_review' if d['script_brain'] == 'chatgpt' else 'review', {'story': story, 'bible': d['bible']}), 'Đạo diễn duyệt'); usd += c
             if H['node']('check', {'story': better}).get('ok'): story = better
             else: say('  ⚠️ Bản duyệt bị lỗi — giữ bản viết đầu.')
         except AgentError as ex: say(f'  ⚠️ Bước đạo diễn duyệt lỗi ({ex}) — giữ bản viết đầu.')
@@ -330,7 +369,7 @@ def make_video(d, it):
     iid = it['id']
     def setf(**kw): update(lambda dd: next((x.update(kw) for x in dd['ideas'] if x['id'] == iid), None))
     setf(state='writing', error=None)
-    step(f'✍️ Viết kịch bản: {it.get("title") or it["idea"][:60]}')
+    step(f'✍️ Viết kịch bản bằng {"ChatGPT" if d["script_brain"] == "chatgpt" else "Claude"}: {it.get("title") or it["idea"][:60]}')
     try:
         story, board, usd = write_story(d, it['idea'])
         voice = d['voice'] if d['voice'] in H['voices']() else H['default_voice']()
@@ -351,10 +390,9 @@ def run(n=None, propose_only=False, reason='hẹn giờ'):
         if STATE['state'] == 'running': return 0
         STATE.update(state='running', msg='Bắt đầu…', started=time.time())
     d = load(); n = max(1, min(3, int(n or d['per_day']))); made = 0; usd0 = spent(d); res = {'msg': ''}
-    say(f'\n🤖 AGENT ({reason}): {"đề xuất" if propose_only else "làm"} {n} video — model {d["model"]}')
+    say(f'\n🤖 AGENT ({reason}): {"đề xuất" if propose_only else "làm"} {n} video — ý tưởng: {d["idea_brain"]}, kịch bản: {d["script_brain"]}' + (f' (model {d["model"]})' if needs_key(d) else ''))
     try:
-        if not d['key']: raise AgentError('Chưa có API key Claude — nhập ở thẻ 🤖 Agent.')
-        if spent(d) >= float(d['budget']): raise AgentError(f'Đã tiêu ${spent(d):.2f} trong tháng, chạm giới hạn ${float(d["budget"]):.2f} — nâng giới hạn ở thẻ 🤖 Agent nếu muốn chạy tiếp.')
+        check_can_run(d)
         cands, dups, again, trends, _ = find_ideas(d, n)
         now = time.time()
         rows = [dict(c, id=new_id(c['idea']), at=now, state='proposed') for c in cands] + [dict(c, id=new_id(c['idea']), at=now, state='dup') for c in dups]
@@ -373,7 +411,7 @@ def run(n=None, propose_only=False, reason='hẹn giờ'):
         if not propose_only:
             for r in chosen:
                 d = load()
-                if spent(d) >= float(d['budget']): say('  ⛔ Chạm giới hạn chi tiêu tháng — dừng.'); break
+                if needs_key(d) and spent(d) >= float(d['budget']): say('  ⛔ Chạm giới hạn chi tiêu tháng — dừng.'); break
                 made += make_video(d, r)
             if not chosen: res['msg'] = 'Không còn ý tưởng nào mới sau khi lọc trùng.'
         res['msg'] = res['msg'] or (f'Đã đề xuất {len(cands)} ý tưởng.' if propose_only else f'Đã viết {made}/{len(chosen)} kịch bản, đang làm video.')
@@ -408,8 +446,7 @@ def make_one(iid):
     try:
         d = load(); it = next((x for x in d['ideas'] if x['id'] == iid), None)
         if not it: return
-        if not d['key']: raise AgentError('Chưa có API key Claude.')
-        if spent(d) >= float(d['budget']): raise AgentError('Chạm giới hạn chi tiêu tháng.')
+        check_can_run(d)
         make_video(d, it)
     except Exception as ex: say(f'  ❌ Agent: {ex}')
     finally: STATE.update(state='idle', msg='', started=None)
@@ -430,13 +467,14 @@ def due(d, now=None):
     h, mi = (int(m[1]), int(m[2])) if m else (1, 30)
     f = d.get('auto_fail') or {}
     if f.get('date') == now.strftime('%Y-%m-%d') and time.time() - f.get('at', 0) < 3600: return False
-    return bool(d['enabled'] and d['key']) and d.get('last_auto') != now.strftime('%Y-%m-%d') and (now.hour, now.minute) >= (h, mi)
+    return bool(d['enabled'] and ready(d)) and d.get('last_auto') != now.strftime('%Y-%m-%d') and (now.hour, now.minute) >= (h, mi)
 
 def view():
     d = load()
     ideas = sorted(d['ideas'], key=lambda x: -(x.get('at') or 0))
     return {k: d[k] for k in DEFAULTS} | {
-        'key': mask(d['key']), 'has_key': bool(d['key']), 'models': {k: v['label'] for k, v in MODELS.items()},
+        'key': mask(d['key']), 'has_key': bool(d['key']), 'needs_key': needs_key(d), 'ready': ready(d), 'brains': BRAINS, 'cg': d.get('cg') or {},
+        'models': {k: v['label'] for k, v in MODELS.items()},
         'spent': round(spent(d), 3), 'month': month(), 'state': dict(STATE), 'last_auto': d.get('last_auto'),
         'ideas': [{k: x.get(k) for k in ('id', 'idea', 'title', 'genre', 'hook', 'dilemma', 'trend', 'why', 'score', 'state', 'video', 'error', 'cost', 'dup_of', 'at')}
                   for x in ideas if x.get('state') != 'dup'][:40],

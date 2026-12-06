@@ -253,11 +253,23 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
     <div class="card" id="ag-card" style="margin-top:18px" hidden>
       <h2>🤖 Agent tự làm video</h2>
       <p class="muted">Một "biên tập viên" có bộ não Claude: mỗi ngày tự tra xem khán giả Việt đang quan tâm gì, nghĩ ra ý tưởng so sánh dễ viral nhất, <b>loại mọi ý tưởng trùng</b> với những gì kênh đã làm, viết kịch bản như đạo diễn 3D, rồi tự xuất MP4 giọng VieNeu và đưa vào hàng chờ 📤 đăng TikTok. Bạn không phải làm gì — chỉ cần để phần mềm chạy.</p>
-      <div class="row" style="margin-top:0"><span id="ag-key" class="badge">…</span><button id="ag-key-clear" class="btn sm" type="button" hidden>Xoá key</button></div>
+      <h3>🧠 Bộ não</h3>
+      <div class="row" style="margin-top:0"><label class="divpick">Tìm ý tưởng bằng <select id="ag-ib"></select></label>
+        <label class="divpick">Viết kịch bản bằng <select id="ag-sb"></select></label></div>
+      <div id="ag-cg-box">
+        <div class="row"><span id="ag-cg" class="badge">…</span><button id="ag-cg-login" class="btn" type="button">🔑 Đăng nhập ChatGPT</button><button id="ag-cg-check" class="btn" type="button">↻ Kiểm tra</button></div>
+        <p id="ag-cg-state" class="note" role="status" aria-live="polite" hidden></p>
+        <details class="how"><summary>Agent dùng ChatGPT Plus thế nào?</summary>
+          <p class="muted">Tới lượt viết, máy tự mở một cửa sổ Chrome vào chatgpt.com (chat mới), dán đúng prompt đạo diễn của phần mềm, bấm Gửi, chờ ChatGPT viết xong (tự bấm "Tiếp tục tạo" nếu bị ngắt), lấy khối JSON về rồi làm video tiếp — giống bạn tự chép/dán, nhưng không cần ngồi canh. Chrome dùng hồ sơ riêng (<code>.runtime/chatgpt-chrome</code>): lần đầu bấm <b>🔑 Đăng nhập ChatGPT</b> và đăng nhập tài khoản Plus trong cửa sổ đó, các lần sau tự nhớ; Chrome thường của bạn không bị đụng tới. Lưu ý: điều khoản của OpenAI không cho phép lấy câu trả lời bằng công cụ tự động, nên tài khoản có thể bị hỏi xác minh hoặc hạn chế — mỗi ngày vài kịch bản thì rủi ro thấp, nhưng bạn tự cân nhắc. Gặp màn hình "bạn có phải người không", bấm 🔑 và xác minh trong cửa sổ.</p>
+        </details>
+      </div>
+      <div id="ag-key-box">
+      <div class="row"><span id="ag-key" class="badge">…</span><button id="ag-key-clear" class="btn sm" type="button" hidden>Xoá key</button></div>
       <div class="keyrow field" style="margin-top:8px"><input id="ag-key-in" type="password" autocomplete="off" placeholder="Dán API key Claude (sk-ant-…) — để trống = dùng key ở ⚙️ Cài đặt" aria-label="API key Claude cho agent"><button id="ag-key-save" class="btn" type="button">💾 Lưu key</button></div>
       <details class="how"><summary>Vì sao agent cần API key, tốn bao nhiêu?</summary>
-        <p class="muted">Agent chạy cả khi bạn không mở trang (lúc 1–2 giờ sáng), nên nó gọi thẳng Claude API bằng key lưu trên máy này (thư mục <code>.runtime/agent</code>, không gửi đi đâu ngoài api.anthropic.com). Ước tính với Claude Sonnet 5.5: tìm ý tưởng có tra mạng ≈ $0,05–0,07/ngày; mỗi kịch bản ≈ $0,13, thêm bước đạo diễn duyệt ≈ $0,25. Làm 2 video/ngày ≈ $0,55/ngày ≈ $17/tháng (Haiku rẻ hơn ~20 lần nhưng kịch bản đơn giản hơn). Phần "System prompt" dài được Claude nhớ đệm 1 giờ nên các kịch bản sau trong cùng lượt rẻ hơn. Có giới hạn chi tiêu theo tháng — chạm giới hạn thì agent tự dừng.</p>
+        <p class="muted">Agent chạy cả khi bạn không mở trang (lúc 1–2 giờ sáng), nên nó gọi thẳng Claude API bằng key lưu trên máy này (thư mục <code>.runtime/agent</code>, không gửi đi đâu ngoài api.anthropic.com). Ước tính với Claude Sonnet 5.5: tìm ý tưởng có tra mạng ≈ $0,05–0,07/ngày; mỗi kịch bản ≈ $0,13, thêm bước đạo diễn duyệt ≈ $0,25. Làm 2 video/ngày ≈ $0,55/ngày ≈ $17/tháng (Haiku rẻ hơn ~20 lần nhưng kịch bản đơn giản hơn). Tìm ý tưởng bằng Claude + viết kịch bản bằng ChatGPT chỉ tốn ≈ $2/tháng; dùng ChatGPT cho cả hai bước thì không cần key. Có giới hạn chi tiêu theo tháng — chạm giới hạn thì agent tự dừng.</p>
       </details>
+      </div>
       <p id="ag-state" class="note" role="status" aria-live="polite" hidden></p>
       <div class="row"><label class="tog"><input type="checkbox" id="ag-on"> <span>Bật agent tự động mỗi ngày</span></label>
         <label class="divpick">Mỗi ngày <select id="ag-per"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option></select></label>
@@ -274,11 +286,12 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
         <p class="muted" style="font-size:14px">Agent cũng tự dùng 🎨 Nhân vật cố định của kênh và 🧠 Bài học từ số liệu bạn đã nhập trên trang.</p>
       </details>
       <details class="more"><summary>⚙️ Tuỳ chọn</summary>
-        <label class="divpick">Bộ não <select id="ag-model"></select></label><br>
+        <label class="divpick">Model Claude <select id="ag-model"></select></label><br>
         <label class="divpick">Giọng đọc <select id="ag-voice"></select></label><br>
         <label class="tog"><input type="checkbox" id="ag-research"> Tra xu hướng trên mạng trước khi nghĩ ý tưởng (~$0,05/lần)</label><br>
         <label class="tog"><input type="checkbox" id="ag-review"> 🎬 Đạo diễn duyệt &amp; nâng cấp từng kịch bản (hay hơn, tốn gấp đôi)</label><br>
         <label class="tog"><input type="checkbox" id="ag-post"> Video làm xong tự vào hàng chờ 📤 đăng TikTok</label><br>
+        <label class="tog"><input type="checkbox" id="ag-cg-show"> Hiện cửa sổ ChatGPT khi agent làm việc (mặc định chạy khuất)</label><br>
         <label class="divpick">Giới hạn chi tiêu mỗi tháng (USD) <input type="number" id="ag-budget" class="agtime" min="0" max="1000" step="1"></label>
       </details>
       <h3>💡 Ý tưởng của agent</h3>

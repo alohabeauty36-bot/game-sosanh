@@ -5,7 +5,8 @@
 //   review {story, bible?}                                         → {system, user}
 //   check  {story}                                                 → {ok, error?, storyboard?, title?}
 //   hint   {recent:[story]}                                        → {hint}
-import { SYSTEM, buildRequest, directorReviewRequest } from '../src/prompt.js';
+//   external / external_review: như write / review nhưng là prompt dán vào ChatGPT (một khối, kèm dặn trả về ```json```) → {prompt}
+import { SYSTEM, buildRequest, directorReviewRequest, externalRequest, externalReviewRequest } from '../src/prompt.js';
 import { recentHint } from '../src/variety.js';
 import { compileStory } from '../src/story.js';
 import { storyboardMarkdown } from '../src/storyboard.js';
@@ -22,6 +23,10 @@ let out;
 if (mode === 'write') {
   const recent = recentHint(entries(inp.recent));
   out = split(buildRequest(String(inp.idea || ''), { recent, bible: inp.bible || '', lessons: inp.lessons || [], credit: inp.credit || '' }));
+} else if (mode === 'external') {
+  out = { prompt: externalRequest(String(inp.idea || ''), { recent: recentHint(entries(inp.recent)), bible: inp.bible || '', lessons: inp.lessons || [], credit: inp.credit || '' }) };
+} else if (mode === 'external_review') {
+  out = { prompt: externalReviewRequest(inp.story, { bible: inp.bible || '' }) };
 } else if (mode === 'review') {
   out = split(directorReviewRequest(inp.story, { bible: inp.bible || '' }));
 } else if (mode === 'check') {

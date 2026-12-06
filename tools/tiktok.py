@@ -37,16 +37,17 @@ class Fail(Exception):
     def __init__(self, stage, msg): super().__init__(msg); self.stage = stage
 
 # ---------------------------------------------------------------- mở Chrome
-async def open_ctx(p, headless=False, show=True):
+async def open_ctx(p, headless=False, show=True, profile=None, busy='Cửa sổ Chrome đăng TikTok đang mở (cửa sổ đăng nhập?). Đóng nó rồi thử lại.'):
+    profile = profile or PROFILE
     args = ['--disable-blink-features=AutomationControlled', '--no-first-run', '--no-default-browser-check',
             # cửa sổ nằm ngoài màn hình / bị che vẫn chạy đủ tốc độ (Chrome mặc định làm chậm tab bị che)
             '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling']
     if not headless: args += ['--window-size=1280,900'] + ([] if show else ['--window-position=-2400,-2400'])
-    kw = dict(user_data_dir=PROFILE, headless=headless, args=args, ignore_default_args=['--enable-automation'],
+    kw = dict(user_data_dir=profile, headless=headless, args=args, ignore_default_args=['--enable-automation'],
               locale='vi-VN', accept_downloads=False)
     if headless: kw['viewport'] = {'width': 1280, 'height': 900}
     else: kw['no_viewport'] = True
-    os.makedirs(PROFILE, exist_ok=True)
+    os.makedirs(profile, exist_ok=True)
     want = os.environ.get('TT_CHANNEL')
     order = [want] if want else ['chrome', 'msedge', 'chromium']
     errs = []
@@ -59,7 +60,7 @@ async def open_ctx(p, headless=False, show=True):
         except Exception as ex:
             m = str(ex)
             if re.search(r'ProcessSingleton|already in use|SingletonLock|profile.*in use', m, re.I):
-                raise Fail('before', 'Cửa sổ Chrome đăng TikTok đang mở (cửa sổ đăng nhập?). Đóng nó rồi thử lại.')
+                raise Fail('before', busy)
             errs.append(f'{ch}: {m.splitlines()[0][:120]}')
     raise Fail('before', 'Không mở được Chrome/Edge: ' + ' | '.join(errs))
 
