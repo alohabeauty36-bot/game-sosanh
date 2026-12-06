@@ -41,6 +41,20 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 - **Đào hầm** (`tunnel` 2 phe, `tunnelXY` 3–4 phe): prop `tunnel` (khung gỗ chống, lòng hầm khoét dần, đống đất lớn dần, xe goòng, loé sáng khi thông; `kind` mountain/ground) ở hai bên ranh giới; mỗi bên 2 thợ `mine`, 2 thợ `carry` bao đất, 1 thợ `dig`; cửa hầm giữ lại các cảnh sau (`persist`); `focus 'mid'` của cảnh đó quay chéo trước cửa hầm (`tunCam`).
 - Thợ lấy từ cuối đám đông người lớn của phe (`jobs[k]` → nhóm `points`), dân số không đổi; khi có thảm họa thì thợ cũng chạy hoảng loạn.
 
+### Làng sống động (mỗi người một việc)
+- `story.js` dựng cho mỗi phe một góc sinh hoạt `village[k]`: bếp lửa nấu nồi (`cookfire`), gốc chẻ củi (`woodblock`), đàn bò (`cows`, chỉ đảo xanh/rừng); các prop này được đặt lại ở mọi cảnh sau và cảnh kết.
+- Trong cảnh "bình thường" (action thuộc `CALM`, không có `merge`, phe hiện ≥ 14 người), một phần dân (tối đa 13, khoảng 35% trừ số thợ) được tách thành nhóm `life`: 1 người `cook` (khuấy nồi), 2 người `eat` quanh bếp (đêm 4 người, và ban đêm chỉ còn nấu + ăn), 3 đứa trẻ `chase` chạy vòng (scale .72), 1 người `chop` củi, 2 người `fish` ngồi câu ở bờ sông (chỉ map sông), 2 người `plant` + đàn gà (nếu có ruộng), 2 người `wander`.
+- Tư thế mới `fish` (ngồi, cần câu `rod` có phao đỏ, giật cần) và `cook` (cầm muôi `ladle` khuấy vòng) trong `computeCrowd`; dụng cụ trong `chibi.js`.
+- Nhà (`home`, `house`, `hutNeat`, `hutMessy`) khoảng một nửa có ống khói nhả khói (`SMOKY` trong `props.js`), ẩn khi đang xây hoặc đổ sập.
+
+### `src/ambient.js` — sự sống nền
+- `buildAmbient(world, centers)` → `{group, update(t, {night, rain})}`: 2 đàn chim bay chữ V (ban ngày, 13 giây một lượt), 7 đám mây trôi (tối lại khi đêm/mưa), tối đa 4 chỗ cá nhảy có vòng nước (sông hoặc biển; không có ở dung nham/không nước), 10 con bướm quanh làng (ban ngày, không ở sa mạc/sao Hỏa/núi lửa/tuyết), 28 đom đóm (đêm, không mưa).
+- `fishJumpTimes(total)` dùng chung cho hình (cá nhảy) và tiếng (`plop`) để khớp nhau.
+
+### Tiếng động theo việc làm
+- `engine.sfxEvents()` sinh nhịp đều theo nhóm đang làm: `hammer` (work), `mine`, `chop`, `shovel` (dig), `saw`; nhóm sinh hoạt `life` nhỏ tiếng hơn (g .4, thưa hơn 2,2 lần); thêm `build` khi công trình mọc lên, `cart` khi đào hầm, `chirp` (chim hót, cảnh ngày), `plop` (cá nhảy), `moo` (bò).
+- Hai bản tổng hợp giống nhau: `src/audio.js` (xem trước trong trình duyệt) và `tools/audio.py` (xuất MP4, có `WCACHE`); mỗi event có hệ số âm lượng `g`.
+
 ### Kịch tính & kết mở
 - `DIRECTOR` (`src/prompt.js`) có 8 nguyên tắc; 6 = **lao động như ngoài đời**, 7 = **kịch tính tăng dần** (mức cược tăng mỗi cảnh, xung đột thật, khoảnh khắc "tưởng thua chắc", đồng hồ đếm ngược, câu treo), 8 = **kết mở** (không chốt thắng thua, không giảng đạo lý, dừng ở lưỡng nan/cú lật chưa giải; câu hỏi không có đáp án hiển nhiên, rủ người xem nói lý do). Khung thời gian: mở vòng ~cảnh 3–4, tưởng thua ~60%, cú lật ~75–85%, cảnh cuối mood "tense". `EXAMPLE` viết theo đúng tinh thần đó. Đạo diễn duyệt chấm thêm `drama`.
 - `ending.mood`: `open` (prompt mặc định) → cảnh kết nhãn "BẠN QUYẾT ĐỊNH", không pháo hoa, nhạc `tense`, đám đông `think`/`point` mặt `shock`, máy đẩy vào, chữ "Chọn & nói VÌ SAO"; `celebrate` (kịch bản cũ chưa có `mood`) → như trước (pháo hoa, nhảy múa, máy kéo ra).

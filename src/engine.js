@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildWorld } from './world.js';
+import { buildAmbient, fishJumpTimes } from './ambient.js';
 import { Crowd } from './chibi.js';
 import { makeProp } from './props.js';
 import { drawHUD, W, H } from './hud.js';
@@ -23,7 +24,9 @@ export class Engine {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(50, W / H, .1, 900);
     this.world = buildWorld(scn.world);
-    this.scene.add(this.world.group);
+    // sự sống nền (chim, mây, cá, bướm, đom đóm) quanh các làng — tâm vùng các phe lấy từ vòng 'clear' lớn của kịch bản
+    this.ambient = buildAmbient(this.world, (scn.world.clear || []).filter(c => c[2] >= 12).map(c => [c[0], c[1] + 4]));
+    this.scene.add(this.world.group); this.scene.add(this.ambient.group);
     this.hemi = new THREE.HemisphereLight('#ffffff', '#6b8f5a', 1);
     this.sun = new THREE.DirectionalLight('#ffffff', 1.2); this.sun.position.set(-30, 50, 25);
     this.scene.add(this.hemi, this.sun);
@@ -121,6 +124,15 @@ export class Engine {
           case 'plant': { // ngồi xổm cấy / trồng cây, tay chạm đất
             const a = Math.sin(tt * 3.2);
             pose.sit = .55; pose.lean = .32; pose.nod = .35; pose.hR = [.2, .16 + Math.max(0, a) * .16, .48]; pose.hL = [-.2, .24 + Math.max(0, -a) * .14, .44]; break; }
+          case 'fish': { // ngồi câu cá bên bờ, cần nhấp nhẹ, thỉnh thoảng giật cần
+            const jerk = Math.max(0, Math.sin(tt * .9) - .93) * 9;
+            pose.sit = 1; pose.bob = Math.sin(tt * 1.5) * .015; pose.blink = (tt % 3.4) < .12;
+            pose.tool = 'rod'; pose.toolPos = [.16, .42, .26]; pose.toolRot = [1.0 - jerk * .25 + Math.sin(tt * 1.7) * .04, 0, 0];
+            pose.hR = [.16, .42, .26]; pose.hL = [-.04, .36, .2]; if (jerk > .1) { pose.mouth = 2; pose.expr = 'happy'; } break; }
+          case 'cook': { // khuấy nồi
+            const a = tt * 3.6;
+            pose.tool = 'ladle'; pose.toolPos = [.12 + Math.cos(a) * .1, .78, .5 + Math.sin(a) * .1]; pose.toolRot = [.25, 0, 0];
+            pose.hR = [.12 + Math.cos(a) * .1, .78, .5 + Math.sin(a) * .1]; pose.lean = .12; pose.nod = .25; pose.happy = true; break; }
           case 'carry': { // khuân vác: đi tới chỗ làm (vác đồ trên đầu) rồi quay về lấy tiếp (tay không)
             const to = G.carry?.to; const tx = to ? to[0] + (hash(gi, 21) - .5) * 1.2 : x, tz = to ? to[1] + (hash(gi, 22) - .5) * 1.2 : z - 3;
             const dist = Math.max(1, Math.hypot(tx - x, tz - z)), per = dist / 1.6 + 1.2, c = ((tt + seed * 7) / per) % 2;
@@ -212,6 +224,7 @@ export class Engine {
     const rainFx = (scene.fx || []).find(f => f.type === 'rain');
     const rainOn = rainFx && tau >= rainFx.at[0] && tau < rainFx.at[1];
     this.rain.visible = !!rainOn;
+    this.ambient.update(t, { night, rain: !!rainOn });
     if (rainOn) {
       const p = this.rain.geometry.attributes.position.array; const c = this.camera.position; const lk = k.look;
       for (let i = 0; i < this.rainN; i++) {
@@ -288,7 +301,9 @@ export class Engine {
       }
       if (s.index > 0 && !s.noFlash) ev.push({ t: s.start, type: 'whoosh' }, { t: s.start + .08, type: 'slam' });
       for (const p of s.props || []) {
-        if ((p.at || 0) > 0 && !p.silent) ev.push({ t: s.start + p.at, type: p.build ? 'build' : 'pop' });
+        if ((p.at || 0) > 0 && !p.silent) ev.push({ t: s.start + p.at, type: p.build || p.construct ? 'build' : 'pop' });
+        if (p.type === 'tunnel' && p.opts.digFrom >= 0) for (let x = p.opts.digFrom + .4; x < p.opts.digTo; x += 1.6) ev.push({ t: s.start + x, type: 'cart' });
+        if (p.type === 'cows' && s.index % 2 === 1) ev.push({ t: s.start + 1.2 + hash(s.index, 4) * (s.dur - 2.5), type: 'moo' });
         if (p.collapseAt != null) ev.push({ t: s.start + p.collapseAt, type: 'crash' });
         if (p.opts?.collapseAt != null) ev.push({ t: s.start + p.opts.collapseAt, type: 'crash' });
         if (p.opts?.flyAt != null) ev.push({ t: s.start + p.opts.flyAt, type: 'whoosh' });
@@ -309,7 +324,20 @@ export class Engine {
       for (const f of s.fx || []) { if (f.type === 'lightning') f.times.forEach(lt => ev.push({ t: s.start + lt, type: 'thunder' })); if (f.type === 'rain') ev.push({ t: s.start + f.at[0], type: 'rain', dur: f.at[1] - f.at[0] }); }
       for (const bt of s.big || []) bt.lines.forEach(l => ev.push({ t: s.start + bt.at[0] + (l.delay || 0), type: 'pop' }));
       for (const G of s.groups || []) if (G.drop) ev.push({ t: s.start + G.drop[0] + .9, type: 'boing' });
+      // 🔨 tiếng lao động theo nhịp động tác: mỗi loại việc một nhịp; nhiều nhóm cùng việc thì thêm nhịp lệch cho dày
+      const WORK = { work: ['hammer', .42], mine: ['mine', .8], chop: ['chop', .59], dig: ['shovel', .68], saw: ['saw', .35] };
+      const tracks = {};
+      for (const G of s.groups || []) { const w = WORK[G.action]; if (!w) continue; const end = G.action2 ? Math.min(s.dur, G.switchAt ?? s.dur) : s.dur; (tracks[G.action] ||= []).push([end, !!G.life]); }
+      for (const [a, ends] of Object.entries(tracks)) {
+        const main = ends.filter(e => !e[1]), quiet = !main.length;   // chỉ có việc thường ngày (vd 1 người chẻ củi) → nhỏ và thưa
+        const [type, per0] = WORK[a], per = quiet ? per0 * 2.2 : per0, end = Math.max(...ends.map(e => e[0])) - .15, layers = main.length >= 3 ? 2 : 1;
+        for (let l = 0; l < layers; l++) for (let x = .3 + l * per * .5 + hash(s.index, 7 + l) * .2; x < end; x += per * (.92 + hash(Math.round(x * 100), 3) * .16)) ev.push({ t: s.start + x, type, g: quiet ? .4 : l ? .55 : 1 });
+      }
+      // 🐦 chim hót ban ngày
+      const tod = typeof s.tod === 'string' ? s.tod : s.tod?.from;
+      if (s.index > 1 && (tod === 'day' || tod === 'sunset') && !(s.fx || []).some(f => f.type === 'rain')) for (let i = 0; i < 2; i++) ev.push({ t: s.start + .8 + hash(s.index, 11 + i) * (s.dur - 1.6), type: 'chirp', seed: s.index * 3 + i });
     }
+    if (!this.world.pal.noWater && !this.world.pal.lava) fishJumpTimes(this.duration || 63).forEach((ft, i) => { if (i % 2 === 0) ev.push({ t: ft, type: 'plop' }); });   // cá rơi xuống nước (src/ambient.js)
     // dedupe pops closer than 70ms
     ev.sort((a, b) => a.t - b.t); const out = [];
     for (const e of ev) { const last = out.filter(o => o.type === e.type).at(-1); if (last && e.t - last.t < .07) continue; out.push(e); }
