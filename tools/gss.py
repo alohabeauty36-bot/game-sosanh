@@ -894,6 +894,9 @@ def pipe_view():
 def pipe_step_action(act):
     """🧪 Gỡ rối bước đang chạy: take = lấy câu trả lời ChatGPT đang có; abort = huỷ bước (ChatGPT / xuất video / đăng TikTok)."""
     ctrl = os.path.join(RT, 'chatgpt-lenh.txt'); done = []
+    if act == 'dump':
+        if CG.get('state') != 'ask': raise RuntimeError('ChatGPT không chạy bước nào lúc này.')
+        open(ctrl, 'w', encoding='utf-8').write('dump'); return 'Đang lưu ảnh + HTML trang ChatGPT vào .runtime/chatgpt-loi/ (xem nhật ký).'
     if act == 'take':
         if CG.get('state') != 'ask': raise RuntimeError('ChatGPT không chạy bước nào lúc này.')
         open(ctrl, 'w', encoding='utf-8').write('take'); say('🧪 Bạn bấm "Lấy câu trả lời hiện có" — ChatGPT dừng chờ và lấy phần đã viết.'); return 'Đã gửi lệnh lấy câu trả lời.'
