@@ -221,6 +221,7 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
 .plog div{white-space:pre-wrap;overflow-wrap:anywhere}.plog [data-k=e]{color:#ff9b9b}.plog [data-k=w]{color:#ffd9a8}.plog [data-k=o]{color:#8dffb0}.plog [data-k=p]{color:var(--shell);font-weight:700}
 .plhealth{margin:6px 0 0 34px;font-size:13px;font-weight:700}.plhealth[data-k=g]{color:#8dffb0}.plhealth[data-k=y]{color:#ffd9a8}.plhealth[data-k=r]{color:#ff9b9b}
 .placts{margin:6px 0 0 34px;display:flex;flex-wrap:wrap;gap:6px}
+.agdbg{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}.pllive.agl{max-width:520px;margin-top:8px}
 .pllive{display:block;width:100%;border-radius:12px;border:1px solid var(--line);background:#000;min-height:120px}
 .plfind{min-height:40px;border:2px solid var(--ink);border-radius:10px;padding:2px 10px;flex:1 1 160px;background:#fff;color:var(--ink)}
 .linkbtn{text-decoration:none;display:inline-flex;align-items:center}
@@ -323,6 +324,11 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
   <div class="card tabhost" id="ag-card" hidden>
     <div class="hero">
       <p id="ag-state" class="note" role="status" aria-live="polite" hidden></p>
+      <div id="ag-dbg" class="agdbg" hidden>
+        <p id="ag-health" class="plhealth" style="margin-left:0"></p>
+        <div class="row" style="margin-top:4px"><button id="ag-take" class="btn sm" type="button" title="ChatGPT đã viết xong mà agent vẫn chờ? Lấy luôn phần đã viết">⏭ Lấy câu trả lời ChatGPT hiện có</button><button id="ag-abort" class="btn sm" type="button">⛔ Huỷ bước đang chạy</button><button id="ag-stop" class="btn sm" type="button">⏹ Dừng agent</button><a id="ag-live-a" class="btn sm linkbtn" target="_blank" rel="noopener" hidden>🖥 Xem màn hình ChatGPT</a></div>
+        <a id="ag-live-a2" target="_blank" rel="noopener" hidden><img id="ag-live" class="pllive agl" alt="Ảnh chụp trực tiếp cửa sổ ChatGPT agent đang điều khiển"></a>
+      </div>
       <div class="row"><label class="tog"><input type="checkbox" id="ag-on"> <span>Bật agent tự động mỗi ngày</span></label>
         <label class="divpick">Mỗi ngày <select id="ag-per"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option></select></label>
         <label class="divpick">lúc <input type="time" id="ag-at" class="agtime" aria-label="Giờ agent chạy mỗi ngày"></label></div>

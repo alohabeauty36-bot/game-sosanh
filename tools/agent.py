@@ -34,6 +34,7 @@ STATE_VI = {'proposed': '💡 Đề xuất', 'writing': '✍️ Đang viết', '
 H = {}                                             # hàm của gss.py: say, progress, node, stories, save_story, enqueue, default_voice, voices, root
 LOCK = threading.RLock()
 STATE = {'state': 'idle', 'msg': '', 'started': None}
+CANCEL = threading.Event()                        # ⏹ Dừng agent (trang web) — kiểm tra giữa các bước
 class AgentError(Exception): pass
 
 def setup(**hooks): H.update(hooks)
@@ -393,6 +394,7 @@ def write_story(d, it, stage=None):
         except Exception as ex:
             say(f'  ⚠️ Bước lập prompt kịch bản lỗi ({ex}) — viết thẳng từ ý tưởng.'); S('brief', 'warn', f'Lỗi: {ex} — viết thẳng từ ý tưởng')
     else: S('brief', 'skip', 'Đang tắt' if d['script_brain'] == 'chatgpt' else 'Chỉ dùng khi viết kịch bản bằng ChatGPT')
+    if CANCEL.is_set(): raise AgentError('Đã dừng agent theo yêu cầu.')
     S('write', 'run', f'{brain} đang viết kịch bản JSON…')
     usd = 0; story = None
     for attempt in range(2):
@@ -403,7 +405,7 @@ def write_story(d, it, stage=None):
         step(f'Kịch bản lỗi ({chk.get("error")}) — viết lại…'); S('write', 'run', f'Kịch bản lỗi ({chk.get("error")}) — nhờ {brain} viết lại…'); story = None
     if not story: S('write', 'error', f'{brain} viết kịch bản lỗi 2 lần liền.'); raise AgentError(f'{brain} viết kịch bản lỗi 2 lần liền.')
     S('write', 'ok', f'«{story.get("title", "")}» · {len(story.get("scenes") or [])} cảnh · engine đọc được')
-    if d['review']:
+    if d['review'] and not CANCEL.is_set():
         step('🎬 Đạo diễn duyệt & nâng cấp kịch bản…'); S('review', 'run', f'{brain} đang duyệt & nâng cấp…')
         try:
             better, c = _story_call(d, H['node']('external_review' if d['script_brain'] == 'chatgpt' else 'review', {'story': story, 'bible': d['bible']}), 'Đạo diễn duyệt'); usd += c
@@ -446,7 +448,7 @@ def pipeline(stage, idea=None, cancel=lambda: False, **enq):
     → lưu kịch bản + đưa vào hàng đợi xuất. Báo từng bước qua stage(key, state, msg). Trả về mục ý tưởng trong sổ."""
     with LOCK:
         if STATE['state'] == 'running': raise AgentError('Agent đang chạy một lượt khác — đợi xong rồi thử lại.')
-        STATE.update(state='running', msg='🧪 Chạy thử trọn quy trình…', started=time.time())
+        STATE.update(state='running', msg='🧪 Chạy thử trọn quy trình…', started=time.time()); CANCEL.clear()
     try:
         d = load(); check_can_run(d); now = time.time()
         if idea:
@@ -476,7 +478,7 @@ def run(n=None, propose_only=False, reason='hẹn giờ'):
     """Một lượt agent. Gọi trong luồng riêng; trả về số video đã đưa vào hàng đợi."""
     with LOCK:
         if STATE['state'] == 'running': return 0
-        STATE.update(state='running', msg='Bắt đầu…', started=time.time())
+        STATE.update(state='running', msg='Bắt đầu…', started=time.time()); CANCEL.clear()
     d = load(); n = max(1, min(3, int(n or d['per_day']))); made = 0; usd0 = spent(d); res = {'msg': ''}
     say(f'\n🤖 AGENT ({reason}): {"đề xuất" if propose_only else "làm"} {n} video — ý tưởng: {d["idea_brain"]}, kịch bản: {d["script_brain"]}' + (f' (model {d["model"]})' if needs_key(d) else ''))
     try:
@@ -499,6 +501,7 @@ def run(n=None, propose_only=False, reason='hẹn giờ'):
         if not propose_only:
             for r in chosen:
                 d = load()
+                if CANCEL.is_set(): say('  ⏹ Đã dừng agent theo yêu cầu.'); break
                 if needs_key(d) and spent(d) >= float(d['budget']): say('  ⛔ Chạm giới hạn chi tiêu tháng — dừng.'); break
                 made += make_video(d, r)
             if not chosen: res['msg'] = 'Không còn ý tưởng nào mới sau khi lọc trùng.'
@@ -530,7 +533,7 @@ def make_one(iid):
     """Làm video từ một ý tưởng đề xuất (nút 🎬 trên trang)."""
     with LOCK:
         if STATE['state'] == 'running': return
-        STATE.update(state='running', msg='Bắt đầu…', started=time.time())
+        STATE.update(state='running', msg='Bắt đầu…', started=time.time()); CANCEL.clear()
     try:
         d = load(); it = next((x for x in d['ideas'] if x['id'] == iid), None)
         if not it: return
