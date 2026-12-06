@@ -66,6 +66,7 @@ function stuckTools(s, v) {
   const btn = (t, f, title) => { const b = el('button', 'btn sm', t); b.type = 'button'; if (title) b.title = title; b.onclick = f; acts.append(b); };
   const call = async (action, ask) => { if (ask && !confirm(ask)) return; try { const r = await post('pipeline-step', { action }); note(r.msg || 'Đã gửi lệnh.', 'ok'); setTimeout(refresh, 800); } catch (e) { note('❌ ' + errText(e), 'err'); } };
   if (GPT_STEPS.includes(s.key) && v.cg_busy) btn('⏭ Lấy câu trả lời hiện có', () => call('take'), 'ChatGPT đã viết xong mà máy vẫn chờ? Bấm để lấy luôn phần đã viết');
+  if (GPT_STEPS.includes(s.key) && v.cg_busy) btn('📄 Lưu HTML trang ChatGPT', () => call('dump'), 'Lưu ảnh + HTML trang ChatGPT đang mở vào .runtime/chatgpt-loi/ — gửi file .html cho Claude để chỉnh phần nhận biết');
   if ((GPT_STEPS.includes(s.key) && v.cg_busy) || (s.key === 'export' && v.export_busy) || (s.key === 'post' && v.tt_busy))
     btn('⛔ Huỷ bước này', () => call('abort', `Huỷ bước "${s.label}"? ${s.key === 'brief' || s.key === 'review' ? 'Quy trình vẫn chạy tiếp (bước này không bắt buộc).' : 'Lượt chạy thử sẽ dừng ở bước này.'}`));
   if (acts.childElementCount) out.push(acts);

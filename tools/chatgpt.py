@@ -290,6 +290,25 @@ async def send_message(page, prompt, u0, url0):
     await snap(page)
     raise Fail('send', 'Không gửi được tin nhắn cho ChatGPT (đã thử nút Gửi, Enter, Ctrl+Enter, gửi form) — xem ảnh chụp gỡ rối để biết trang đang hiện gì.')
 
+async def page_code(page):
+    """Chữ của khối mã cuối cùng (có "{") trong khung trò chuyện — đọc thẳng DOM, không phụ thuộc bộ chọn câu trả lời."""
+    try:
+        return await page.evaluate("""() => {
+            const els = [...document.querySelectorAll('main pre, main .cm-content, main [class*="code-block"] code, main code')];
+            for (let i = els.length - 1; i >= 0; i--) { const t = (els[i].textContent || '').trim(); if (t.length > 20 && t.includes('{')) return t; }
+            return ''; }""") or ''
+    except Exception: return ''
+
+async def first_sel(page, key):
+    """Như first() nhưng trả thêm bộ chọn đã khớp (để gỡ rối nhận nhầm nút)."""
+    for s in SEL[key]:
+        loc = page.locator(s)
+        try:
+            for i in range(min(await loc.count(), 5)):
+                if await loc.nth(i).is_visible(): return loc.nth(i), s
+        except Exception: pass
+    return None, None
+
 async def copy_answer(page):
     """Bấm nút Sao chép của khối mã / câu trả lời cuối rồi đọc clipboard (None nếu không được)."""
     try:
@@ -333,55 +352,62 @@ async def do_ask(p, res, prompt, out, show, timeout):
         await type_prompt(page, prompt)
         await send_message(page, prompt, u0, url0)
         step('Đã gửi — chờ ChatGPT viết…')
-        t0 = time.time(); last, t_change, stable, shown, t_diag, t_snap, sel_used, why = '', time.time(), 0, 0, 0, 0, None, ''
+        t0 = time.time(); last, t_change, stable, shown, t_diag, t_snap, sel_used, why, dumped = '', time.time(), 0, 0, 0, 0, None, '', False
         while True:
             await asyncio.sleep(2)
             now = time.time(); el = now - t0
             n, text, code, sel_used = await last_answer(page)
-            has = n > n0 and bool(text)
-            stop = await first(page, 'stop')
-            bar = has and (await count_of(page, DONE_SEL))[0] > a0     # thanh nút (Sao chép, 👍, 🔊, Chia sẻ…) đã hiện dưới câu trả lời
-            if has and text != last: last, t_change, stable = text, now, 0
+            pcode = await page_code(page)                                          # khối mã cuối trên trang (không phụ thuộc bộ chọn câu trả lời)
+            ans = code or pcode or (text if n > n0 else '')
+            has = bool(ans)
+            stop, stop_sel = await first_sel(page, 'stop')
+            bar = (await count_of(page, DONE_SEL))[0] > a0                          # thanh nút (Sao chép · 👍 · 🔊 · Chia sẻ) dưới câu trả lời = viết xong
+            if has and ans != last: last, t_change, stable = ans, now, 0
             idle = now - t_change
             if now - t_snap >= (4 if DEBUG else 10): t_snap = now; await snap(page)
+            if DEBUG and has and not dumped and el > 30: dumped = True; await dump(page, 'dang-viet')   # 1 bản HTML để gỡ rối bộ chọn
             if now - t_diag >= (10 if DEBUG else 30):
                 t_diag = now
-                step(f'🔎 {int(el)}s · câu trả lời: {"có" if has else "chưa"} ({len(text) if has else 0} ký tự{", JSON đủ" if has and json_done(code or text) else ""})'
-                     f' · nút Dừng: {"có" if stop else "không"} · thanh nút dưới câu trả lời: {"có" if bar else "chưa"} · chữ đứng yên {int(idle) if has else "-"}s' + (f' · bộ chọn {sel_used}' if DEBUG and sel_used else ''))
+                step(f'🔎 {int(el)}s · câu trả lời: {"có" if has else "chưa"} ({len(ans)} ký tự{", JSON đủ" if has and json_done(ans) else ""})'
+                     f' · nút Dừng: {"có" if stop else "không"}{f" ({stop_sel})" if DEBUG and stop else ""} · thanh nút dưới câu trả lời: {"có" if bar else "chưa"}'
+                     f' · chữ đứng yên {int(idle) if has else "-"}s' + (f' · câu trả lời theo: {sel_used if n > n0 else ("khối mã trên trang" if pcode else "-")}' if DEBUG else ''))
             cmd = command()
             if cmd == 'abort': raise Fail('abort', 'Bạn đã huỷ bước ChatGPT.')
+            if cmd == 'dump': await dump(page, 'tay')
             if cmd == 'take':
-                if has: why = 'bạn bấm "Lấy câu trả lời hiện có"'; break
+                if has or bar: why = 'bạn bấm "Lấy câu trả lời hiện có"'; break
                 step('⚠️ Chưa có câu trả lời nào để lấy — tiếp tục chờ.')
             try:
                 c = page.get_by_role('button', name=CONTINUE)
                 if not stop and await c.count() and await c.first.is_visible(): step('ChatGPT dừng giữa chừng — bấm "Tiếp tục tạo"…'); await c.first.click(); t_change = now; continue
             except Exception: pass
+            if bar and (has or el > 20) and idle >= 3:                               # tín hiệu chắc nhất — không cần biết nút Dừng
+                if stop: why = 'thanh nút dưới câu trả lời đã hiện (dù vẫn thấy nút Dừng)'
+                break
             if not has:
                 try:
                     body = await page.locator('main').inner_text(timeout=2000)
                     if LIMIT.search(body[-1500:]) and el > 20 and not stop: raise Fail('limit', 'ChatGPT báo lỗi hoặc hết lượt dùng: ' + LIMIT.search(body[-1500:])[0])
                 except Fail: raise
                 except Exception: pass
-                if el > NOANS and not stop:
-                    raise Fail('stall', f'Sau {NOANS // 60} phút không thấy câu trả lời của ChatGPT (có thể giao diện đã đổi hoặc tin nhắn chưa gửi) — xem ảnh chụp gỡ rối.')
-                if el > timeout: raise Fail('stall', f'Quá {timeout // 60} phút chưa có câu trả lời.')
+                if el > NOANS:
+                    raise Fail('stall', f'Sau {NOANS // 60} phút không đọc được câu trả lời của ChatGPT (có thể giao diện đã đổi) — đã lưu ảnh + HTML để gỡ rối.')
                 continue
-            if len(text) - shown > 3000: shown = len(text); step(f'ChatGPT đang viết… {len(text):,} ký tự'.replace(',', '.'))
-            if bar and not stop and idle >= 2: break                               # ChatGPT hiện thanh nút dưới câu trả lời = đã viết xong
+            if len(ans) - shown > 3000: shown = len(ans); step(f'ChatGPT đang viết… {len(ans):,} ký tự'.replace(',', '.'))
             if stop: stable = 0
             else:
                 stable += 1
                 if stable >= 3: break                                               # hết nút Dừng + đứng yên ~6 giây
-            if json_done(code or text) and idle >= 10: why = 'khối JSON đã đủ (nút Dừng vẫn hiện)'; break
+            if json_done(ans) and idle >= 8: why = 'khối JSON đã đủ và đứng yên' + (' (nút Dừng vẫn hiện)' if stop else ''); break
             if idle >= STALL: why = f'chữ đứng yên {STALL // 60} phút'; break
             if el > timeout: why = f'quá {timeout // 60} phút'; break
         if why: step(f'⚠️ Lấy câu trả lời hiện có vì {why}.')
         n, text, code, _ = await last_answer(page)
-        ans = code or text
+        ans = code or await page_code(page) or (text if n > n0 else '')
         if not json_done(ans):   # khối mã kiểu mới (trình soạn mã) có thể không lộ hết chữ → bấm nút Sao chép của câu trả lời
             got = await copy_answer(page)
             if got and len(got) > len(ans) * 0.8: step(f'🔎 Lấy câu trả lời bằng nút Sao chép ({len(got):,} ký tự).'.replace(',', '.')); ans = got
+        if not ans.strip(): raise Fail('read', 'ChatGPT đã viết xong nhưng phần mềm không đọc được câu trả lời (giao diện đổi?) — đã lưu ảnh + HTML để gỡ rối.')
         if LIMIT.search(text[:300]) and '{' not in ans: raise Fail('limit', 'ChatGPT báo: ' + text[:200])
         open(out, 'w', encoding='utf-8').write(ans)
         res.update(ok=True, stage='done', msg=f'ChatGPT trả lời {len(ans)} ký tự' + (f' (lấy sớm: {why})' if why else ''), chars=len(ans), url=page.url)
