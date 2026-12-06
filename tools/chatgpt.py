@@ -178,7 +178,7 @@ async def last_answer(page):
             if not n: continue
             m = loc.nth(n - 1)
             text = (await m.inner_text(timeout=5000)).strip()
-            codes = [((await c.text_content()) or '').strip() for c in await m.locator('pre code, pre').all()]
+            codes = [((await c.text_content()) or '').strip() for c in await m.locator('pre code, pre, .cm-content, [class*="code-block"] code').all()]
             code = max([c for c in codes if '{' in c] or [''], key=len)
             return n, text, code, s
         except Exception: continue
@@ -287,6 +287,25 @@ async def send_message(page, prompt, u0, url0):
     await snap(page)
     raise Fail('send', 'Không gửi được tin nhắn cho ChatGPT (đã thử nút Gửi, Enter, Ctrl+Enter, gửi form) — xem ảnh chụp gỡ rối để biết trang đang hiện gì.')
 
+async def copy_answer(page):
+    """Bấm nút Sao chép của khối mã / câu trả lời cuối rồi đọc clipboard (None nếu không được)."""
+    try:
+        await page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+        for sel in ANSWER_SEL:
+            msgs = page.locator(sel)
+            if not await msgs.count(): continue
+            m = msgs.nth(await msgs.count() - 1)
+            btns = m.locator('button[aria-label*="Copy" i], button[aria-label*="Sao chép" i], button:has-text("Copy code"), button:has-text("Sao chép mã")')
+            if not await btns.count():   # nút Sao chép của cả câu trả lời nằm ngay dưới câu trả lời
+                btns = page.locator('[data-testid="copy-turn-action-button"]')
+            if not await btns.count(): return None
+            await page.evaluate('() => navigator.clipboard.writeText("")')
+            await btns.last.click(timeout=5000); await asyncio.sleep(0.8)
+            t = await page.evaluate('() => navigator.clipboard.readText()')
+            return (t or '').strip() or None
+    except Exception as ex: step(f'🔎 Không lấy được bằng nút Sao chép: {str(ex).splitlines()[0][:100]}')
+    return None
+
 async def do_ask(p, res, prompt, out, show, timeout):
     """Gửi prompt, chờ ChatGPT viết xong. Chống treo:
       - xong khi: hết nút Dừng + chữ đứng yên 6 giây; HOẶC khối JSON đã đủ ngoặc + đứng yên 10 giây (kể cả còn nút Dừng);
@@ -355,6 +374,9 @@ async def do_ask(p, res, prompt, out, show, timeout):
         if why: step(f'⚠️ Lấy câu trả lời hiện có vì {why}.')
         n, text, code, _ = await last_answer(page)
         ans = code or text
+        if not json_done(ans):   # khối mã kiểu mới (trình soạn mã) có thể không lộ hết chữ → bấm nút Sao chép của câu trả lời
+            got = await copy_answer(page)
+            if got and len(got) > len(ans) * 0.8: step(f'🔎 Lấy câu trả lời bằng nút Sao chép ({len(got):,} ký tự).'.replace(',', '.')); ans = got
         if LIMIT.search(text[:300]) and '{' not in ans: raise Fail('limit', 'ChatGPT báo: ' + text[:200])
         open(out, 'w', encoding='utf-8').write(ans)
         res.update(ok=True, stage='done', msg=f'ChatGPT trả lời {len(ans)} ký tự' + (f' (lấy sớm: {why})' if why else ''), chars=len(ans), url=page.url)
