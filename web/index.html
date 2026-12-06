@@ -20,6 +20,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px soli
 </style></head>
 <body>
 <style>
+<style>
 #studio{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:22px;max-width:1240px;margin:0 auto;padding:18px max(3vw,14px) 28px;align-items:start}
 @media(max-width:860px){#studio{grid-template-columns:minmax(0,1fr)}.stage{order:-1}}
 h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0 0 4px;font-weight:800;text-wrap:balance}
@@ -116,14 +117,340 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
 .sch{display:flex;justify-content:space-between;gap:8px}.sch b{color:var(--shell)}.sch span{color:var(--muted);font-size:14px;white-space:nowrap}
 .sc p{margin:2px 0;font-size:15px}.sc p.bub{color:var(--muted)}
 </style>
+<style>
+/* ===== Khung ứng dụng (giao diện kiểu phần mềm thương mại): thanh bên + các màn hình dạng tab ===== */
+:root{--line:rgba(255,255,255,.1);--raise:rgba(255,255,255,.04)}
+#studio.app{display:grid;grid-template-columns:240px minmax(0,1fr);max-width:none;margin:0;padding:0;gap:0;min-height:100vh;align-items:stretch}
+.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:16px;padding:18px 12px;background:rgba(6,9,30,.5);backdrop-filter:blur(10px);border-right:1px solid var(--line);z-index:6}
+.brand{display:flex;gap:10px;align-items:center;padding:2px 8px 8px}
+.logo{flex:none;width:42px;height:42px;display:grid;place-items:center;font-size:24px;background:var(--shell);border:2px solid var(--ink);border-radius:12px;box-shadow:0 3px 0 var(--ink)}
+.brand b{display:block;font-size:19px;line-height:1.1}.brand small{color:var(--muted);font-size:13px}
+.nav{display:flex;flex-direction:column;gap:4px}
+.navbtn{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px 12px;border:0;border-radius:12px;background:transparent;color:var(--muted);font-weight:700;font-size:16px;cursor:pointer;text-align:left}
+.navbtn:hover{background:rgba(255,255,255,.07);color:var(--text)}
+.navbtn[aria-selected=true]{background:var(--shell);color:var(--ink);box-shadow:0 3px 0 var(--ink)}
+.navbtn .ni{width:24px;text-align:center;font-size:18px;flex:none}
+.nb{margin-left:auto;min-width:22px;height:22px;padding:0 7px;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;font-weight:800;display:inline-grid;place-items:center;line-height:1}
+.nb[data-kind=on]{background:#25a865}.nb[data-kind=busy]{background:#3d7dd8}
+.navbtn[aria-selected=true] .nb{box-shadow:0 0 0 2px var(--ink)}
+.sidefoot{margin-top:auto;display:flex;flex-direction:column;gap:6px;padding:0 4px}.sidefoot .badge{font-size:13px;white-space:normal;line-height:1.35;padding:4px 10px;border-radius:10px}
+.content{min-width:0}
+.view{max-width:1300px;margin:0 auto;padding:26px clamp(14px,3vw,36px) 56px}
+.view:not([data-active]){display:none}
+.pagehead{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;margin-bottom:18px}
+.pagehead h1{font-size:clamp(26px,3vw,34px);margin:0}
+.pagehead .lede{margin:4px 0 0;max-width:78ch}
+.studio-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:start}
+.col{display:flex;flex-direction:column;gap:18px;min-width:0}
+.card{border:1px solid var(--line);border-radius:20px;padding:18px 20px;box-shadow:0 14px 34px rgba(0,0,0,.28)}
+.cardhead{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;justify-content:space-between;margin-bottom:10px}.cardhead h2{margin:0}
+.subtabs{display:flex;gap:4px;padding:4px;margin:2px 0 16px;background:rgba(0,0,0,.25);border-radius:14px;overflow-x:auto;scrollbar-width:thin}
+.subtabs button{flex:none;display:inline-flex;gap:6px;align-items:center;min-height:40px;padding:6px 14px;border:0;border-radius:10px;background:transparent;color:var(--muted);font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
+.subtabs button:hover{color:var(--text);background:rgba(255,255,255,.07)}
+.subtabs button[aria-selected=true]{background:#fff;color:var(--ink);box-shadow:0 2px 0 var(--ink)}
+.subtabs .badge{background:var(--shell);color:var(--ink);font-size:12px;padding:0 8px}
+.subtabs .cnt{background:var(--accent);color:#fff;border-radius:999px;font-size:12px;padding:0 7px;min-width:20px;text-align:center}
+.pane:not([data-active]){display:none}
+.pane > h3:first-child,.pane > .row:first-child{margin-top:0}
+.stack{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.hero{background:var(--raise);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:14px}
+.hero > .row:first-child,.hero > p:first-child + .row{margin-top:0}
+.seg{display:inline-flex;gap:2px;padding:3px;background:rgba(0,0,0,.25);border-radius:12px;margin:12px 0 6px}
+.seg button{border:0;background:transparent;color:var(--muted);font:inherit;font-weight:700;font-size:15px;padding:6px 14px;border-radius:9px;min-height:38px;cursor:pointer}
+.seg button[aria-selected=true]{background:#fff;color:var(--ink)}
+details.lib{border:1px solid var(--line);border-radius:14px;padding:4px 12px 8px;background:var(--raise)}
+details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;align-items:center}
+#list{max-height:240px}
+.toolbar .row{margin-top:4px}.toolbar .row:not(:has(:is(button,label):not([hidden]))){display:none}
+#script{max-height:520px}
+.exportbar{position:sticky;bottom:0;z-index:2;margin:14px -20px -18px;padding:12px 20px 16px;background:var(--panel);border-top:1px solid var(--line);border-radius:0 0 20px 20px;box-shadow:0 -10px 24px rgba(0,0,0,.18)}
+.exportbar .row{margin-top:0}.exportbar .row:not(:has(button:not([hidden]))){display:none}
+#job{margin-top:12px}
+.btn{border-width:2px;border-radius:12px;box-shadow:0 2px 0 var(--ink);transition:transform .08s,filter .15s}
+.btn:hover:not(:disabled){filter:brightness(1.06)}.btn:active:not(:disabled){transform:translateY(2px);box-shadow:none}
+.btn.primary{box-shadow:0 3px 0 var(--ink)}
+.badge{border:1px solid var(--line)}
+.muted a{color:var(--shell)}
+.pane h3,.card h3{margin:16px 0 6px;font-size:18px}
+#settings .set{border-top:0;margin-top:0;padding-top:0}
+#settings .set h3{margin-top:0}
+#settings .pane,#metrics-card{max-width:820px}
+#pc-job .qitem,#tt-hist .qitem,#ag-runs .qitem{background:var(--raise);border:1px solid var(--line);border-radius:12px;padding:6px 10px;margin:6px 0}
+.vid{border-bottom:1px solid var(--line)}
+.ttq,.agi{background:var(--raise);border-color:var(--line)}
+@media(max-width:1120px){
+  .studio-grid{grid-template-columns:minmax(0,1fr)}
+  .studio-grid .stage{order:-1;position:static;display:flex;justify-content:center}
+  .studio-grid #view{height:min(68vh,720px);width:auto}
+}
+@media(max-width:860px){
+  #studio.app{grid-template-columns:minmax(0,1fr)}
+  .side{height:auto;flex-direction:row;align-items:center;gap:8px;padding:8px 10px;border-right:0;border-bottom:1px solid var(--line)}
+  .brand{padding:0}.brand div,.sidefoot{display:none}.logo{width:38px;height:38px;font-size:20px}
+  .nav{flex-direction:row;overflow-x:auto;flex:1;scrollbar-width:none}
+  .navbtn{width:auto;flex:none;padding:6px 12px;min-height:40px;font-size:14px}
+  .view{padding:16px 12px 44px}
+  .card{padding:14px}.exportbar{margin:12px -14px -14px;padding:12px 14px 14px}
+  .studio-grid #view{height:min(60vh,560px);width:auto;max-width:100%}
+}
+
+.stage{position:sticky;top:12px}
+.shell{background:var(--shell);border:4px solid var(--ink);border-radius:28px;padding:10px 10px 12px;box-shadow:0 8px 0 var(--ink),0 20px 50px #0008;display:flex;flex-direction:column;gap:10px}
+#view{display:block;height:min(calc(100vh - 150px),860px);min-height:420px;width:auto;max-width:100%;aspect-ratio:9/16;border-radius:18px;border:4px solid var(--ink);background:#000}
+@media(max-width:860px){#view{height:auto;width:100%;min-height:0}.stage{position:static}}
+.ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ctrl .btn{padding:4px 12px}
+#play{width:56px;background:var(--accent);color:#fff}
+#seek{flex:1 1 120px;accent-color:var(--accent);height:44px}
+#time{color:var(--ink);font-weight:800;font-size:14px;white-space:nowrap;min-width:72px;text-align:right}
+</style>
 <div id="offline" role="alert" hidden>⚠️ Phần mềm trên máy đã tắt — bấm đúp file CHAY_GAME để mở lại (xem game vẫn được).</div>
-<main id="studio" hidden>
-  <section>
-    <h1>Game So Sánh — xưởng phim chibi 3D</h1>
-    <p class="lede">Nhập ý tưởng bất kỳ. Claude viết kịch bản hơn 1 phút (63 giây — đủ điều kiện kiếm tiền TikTok), game tự dựng đảo, nhân vật, đạo cụ rồi diễn theo kịch bản.</p>
-    <details class="card" id="settings">
-      <summary><h2>⚙️ Cài đặt</h2><span id="ai-badge" class="badge"></span></summary>
-      <section class="set" aria-labelledby="set-ai">
+<div class="app" id="studio" hidden>
+<aside class="side" aria-label="Điều hướng">
+  <div class="brand"><span class="logo" aria-hidden="true">🎮</span><div><b>Game So Sánh</b><small>Xưởng phim chibi 3D</small></div></div>
+  <nav class="nav" role="tablist" aria-label="Các màn hình" aria-orientation="vertical">
+    <button class="navbtn" role="tab" id="tab-studio" data-tab="studio" aria-controls="view-studio" aria-selected="false"><span class="ni" aria-hidden="true">🎬</span><span class="nl">Xưởng phim</span><span class="nb" id="badge-studio" hidden></span></button>
+    <button class="navbtn" role="tab" id="tab-agent" data-tab="agent" aria-controls="view-agent" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">🤖</span><span class="nl">Agent tự động</span><span class="nb" id="badge-agent" hidden></span></button>
+    <button class="navbtn" role="tab" id="tab-videos" data-tab="videos" aria-controls="view-videos" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">🎞</span><span class="nl">Video &amp; xuất</span><span class="nb" id="badge-videos" hidden></span></button>
+    <button class="navbtn" role="tab" id="tab-tiktok" data-tab="tiktok" aria-controls="view-tiktok" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">📤</span><span class="nl">Đăng TikTok</span><span class="nb" id="badge-tiktok" hidden></span></button>
+    <button class="navbtn" role="tab" id="tab-metrics" data-tab="metrics" aria-controls="view-metrics" aria-selected="false"><span class="ni" aria-hidden="true">📈</span><span class="nl">Số liệu kênh</span><span class="nb" id="badge-metrics" hidden></span></button>
+    <button class="navbtn" role="tab" id="tab-settings" data-tab="settings" aria-controls="view-settings" aria-selected="false"><span class="ni" aria-hidden="true">⚙️</span><span class="nl">Cài đặt</span><span class="nb" id="badge-settings" hidden></span></button>
+  </nav>
+  <div class="sidefoot">
+    <span id="ai-badge" class="badge"></span>
+    <span id="pc-badge" class="badge" hidden>🖥 Máy: đang kết nối…</span>
+  </div>
+</aside>
+<main class="content">
+<section class="view" id="view-studio" role="tabpanel" aria-labelledby="tab-studio" data-view="studio">
+  <header class="pagehead"><div><h1>Xưởng phim</h1><p class="lede">Nhập ý tưởng bất kỳ. Claude viết kịch bản hơn 1 phút (63 giây — đủ điều kiện kiếm tiền TikTok), game tự dựng đảo, nhân vật, đạo cụ rồi diễn theo kịch bản.</p></div></header>
+  <div class="studio-grid">
+    <div class="col">
+      <div class="card tabhost" id="create-card">
+        <div class="cardhead"><h2>✍️ Tạo kịch bản mới</h2></div>
+        <div class="subtabs" role="tablist" data-group="create" aria-label="Mục con"><button role="tab" data-sub="one" aria-selected="false">✨ Một ý tưởng</button><button role="tab" data-sub="batch" aria-selected="false">📚 Hàng loạt</button><button role="tab" data-sub="cmt" aria-selected="false">💬 Từ bình luận</button><button role="tab" data-sub="bible" aria-selected="false">🎨 Nhân vật kênh <span class="badge" id="bible-badge" hidden>đang dùng</span></button></div>
+        <div class="pane" data-pane="one">
+          <label for="idea" class="label" style="margin-top:0;display:block">Ý tưởng của bạn</label>
+      <textarea id="idea" placeholder="Ví dụ: 50 bác sĩ vs 50 kỹ sư bị kẹt trên đảo hoang. 1 năm sau bên nào sống sót tốt hơn?"></textarea>
+      <div class="chips idea-chips" aria-label="Ý tưởng gợi ý">
+        <button class="chip">100 người lười vs 100 người chăm chỉ trên đảo hoang, 1 năm sau ai giàu hơn?</button>
+        <button class="chip">50 đầu bếp vs 50 nông dân chia đôi hòn đảo, 30 ngày sau bên nào no hơn?</button>
+        <button class="chip">1 thiên tài vs 100 người bình thường, 10 năm sau ai xây được thành phố?</button>
+      </div>
+      <div class="row"><button id="gen" class="btn primary">✨ Viết kịch bản &amp; chơi</button><label class="tog"><input type="checkbox" id="simulate"> 🎲 Mô phỏng 1.000 lần trước</label><label class="tog"><input type="checkbox" id="review"> 🎬 Đạo diễn duyệt &amp; nâng cấp</label></div>
+      <details class="more" id="free-box"><summary>🆓 Không dùng API? Viết qua ChatGPT bằng cách chép / dán</summary>
+        <ol class="free-steps">
+          <li>Nhập ý tưởng ở trên rồi bấm <b>📋 Chép prompt</b>.</li>
+          <li>Mở ChatGPT (hoặc Gemini…), dán vào ô chat rồi gửi.</li>
+          <li>Bấm <b>Copy code</b> ở khối JSON ChatGPT trả về, dán vào ô dưới đây, bấm <b>📥 Nhập kịch bản</b>.</li>
+        </ol>
+        <p class="note">Có tích <b>🎲 Mô phỏng 1.000 lần</b>: làm 2 lượt — lượt 1 ChatGPT chấm điểm các phe, dán về là máy tự mô phỏng 1.000 lần (miễn phí) và chép sẵn prompt lượt 2 để ChatGPT viết kịch bản theo kết quả.</p>
+        <div id="p-sim" class="simcard" hidden><span id="p-sim-text"></span> <button id="p-sim-cancel" class="btn" type="button">✖ Huỷ</button></div>
+        <div class="row"><button id="p-copy" class="btn primary" type="button">📋 Chép prompt viết kịch bản</button><a class="btn linkbtn" href="https://chatgpt.com/" target="_blank" rel="noopener">↗ Mở ChatGPT</a></div>
+        <textarea id="p-text" readonly hidden aria-label="Prompt để chép"></textarea>
+        <textarea id="p-paste" placeholder="Dán câu trả lời của ChatGPT vào đây (cả khối ```json … ``` cũng được)…" aria-label="Câu trả lời của ChatGPT"></textarea>
+        <div class="row"><button id="p-import" class="btn primary" type="button">📥 Nhập kịch bản &amp; chơi</button><button id="p-review" class="btn" type="button" title="Gửi kịch bản đang mở cho ChatGPT chấm điểm và viết lại hay hơn">🎬 Chép prompt đạo diễn duyệt</button></div>
+        <p class="note" id="p-note" role="status" aria-live="polite">Cách này không dùng API key. Mẹo: chọn ⚙️ Cài đặt → <b>🆓 ChatGPT</b> để mọi nút AI (✨ viết, 🎬 đạo diễn, 📚 hàng loạt, 💬 bình luận, 🧠 bài học, 🇬🇧 tiếng Anh) đều dùng ChatGPT.</p>
+      </details>
+        </div>
+        <div class="pane" data-pane="batch">
+          <p class="muted">Mỗi dòng một ý tưởng — Claude viết lần lượt, kịch bản nằm trong 📚 Thư viện bên dưới.</p>
+        <textarea id="batch" placeholder="Mỗi dòng một ý tưởng (tối đa 10)…"></textarea>
+        <div class="row"><button id="batch-go" class="btn">📚 Viết tất cả kịch bản</button></div>
+        </div>
+        <div class="pane" data-pane="cmt">
+          <p class="muted">Dán bình luận TikTok — Claude chọn ra các ý tưởng đáng làm, bấm vào ý tưởng để đưa lên ô ✨ Một ý tưởng.</p>
+        <textarea id="comments" placeholder="Dán bình luận TikTok vào đây (copy cả tên @người bình luận)…"></textarea>
+        <div class="row"><button id="c-go" class="btn">💡 Lọc ý tưởng hay</button></div>
+        <div id="picked" class="chips"></div>
+        </div>
+        <div class="pane" data-pane="bible" id="bible-box">
+        <p class="muted">Mô tả một lần, Claude giữ nguyên ở mọi kịch bản và mọi prompt AI (ngoại hình, màu áo, phụ kiện, tính cách, phong cách hình, bối cảnh). Tự lưu trên máy này.</p>
+        <textarea id="bible" placeholder="Ví dụ: Phong cách chibi 3D kiểu Pixar, màu tươi. Nhân vật chính 'Bé Lười': áo vàng, mũ lưỡi trai đỏ, hay ngáp. 'Anh Chăm': áo xanh lá, băng đô trắng, lúc nào cũng cầm búa. Bối cảnh: đảo nhiệt đới, sông xanh chia đôi…"></textarea>
+        </div>
+      <p id="status" role="status" aria-live="polite"></p>
+      </div>
+      <div class="card tabhost" id="script-card">
+        <div class="cardhead"><h2>🎬 Kịch bản</h2><span class="muted" style="margin:0">Chọn trong thư viện để xem game diễn</span></div>
+        <details class="lib" open><summary>📚 Thư viện kịch bản</summary><div id="list"></div></details>
+        <div class="seg" id="sb-seg" role="tablist" aria-label="Kiểu xem" hidden><button id="sb-off" role="tab" aria-selected="true">📜 Kịch bản</button><button id="sb-toggle" role="tab" aria-selected="false">🎞 Bảng phân cảnh</button></div>
+        <div class="toolbar" aria-label="Công cụ kịch bản"><div class="row"><button id="variant" class="btn" hidden>🔀 Hook</button><button id="english" class="btn" hidden>🇬🇧 Bản tiếng Anh</button><button id="copy" class="btn" hidden>📋 Chép kịch bản JSON</button><label id="div-pick" class="divpick" hidden>Ranh giới <select id="div-sel"><option value="river">🌊 Sông</option><option value="fence">🪵 Hàng rào</option><option value="mountains">⛰ Dãy núi</option><option value="wall">🏯 Tường thành</option></select></label><button id="remap" class="btn" hidden title="Giữ nguyên kịch bản, dựng bản đồ khác (đảo, sông, đồi, rừng)">🗺 Bản đồ khác</button><button id="direct" class="btn" hidden>🎬 Đạo diễn nâng cấp</button></div></div>
+        <div id="script"></div>
+      <div id="sb-wrap" hidden>
+        <div class="row"><button id="sb-copy" class="btn">📋 Chép bảng (Markdown)</button><button id="sb-csv" class="btn">⬇ Tải CSV (Excel/Sheets)</button></div>
+        <div id="sb" class="sbwrap"></div>
+      </div>
+      <div id="variety" class="variety" role="status" aria-live="polite" hidden></div>
+        <div class="exportbar"><div class="row"><button id="export-vn" class="btn primary" hidden>🎬 Xuất MP4 — giọng VieNeu</button><button id="export-tam" class="btn" hidden>🎬 Xuất nhanh (giọng tạm)</button><button id="export-ab" class="btn" hidden>🔀 Xuất tất cả hook (A/B)</button></div></div>
+      <div id="job" role="status" aria-live="polite" hidden><span id="job-text"></span> <button id="job-open" class="btn" hidden>📂 Mở thư mục video</button></div>
+      </div>
+    </div>
+  <section class="stage" aria-label="Màn hình game">
+    <div class="shell">
+      <canvas id="view" width="1080" height="1920"></canvas>
+      <div class="ctrl"><button id="play" class="btn" aria-label="Phát">▶</button><input id="seek" type="range" min="0" step="0.01" value="0" aria-label="Tua"><span id="time">0s</span></div>
+      <div class="ctrl"><button id="voice" class="btn" aria-pressed="true">🔊 Giọng đọc</button><button id="rec" class="btn">⏺ Quay video</button></div>
+    </div>
+  </section>
+  </div>
+</section>
+
+<section class="view" id="view-agent" role="tabpanel" aria-labelledby="tab-agent" data-view="agent" data-local hidden>
+  <header class="pagehead"><div><h1>🤖 Agent tự làm video</h1><p class="lede">Mỗi ngày tự tìm ý tưởng dễ viral, loại ý tưởng trùng với video cũ, viết kịch bản như đạo diễn 3D, xuất MP4 giọng VieNeu rồi đưa vào hàng chờ đăng TikTok. Chỉ cần để phần mềm chạy.</p></div></header>
+  <div class="card tabhost" id="ag-card" hidden>
+    <div class="hero">
+      <p id="ag-state" class="note" role="status" aria-live="polite" hidden></p>
+      <div class="row"><label class="tog"><input type="checkbox" id="ag-on"> <span>Bật agent tự động mỗi ngày</span></label>
+        <label class="divpick">Mỗi ngày <select id="ag-per"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option></select></label>
+        <label class="divpick">lúc <input type="time" id="ag-at" class="agtime" aria-label="Giờ agent chạy mỗi ngày"></label></div>
+      <div id="ag-plan"></div>
+      <div class="row"><button id="ag-run" class="btn primary" type="button">▶ Làm video ngay</button><button id="ag-propose" class="btn" type="button">💡 Chỉ đề xuất ý tưởng</button></div>
+      <p class="note" id="ag-note" role="status" aria-live="polite"></p>
+      <p class="muted" id="ag-spent" style="font-size:14px"></p>
+    </div>
+    <div class="subtabs" role="tablist" data-group="agent" aria-label="Mục con"><button role="tab" data-sub="ideas" aria-selected="false">💡 Ý tưởng</button><button role="tab" data-sub="runs" aria-selected="false">🕘 Các lượt chạy</button><button role="tab" data-sub="brain" aria-selected="false">🧠 Bộ não &amp; tài khoản</button><button role="tab" data-sub="dir" aria-selected="false">🧭 Định hướng</button><button role="tab" data-sub="opt" aria-selected="false">⚙️ Tuỳ chọn</button></div>
+    <div class="pane" data-pane="ideas">
+      <p class="muted">Ý tưởng 🔥 điểm cao nhất được làm video; các ý tưởng còn lại giữ ở đây — bấm 🎬 để làm, hoặc ✖ để bỏ. Ý tưởng trùng với video cũ bị loại tự động.</p>
+      <div id="ag-ideas"></div>
+    </div>
+    <div class="pane" data-pane="runs">
+      <div id="ag-runs"></div>
+    </div>
+    <div class="pane" data-pane="brain">
+      <div class="row" style="margin-top:0"><label class="divpick">Tìm ý tưởng bằng <select id="ag-ib"></select></label>
+        <label class="divpick">Viết kịch bản bằng <select id="ag-sb"></select></label></div>
+      <div id="ag-cg-box">
+        <div class="row"><span id="ag-cg" class="badge">…</span><button id="ag-cg-login" class="btn" type="button">🔑 Đăng nhập ChatGPT</button><button id="ag-cg-check" class="btn" type="button">↻ Kiểm tra</button></div>
+        <p id="ag-cg-state" class="note" role="status" aria-live="polite" hidden></p>
+        <details class="how"><summary>Agent dùng ChatGPT Plus thế nào?</summary>
+          <p class="muted">Tới lượt viết, máy tự mở một cửa sổ Chrome vào chatgpt.com (chat mới), dán đúng prompt đạo diễn của phần mềm, bấm Gửi, chờ ChatGPT viết xong (tự bấm "Tiếp tục tạo" nếu bị ngắt), lấy khối JSON về rồi làm video tiếp — giống bạn tự chép/dán, nhưng không cần ngồi canh. Chrome dùng hồ sơ riêng (<code>.runtime/chatgpt-chrome</code>): lần đầu bấm <b>🔑 Đăng nhập ChatGPT</b> và đăng nhập tài khoản Plus trong cửa sổ đó, các lần sau tự nhớ; Chrome thường của bạn không bị đụng tới. Lưu ý: điều khoản của OpenAI không cho phép lấy câu trả lời bằng công cụ tự động, nên tài khoản có thể bị hỏi xác minh hoặc hạn chế — mỗi ngày vài kịch bản thì rủi ro thấp, nhưng bạn tự cân nhắc. Gặp màn hình "bạn có phải người không", bấm 🔑 và xác minh trong cửa sổ.</p>
+        </details>
+      </div>
+      <h3>🔑 API key Claude</h3>
+      <div id="ag-key-box">
+      <div class="row"><span id="ag-key" class="badge">…</span><button id="ag-key-clear" class="btn sm" type="button" hidden>Xoá key</button></div>
+      <div class="keyrow field" style="margin-top:8px"><input id="ag-key-in" type="password" autocomplete="off" placeholder="Dán API key Claude (sk-ant-…) — để trống = dùng key ở ⚙️ Cài đặt" aria-label="API key Claude cho agent"><button id="ag-key-save" class="btn" type="button">💾 Lưu key</button></div>
+      <details class="how"><summary>Vì sao agent cần API key, tốn bao nhiêu?</summary>
+        <p class="muted">Agent chạy cả khi bạn không mở trang (lúc 1–2 giờ sáng), nên nó gọi thẳng Claude API bằng key lưu trên máy này (thư mục <code>.runtime/agent</code>, không gửi đi đâu ngoài api.anthropic.com). Ước tính với Claude Sonnet 5.5: tìm ý tưởng có tra mạng ≈ $0,05–0,07/ngày; mỗi kịch bản ≈ $0,13, thêm bước đạo diễn duyệt ≈ $0,25. Làm 2 video/ngày ≈ $0,55/ngày ≈ $17/tháng (Haiku rẻ hơn ~20 lần nhưng kịch bản đơn giản hơn). Tìm ý tưởng bằng Claude + viết kịch bản bằng ChatGPT chỉ tốn ≈ $2/tháng; dùng ChatGPT cho cả hai bước thì không cần key. Có giới hạn chi tiêu theo tháng — chạm giới hạn thì agent tự dừng.</p>
+      </details>
+      </div>
+    </div>
+    <div class="pane" data-pane="dir">
+        <label class="muted" for="ag-dir">Chủ đề bạn muốn agent ưu tiên (để trống = tự do theo xu hướng):</label>
+        <textarea id="ag-dir" placeholder="vd: ưu tiên chủ đề học sinh, tiền bạc, nghề nghiệp; thỉnh thoảng làm series Toán vs Lý; dịp Tết làm chủ đề Tết"></textarea>
+        <label class="muted" for="ag-avoid">Không muốn làm:</label>
+        <textarea id="ag-avoid" placeholder="vd: không làm chủ đề yêu đương, không quá nhiều thảm họa"></textarea>
+        <p class="muted" style="font-size:14px">Agent cũng tự dùng 🎨 Nhân vật cố định của kênh và 🧠 Bài học từ số liệu bạn đã nhập trên trang.</p>
+    </div>
+    <div class="pane stack" data-pane="opt">
+        <label class="divpick">Model Claude <select id="ag-model"></select></label>
+        <label class="divpick">Giọng đọc <select id="ag-voice"></select></label>
+        <label class="tog"><input type="checkbox" id="ag-research"> Tra xu hướng trên mạng trước khi nghĩ ý tưởng (~$0,05/lần)</label>
+        <label class="tog"><input type="checkbox" id="ag-review"> 🎬 Đạo diễn duyệt &amp; nâng cấp từng kịch bản (hay hơn, tốn gấp đôi)</label>
+        <label class="tog"><input type="checkbox" id="ag-post"> Video làm xong tự vào hàng chờ 📤 đăng TikTok</label>
+        <label class="tog"><input type="checkbox" id="ag-cg-show"> Hiện cửa sổ ChatGPT khi agent làm việc (mặc định chạy khuất)</label>
+        <label class="divpick">Giới hạn chi tiêu mỗi tháng (USD) <input type="number" id="ag-budget" class="agtime" min="0" max="1000" step="1"></label>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="view-videos" role="tabpanel" aria-labelledby="tab-videos" data-view="videos" data-local hidden>
+  <header class="pagehead"><div><h1>🎞 Video &amp; xuất</h1><p class="lede">Video được làm trên máy này, lần lượt theo hàng đợi. Có thể đóng tab trong lúc chờ — mở lại trang là thấy tiến độ.</p></div></header>
+  <div class="card tabhost" id="pc-card" hidden>
+    <div class="subtabs" role="tablist" data-group="videos" aria-label="Mục con"><button role="tab" data-sub="done" aria-selected="false">🎞 Video đã xuất</button><button role="tab" data-sub="queue" aria-selected="false">⏳ Hàng đợi</button><button role="tab" data-sub="batch" aria-selected="false">📚 Xuất nhiều video</button><button role="tab" data-sub="sw" aria-selected="false">🛠 Phần mềm &amp; nhật ký</button></div>
+    <div class="pane" data-pane="done">
+      <div id="vids"></div>
+      <div class="row"><button id="vids-manual" class="btn" type="button" title="Gỡ các video đã tích chọn khỏi hàng chờ tự động đăng và không tự thêm lại">✋ Video đã chọn: tôi đã đăng tay</button></div>
+      <div class="row"><input id="long-name" type="text" placeholder="Tên bản YouTube, vd: Tuyển tập 1" aria-label="Tên bản YouTube"><button id="long-go" class="btn">📺 Ghép video đã chọn thành bản YouTube 16:9</button></div>
+    </div>
+    <div class="pane" data-pane="queue">
+      <div id="pc-job" aria-live="polite"></div>
+      <div class="row"><button id="q-clear" class="btn" hidden>🗑 Xoá các video đang chờ</button></div>
+    </div>
+    <div class="pane" data-pane="batch" id="pc-batch">
+        <p class="muted">Chọn các kịch bản, máy sẽ xuất lần lượt (mỗi video khoảng 5–15 phút).</p>
+        <div class="row" style="margin-top:0"><button id="b-all" class="btn" type="button">Chọn tất cả</button><button id="b-none" class="btn" type="button">Bỏ chọn</button></div>
+        <div id="batch-list" class="checks"></div>
+        <div class="row"><label class="tog"><input type="radio" name="bkind" value="vieneu" checked> Giọng VieNeu: <b id="bvoice"></b></label><label class="tog"><input type="radio" name="bkind" value="tam"> Giọng tạm (nhanh)</label></div>
+        <div class="row"><button id="batch-export" class="btn primary" type="button">🎬 Thêm vào hàng đợi</button></div>
+    </div>
+    <div class="pane" data-pane="sw">
+      <div class="row" style="margin-top:0"><button id="pc-open" class="btn">📂 Mở thư mục video</button><button id="pc-update" class="btn">⬆️ Cập nhật từ GitHub</button><button id="pc-setup" class="btn">🔧 Kiểm tra / cài lại</button><button id="pc-quit" class="btn">⏻ Tắt phần mềm</button><a id="pc-logpage" class="btn" href="/web/nhat-ky.html" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">📜 Xem nhật ký</a></div>
+      <p class="note" id="pc-note" role="status" aria-live="polite"></p>
+      <details class="more" id="pc-logbox"><summary>📜 Nhật ký</summary><p class="muted"><a href="/web/nhat-ky.html" target="_blank" rel="noopener" style="color:var(--shell);font-weight:700">↗ Mở trang nhật ký đầy đủ</a> — theo dõi trực tiếp, lọc lỗi, tìm kiếm, tải về.</p><pre id="pc-log"></pre></details>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="view-tiktok" role="tabpanel" aria-labelledby="tab-tiktok" data-view="tiktok" data-local hidden>
+  <header class="pagehead"><div><h1>📤 Tự động đăng TikTok</h1><p class="lede">Tới giờ vàng, máy tự mở Chrome, tải video đầu hàng chờ lên TikTok Studio, điền chú thích + hashtag rồi bấm Đăng — giống hệt bạn tự làm. Phần mềm phải đang chạy (đóng tab được, máy không được tắt).</p></div></header>
+  <div class="card tabhost" id="tt-card" hidden>
+    <div class="hero">
+      <div class="row" style="margin-top:0"><span id="tt-acc" class="badge">…</span><button id="tt-login" class="btn" type="button">🔑 Đăng nhập TikTok</button><button id="tt-check" class="btn" type="button">↻ Kiểm tra</button></div>
+      <details class="how"><summary>Vì sao phải đăng nhập lại trong một cửa sổ Chrome riêng?</summary>
+        <p class="muted">Chrome khoá hồ sơ bạn đang dùng và (từ bản 136) chặn mọi phần mềm điều khiển hồ sơ mặc định để chống mã độc đánh cắp đăng nhập. Nên phần mềm dùng một hồ sơ Chrome riêng chỉ để đăng TikTok: đăng nhập <b>một lần</b> (quét QR bằng app TikTok là nhanh nhất), những lần sau tự nhớ. Chrome thường của bạn không bị đụng tới. Nếu TikTok đăng xuất phiên này, trang sẽ báo 🔑 để bạn đăng nhập lại.</p>
+      </details>
+      <p id="tt-state" class="note" role="status" aria-live="polite" hidden></p>
+      <div class="row"><label class="tog"><input type="checkbox" id="tt-on"> <span>Bật tự động đăng</span></label>
+        <label class="divpick">Mỗi ngày <select id="tt-per"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option></select></label></div>
+      <div id="tt-next"></div>
+    </div>
+    <div class="subtabs" role="tablist" data-group="tiktok" aria-label="Mục con"><button role="tab" data-sub="queue" aria-selected="false">📋 Hàng chờ đăng</button><button role="tab" data-sub="slots" aria-selected="false">⏰ Lịch giờ vàng</button><button role="tab" data-sub="hist" aria-selected="false">🕘 Lịch sử</button><button role="tab" data-sub="opt" aria-selected="false">⚙️ Tuỳ chọn</button></div>
+    <div class="pane" data-pane="queue">
+      <p class="muted">Thêm video bằng nút <b>📤 TikTok</b> ở 🎞 Video đã xuất. Sửa chú thích trực tiếp trong ô; bấm <b>🧪 Chạy thử</b> để xem Chrome điền đúng chưa (không đăng).</p>
+      <div id="tt-queue"></div>
+      <p class="note" id="tt-note" role="status" aria-live="polite"></p>
+    </div>
+    <div class="pane" data-pane="slots">
+      <p class="muted">Mỗi ngày 3 giờ theo thứ tự ưu tiên — chọn N video/ngày thì dùng N cột đầu (cột mờ = không dùng). Giờ đăng thật lệch ngẫu nhiên vài phút cho tự nhiên. Máy bật lại trễ dưới 45 phút vẫn đăng bù; trễ hơn thì bỏ khung đó để không đăng vào giờ vắng.</p>
+      <div class="ttwrap"><table class="ttslots"><thead><tr><th>Ngày</th><th>Ưu tiên 1</th><th>Ưu tiên 2</th><th>Ưu tiên 3</th><th>Vì sao</th></tr></thead><tbody id="tt-slots"></tbody></table></div>
+      <div class="row"><button id="tt-reset" class="btn" type="button">↺ Giờ vàng đề xuất</button></div>
+      <details class="how"><summary>Giờ vàng này lấy từ đâu?</summary>
+        <ul class="muted">
+          <li>Người Việt xem TikTok nhiều nhất vào sáng 6–9h, trưa 11:30–13:30 và tối 19–23h; tối 19–21h hiệu quả ổn định nhất (tổng hợp các bài phân tích TikTok Việt Nam năm 2026).</li>
+          <li>Đăng sớm hơn đỉnh 30–60 phút để TikTok kịp phân phối → lịch đặt 19:30–20:30, cuối tuần muộn hơn vì người xem thức khuya hơn.</li>
+          <li>Nghiên cứu 7,1 triệu bài của Buffer (2026): thứ 7 là ngày mạnh nhất (đỉnh 17h), 9h sáng chủ nhật là khung đơn lẻ tốt nhất.</li>
+          <li>Kênh dưới 50.000 người theo dõi: 1–2 video/ngày là vừa; đều đặn quan trọng hơn đăng thật nhiều.</li>
+          <li>Sau 2–4 tuần, mở TikTok Studio → Phân tích → Người theo dõi → “Thời điểm hoạt động nhiều nhất” (giờ UTC, cộng 7 tiếng) rồi sửa giờ ở bảng trên cho đúng khán giả của kênh.</li>
+        </ul>
+      </details>
+    </div>
+    <div class="pane" data-pane="hist">
+      <div id="tt-hist"></div>
+    </div>
+    <div class="pane stack" data-pane="opt">
+        <label class="tog"><input type="checkbox" id="tt-auto"> Tự thêm video mới xuất (giọng VieNeu) vào cuối hàng chờ</label>
+        <label class="tog"><input type="checkbox" id="tt-awake"> Không cho máy ngủ khi đang bật tự động đăng</label>
+        <span id="tt-boot-row"><label class="tog"><input type="checkbox" id="tt-boot"> Tự chạy ngầm khi bật Windows (để không lỡ giờ vàng)</label></span>
+        <label class="tog"><input type="checkbox" id="tt-show"> Hiện cửa sổ Chrome khi đăng (mặc định chạy khuất)</label>
+        <label class="divpick">Lệch giờ ngẫu nhiên <select id="tt-jit"><option value="0">0 phút</option><option value="5">±5 phút</option><option value="8">±8 phút</option><option value="15">±15 phút</option></select></label>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="view-metrics" role="tabpanel" aria-labelledby="tab-metrics" data-view="metrics">
+  <header class="pagehead"><div><h1>📈 Số liệu kênh &amp; bài học</h1><p class="lede">Nhập số liệu từ TikTok Studio sau 48 giờ. Claude so sánh các video và rút bài học — kịch bản sau (cả agent) tự áp dụng.</p></div></header>
+  <div class="card" id="metrics-card">
+      <form id="m-form" class="mgrid">
+        <label class="wide">Video<select id="m-video"></select></label>
+        <label>Lượt xem<input id="m-views" type="number" min="0" inputmode="numeric"></label>
+        <label>Xem TB (giây)<input id="m-avg" type="number" min="0" step="0.1" inputmode="decimal"></label>
+        <label>% xem hết<input id="m-full" type="number" min="0" max="100" step="0.1" inputmode="decimal"></label>
+        <label>Bình luận<input id="m-comments" type="number" min="0" inputmode="numeric"></label>
+        <label>Chia sẻ<input id="m-shares" type="number" min="0" inputmode="numeric"></label>
+        <label>Rời nhiều nhất ở giây<input id="m-drop" type="number" min="0" max="70" step="0.5" inputmode="decimal"></label>
+        <div class="row wide"><button class="btn" type="submit">💾 Lưu số liệu</button><button class="btn primary" type="button" id="learn">🧠 Rút bài học</button></div>
+      </form>
+      <div id="m-list"></div>
+      <div id="lessons-wrap" hidden><b>Bài học đang áp dụng:</b><ol id="lessons"></ol></div>
+  </div>
+</section>
+
+<section class="view" id="view-settings" role="tabpanel" aria-labelledby="tab-settings" data-view="settings">
+  <header class="pagehead"><div><h1>⚙️ Cài đặt</h1><p class="lede">Kết nối AI, tài khoản ChatGPT và giọng đọc.</p></div></header>
+  <div class="card tabhost" id="settings">
+    <div class="subtabs" role="tablist" data-group="set" aria-label="Mục con"><button role="tab" data-sub="ai" aria-selected="false">🤖 Kết nối Claude</button><button role="tab" data-sub="cg" aria-selected="false">💬 ChatGPT trên Chrome</button><button role="tab" data-sub="live" aria-selected="false">🔊 Giọng xem trước</button><button role="tab" data-sub="vn" aria-selected="false">🎙 Giọng xuất video</button></div>
+      <section class="set pane" data-pane="ai" aria-labelledby="set-ai">
         <h3 id="set-ai">🤖 Kết nối Claude</h3>
         <fieldset class="aimode"><legend>Các nút AI (✨ Viết kịch bản, 🎲 mô phỏng, 🎬 đạo diễn, 📚 hàng loạt, 💬 bình luận, 🧠 bài học, 🇬🇧 tiếng Anh) dùng</legend>
           <label class="tog"><input type="radio" name="ai-pick" value="auto"> Tự động — có API key thì dùng Claude, chưa có thì ChatGPT</label>
@@ -147,13 +474,13 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
           <li>Dán vào ô trên → <b>Lưu &amp; kiểm tra</b>.</li>
         </ol><p class="note">Key chỉ lưu trong trình duyệt của máy này và chỉ gửi tới api.anthropic.com. Đừng bật "Nhớ key" trên máy dùng chung. Có thể đặt giới hạn chi tiêu trong console (Limits).</p></details>
       </section>
-      <section class="set" id="cg-set" aria-labelledby="set-cg" hidden>
+      <section class="set pane" data-pane="cg" id="cg-set" aria-labelledby="set-cg" hidden>
         <h3 id="set-cg">💬 Tài khoản ChatGPT trên Chrome</h3>
         <p class="muted">Đăng nhập tài khoản ChatGPT (Plus) một lần để 🤖 Agent tự mở ChatGPT viết kịch bản. Bấm nút → một cửa sổ Chrome riêng của phần mềm mở ra → đăng nhập như bình thường (Google / email / Apple) → cửa sổ tự đóng. Lần sau máy tự nhớ; Chrome thường của bạn không bị đụng tới.</p>
         <div class="row"><span id="cg-acc" class="badge">❔ Chưa kiểm tra</span><button id="cg-login" class="btn primary" type="button">🔑 Đăng nhập ChatGPT trên Chrome</button><button id="cg-check" class="btn" type="button">↻ Kiểm tra</button></div>
         <p id="cg-note" class="note" role="status" aria-live="polite"></p>
       </section>
-      <section class="set" id="live-box" aria-labelledby="set-live">
+      <section class="set pane" data-pane="live" id="live-box" aria-labelledby="set-live">
         <h3 id="set-live">🔊 Giọng xem trước trên trang</h3>
         <div class="two">
           <label class="field">Giọng<select id="live-voice"></select></label>
@@ -162,7 +489,7 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
         <div class="row"><button id="live-test" class="btn" type="button">▶ Nghe thử</button></div>
         <p class="note" id="live-note"></p>
       </section>
-      <section class="set" aria-labelledby="set-vn">
+      <section class="set pane" data-pane="vn" aria-labelledby="set-vn">
         <h3 id="set-vn">🎙 Giọng xuất video (VieNeu-TTS)</h3>
         <label class="field">Giọng đọc trong video MP4<select id="vn-voice"></select></label>
         <p class="note" id="vn-desc"></p>
@@ -170,201 +497,10 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
         <audio id="vn-audio" controls hidden></audio>
         <p class="note" id="vn-note" role="status" aria-live="polite"></p>
       </section>
-    </details>
-    <div class="card">
-      <label for="idea" class="label" style="margin-top:0;display:block">Ý tưởng của bạn</label>
-      <textarea id="idea" placeholder="Ví dụ: 50 bác sĩ vs 50 kỹ sư bị kẹt trên đảo hoang. 1 năm sau bên nào sống sót tốt hơn?"></textarea>
-      <div class="chips idea-chips" aria-label="Ý tưởng gợi ý">
-        <button class="chip">100 người lười vs 100 người chăm chỉ trên đảo hoang, 1 năm sau ai giàu hơn?</button>
-        <button class="chip">50 đầu bếp vs 50 nông dân chia đôi hòn đảo, 30 ngày sau bên nào no hơn?</button>
-        <button class="chip">1 thiên tài vs 100 người bình thường, 10 năm sau ai xây được thành phố?</button>
-      </div>
-      <details class="more" id="bible-box"><summary>🎨 Nhân vật &amp; bối cảnh cố định của kênh <span class="badge" id="bible-badge" hidden>đang dùng</span></summary>
-        <p class="muted">Mô tả một lần, Claude giữ nguyên ở mọi kịch bản và mọi prompt AI (ngoại hình, màu áo, phụ kiện, tính cách, phong cách hình, bối cảnh). Tự lưu trên máy này.</p>
-        <textarea id="bible" placeholder="Ví dụ: Phong cách chibi 3D kiểu Pixar, màu tươi. Nhân vật chính 'Bé Lười': áo vàng, mũ lưỡi trai đỏ, hay ngáp. 'Anh Chăm': áo xanh lá, băng đô trắng, lúc nào cũng cầm búa. Bối cảnh: đảo nhiệt đới, sông xanh chia đôi…"></textarea>
-      </details>
-      <div class="row"><button id="gen" class="btn primary">✨ Viết kịch bản &amp; chơi</button><label class="tog"><input type="checkbox" id="simulate"> 🎲 Mô phỏng 1.000 lần trước</label><label class="tog"><input type="checkbox" id="review"> 🎬 Đạo diễn duyệt &amp; nâng cấp</label></div>
-      <p id="status" role="status" aria-live="polite"></p>
-      <details class="more" id="free-box"><summary>🆓 Viết kịch bản bằng ChatGPT (không tốn tiền API)</summary>
-        <ol class="free-steps">
-          <li>Nhập ý tưởng ở trên rồi bấm <b>📋 Chép prompt</b>.</li>
-          <li>Mở ChatGPT (hoặc Gemini…), dán vào ô chat rồi gửi.</li>
-          <li>Bấm <b>Copy code</b> ở khối JSON ChatGPT trả về, dán vào ô dưới đây, bấm <b>📥 Nhập kịch bản</b>.</li>
-        </ol>
-        <p class="note">Có tích <b>🎲 Mô phỏng 1.000 lần</b>: làm 2 lượt — lượt 1 ChatGPT chấm điểm các phe, dán về là máy tự mô phỏng 1.000 lần (miễn phí) và chép sẵn prompt lượt 2 để ChatGPT viết kịch bản theo kết quả.</p>
-        <div id="p-sim" class="simcard" hidden><span id="p-sim-text"></span> <button id="p-sim-cancel" class="btn" type="button">✖ Huỷ</button></div>
-        <div class="row"><button id="p-copy" class="btn primary" type="button">📋 Chép prompt viết kịch bản</button><a class="btn linkbtn" href="https://chatgpt.com/" target="_blank" rel="noopener">↗ Mở ChatGPT</a></div>
-        <textarea id="p-text" readonly hidden aria-label="Prompt để chép"></textarea>
-        <textarea id="p-paste" placeholder="Dán câu trả lời của ChatGPT vào đây (cả khối ```json … ``` cũng được)…" aria-label="Câu trả lời của ChatGPT"></textarea>
-        <div class="row"><button id="p-import" class="btn primary" type="button">📥 Nhập kịch bản &amp; chơi</button><button id="p-review" class="btn" type="button" title="Gửi kịch bản đang mở cho ChatGPT chấm điểm và viết lại hay hơn">🎬 Chép prompt đạo diễn duyệt</button></div>
-        <p class="note" id="p-note" role="status" aria-live="polite">Cách này không dùng API key. Mẹo: chọn ⚙️ Cài đặt → <b>🆓 ChatGPT</b> để mọi nút AI (✨ viết, 🎬 đạo diễn, 📚 hàng loạt, 💬 bình luận, 🧠 bài học, 🇬🇧 tiếng Anh) đều dùng ChatGPT.</p>
-      </details>
-      <details class="more"><summary>📚 Làm hàng loạt</summary>
-        <textarea id="batch" placeholder="Mỗi dòng một ý tưởng (tối đa 10)…"></textarea>
-        <div class="row"><button id="batch-go" class="btn">📚 Viết tất cả kịch bản</button></div>
-      </details>
-      <details class="more"><summary>💬 Lấy ý tưởng từ bình luận</summary>
-        <textarea id="comments" placeholder="Dán bình luận TikTok vào đây (copy cả tên @người bình luận)…"></textarea>
-        <div class="row"><button id="c-go" class="btn">💡 Lọc ý tưởng hay</button></div>
-        <div id="picked" class="chips"></div>
-      </details>
-      <div class="label">Kịch bản đã có</div>
-      <div id="list"></div>
-      <div id="script"></div>
-      <div class="row"><button id="variant" class="btn" hidden>🔀 Hook</button><button id="english" class="btn" hidden>🇬🇧 Bản tiếng Anh</button><button id="copy" class="btn" hidden>📋 Chép kịch bản JSON</button><label id="div-pick" class="divpick" hidden>Ranh giới <select id="div-sel"><option value="river">🌊 Sông</option><option value="fence">🪵 Hàng rào</option><option value="mountains">⛰ Dãy núi</option><option value="wall">🏯 Tường thành</option></select></label><button id="remap" class="btn" hidden title="Giữ nguyên kịch bản, dựng bản đồ khác (đảo, sông, đồi, rừng)">🗺 Bản đồ khác</button><button id="direct" class="btn" hidden>🎬 Đạo diễn nâng cấp</button><button id="sb-toggle" class="btn" hidden aria-pressed="false">🎞 Bảng phân cảnh</button></div>
-      <div id="sb-wrap" hidden>
-        <div class="row"><button id="sb-copy" class="btn">📋 Chép bảng (Markdown)</button><button id="sb-csv" class="btn">⬇ Tải CSV (Excel/Sheets)</button></div>
-        <div id="sb" class="sbwrap"></div>
-      </div>
-      <div id="variety" class="variety" role="status" aria-live="polite" hidden></div>
-      <div class="row"><button id="export-vn" class="btn primary" hidden>🎬 Xuất MP4 — giọng VieNeu</button><button id="export-tam" class="btn" hidden>🎬 Xuất nhanh (giọng tạm)</button><button id="export-ab" class="btn" hidden>🔀 Xuất tất cả hook (A/B)</button></div>
-      <div id="job" role="status" aria-live="polite" hidden><span id="job-text"></span> <button id="job-open" class="btn" hidden>📂 Mở thư mục video</button></div>
-    </div>
-    <div class="card" id="metrics-card" style="margin-top:18px">
-      <h2>📈 Số liệu kênh &amp; bài học</h2>
-      <p class="muted">Nhập số liệu từ TikTok Studio sau 48 giờ. Claude so sánh các video và rút bài học — kịch bản sau tự áp dụng.</p>
-      <form id="m-form" class="mgrid">
-        <label class="wide">Video<select id="m-video"></select></label>
-        <label>Lượt xem<input id="m-views" type="number" min="0" inputmode="numeric"></label>
-        <label>Xem TB (giây)<input id="m-avg" type="number" min="0" step="0.1" inputmode="decimal"></label>
-        <label>% xem hết<input id="m-full" type="number" min="0" max="100" step="0.1" inputmode="decimal"></label>
-        <label>Bình luận<input id="m-comments" type="number" min="0" inputmode="numeric"></label>
-        <label>Chia sẻ<input id="m-shares" type="number" min="0" inputmode="numeric"></label>
-        <label>Rời nhiều nhất ở giây<input id="m-drop" type="number" min="0" max="70" step="0.5" inputmode="decimal"></label>
-        <div class="row wide"><button class="btn" type="submit">💾 Lưu số liệu</button><button class="btn primary" type="button" id="learn">🧠 Rút bài học</button></div>
-      </form>
-      <div id="m-list"></div>
-      <div id="lessons-wrap" hidden><b>Bài học đang áp dụng:</b><ol id="lessons"></ol></div>
-    </div>
-    <div class="card" id="pc-card" style="margin-top:18px" hidden>
-      <h2>🖥 Máy của bạn</h2>
-      <p class="muted">Video được làm trên máy này, lần lượt theo hàng đợi. Có thể đóng tab trong lúc chờ — mở lại trang là thấy tiến độ.</p>
-      <div id="pc-job" aria-live="polite"></div>
-      <div class="row"><button id="q-clear" class="btn" hidden>🗑 Xoá các video đang chờ</button></div>
-      <details class="more" id="pc-batch"><summary>📚 Xuất nhiều video một lúc</summary>
-        <p class="muted">Chọn các kịch bản, máy sẽ xuất lần lượt (mỗi video khoảng 5–15 phút).</p>
-        <div class="row" style="margin-top:0"><button id="b-all" class="btn" type="button">Chọn tất cả</button><button id="b-none" class="btn" type="button">Bỏ chọn</button></div>
-        <div id="batch-list" class="checks"></div>
-        <div class="row"><label class="tog"><input type="radio" name="bkind" value="vieneu" checked> Giọng VieNeu: <b id="bvoice"></b></label><label class="tog"><input type="radio" name="bkind" value="tam"> Giọng tạm (nhanh)</label></div>
-        <div class="row"><button id="batch-export" class="btn primary" type="button">🎬 Thêm vào hàng đợi</button></div>
-      </details>
-      <h3>🎞 Video đã xuất</h3>
-      <div id="vids"></div>
-      <div class="row"><button id="vids-manual" class="btn" type="button" title="Gỡ các video đã tích chọn khỏi hàng chờ tự động đăng và không tự thêm lại">✋ Video đã chọn: tôi đã đăng tay</button></div>
-      <div class="row"><input id="long-name" type="text" placeholder="Tên bản YouTube, vd: Tuyển tập 1" aria-label="Tên bản YouTube"><button id="long-go" class="btn">📺 Ghép video đã chọn thành bản YouTube 16:9</button></div>
-      <h3>⚙️ Phần mềm</h3>
-      <div class="row" style="margin-top:0"><button id="pc-open" class="btn">📂 Mở thư mục video</button><button id="pc-update" class="btn">⬆️ Cập nhật từ GitHub</button><button id="pc-setup" class="btn">🔧 Kiểm tra / cài lại</button><button id="pc-quit" class="btn">⏻ Tắt phần mềm</button><a id="pc-logpage" class="btn" href="/web/nhat-ky.html" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">📜 Xem nhật ký</a></div>
-      <p class="note" id="pc-note" role="status" aria-live="polite"></p>
-      <details class="more" id="pc-logbox"><summary>📜 Nhật ký</summary><p class="muted"><a href="/web/nhat-ky.html" target="_blank" rel="noopener" style="color:var(--shell);font-weight:700">↗ Mở trang nhật ký đầy đủ</a> — theo dõi trực tiếp, lọc lỗi, tìm kiếm, tải về.</p><pre id="pc-log"></pre></details>
-    </div>
-    <div class="card" id="ag-card" style="margin-top:18px" hidden>
-      <h2>🤖 Agent tự làm video</h2>
-      <p class="muted">Một "biên tập viên" có bộ não Claude: mỗi ngày tự tra xem khán giả Việt đang quan tâm gì, nghĩ ra ý tưởng so sánh dễ viral nhất, <b>loại mọi ý tưởng trùng</b> với những gì kênh đã làm, viết kịch bản như đạo diễn 3D, rồi tự xuất MP4 giọng VieNeu và đưa vào hàng chờ 📤 đăng TikTok. Bạn không phải làm gì — chỉ cần để phần mềm chạy.</p>
-      <h3>🧠 Bộ não</h3>
-      <div class="row" style="margin-top:0"><label class="divpick">Tìm ý tưởng bằng <select id="ag-ib"></select></label>
-        <label class="divpick">Viết kịch bản bằng <select id="ag-sb"></select></label></div>
-      <div id="ag-cg-box">
-        <div class="row"><span id="ag-cg" class="badge">…</span><button id="ag-cg-login" class="btn" type="button">🔑 Đăng nhập ChatGPT</button><button id="ag-cg-check" class="btn" type="button">↻ Kiểm tra</button></div>
-        <p id="ag-cg-state" class="note" role="status" aria-live="polite" hidden></p>
-        <details class="how"><summary>Agent dùng ChatGPT Plus thế nào?</summary>
-          <p class="muted">Tới lượt viết, máy tự mở một cửa sổ Chrome vào chatgpt.com (chat mới), dán đúng prompt đạo diễn của phần mềm, bấm Gửi, chờ ChatGPT viết xong (tự bấm "Tiếp tục tạo" nếu bị ngắt), lấy khối JSON về rồi làm video tiếp — giống bạn tự chép/dán, nhưng không cần ngồi canh. Chrome dùng hồ sơ riêng (<code>.runtime/chatgpt-chrome</code>): lần đầu bấm <b>🔑 Đăng nhập ChatGPT</b> và đăng nhập tài khoản Plus trong cửa sổ đó, các lần sau tự nhớ; Chrome thường của bạn không bị đụng tới. Lưu ý: điều khoản của OpenAI không cho phép lấy câu trả lời bằng công cụ tự động, nên tài khoản có thể bị hỏi xác minh hoặc hạn chế — mỗi ngày vài kịch bản thì rủi ro thấp, nhưng bạn tự cân nhắc. Gặp màn hình "bạn có phải người không", bấm 🔑 và xác minh trong cửa sổ.</p>
-        </details>
-      </div>
-      <div id="ag-key-box">
-      <div class="row"><span id="ag-key" class="badge">…</span><button id="ag-key-clear" class="btn sm" type="button" hidden>Xoá key</button></div>
-      <div class="keyrow field" style="margin-top:8px"><input id="ag-key-in" type="password" autocomplete="off" placeholder="Dán API key Claude (sk-ant-…) — để trống = dùng key ở ⚙️ Cài đặt" aria-label="API key Claude cho agent"><button id="ag-key-save" class="btn" type="button">💾 Lưu key</button></div>
-      <details class="how"><summary>Vì sao agent cần API key, tốn bao nhiêu?</summary>
-        <p class="muted">Agent chạy cả khi bạn không mở trang (lúc 1–2 giờ sáng), nên nó gọi thẳng Claude API bằng key lưu trên máy này (thư mục <code>.runtime/agent</code>, không gửi đi đâu ngoài api.anthropic.com). Ước tính với Claude Sonnet 5.5: tìm ý tưởng có tra mạng ≈ $0,05–0,07/ngày; mỗi kịch bản ≈ $0,13, thêm bước đạo diễn duyệt ≈ $0,25. Làm 2 video/ngày ≈ $0,55/ngày ≈ $17/tháng (Haiku rẻ hơn ~20 lần nhưng kịch bản đơn giản hơn). Tìm ý tưởng bằng Claude + viết kịch bản bằng ChatGPT chỉ tốn ≈ $2/tháng; dùng ChatGPT cho cả hai bước thì không cần key. Có giới hạn chi tiêu theo tháng — chạm giới hạn thì agent tự dừng.</p>
-      </details>
-      </div>
-      <p id="ag-state" class="note" role="status" aria-live="polite" hidden></p>
-      <div class="row"><label class="tog"><input type="checkbox" id="ag-on"> <span>Bật agent tự động mỗi ngày</span></label>
-        <label class="divpick">Mỗi ngày <select id="ag-per"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option></select></label>
-        <label class="divpick">lúc <input type="time" id="ag-at" class="agtime" aria-label="Giờ agent chạy mỗi ngày"></label></div>
-      <div id="ag-plan"></div>
-      <div class="row"><button id="ag-run" class="btn primary" type="button">▶ Làm video ngay</button><button id="ag-propose" class="btn" type="button">💡 Chỉ đề xuất ý tưởng</button></div>
-      <p class="note" id="ag-note" role="status" aria-live="polite"></p>
-      <p class="muted" id="ag-spent" style="font-size:14px"></p>
-      <details class="more"><summary>🧭 Định hướng nội dung</summary>
-        <label class="muted" for="ag-dir">Chủ đề bạn muốn agent ưu tiên (để trống = tự do theo xu hướng):</label>
-        <textarea id="ag-dir" placeholder="vd: ưu tiên chủ đề học sinh, tiền bạc, nghề nghiệp; thỉnh thoảng làm series Toán vs Lý; dịp Tết làm chủ đề Tết"></textarea>
-        <label class="muted" for="ag-avoid">Không muốn làm:</label>
-        <textarea id="ag-avoid" placeholder="vd: không làm chủ đề yêu đương, không quá nhiều thảm họa"></textarea>
-        <p class="muted" style="font-size:14px">Agent cũng tự dùng 🎨 Nhân vật cố định của kênh và 🧠 Bài học từ số liệu bạn đã nhập trên trang.</p>
-      </details>
-      <details class="more"><summary>⚙️ Tuỳ chọn</summary>
-        <label class="divpick">Model Claude <select id="ag-model"></select></label><br>
-        <label class="divpick">Giọng đọc <select id="ag-voice"></select></label><br>
-        <label class="tog"><input type="checkbox" id="ag-research"> Tra xu hướng trên mạng trước khi nghĩ ý tưởng (~$0,05/lần)</label><br>
-        <label class="tog"><input type="checkbox" id="ag-review"> 🎬 Đạo diễn duyệt &amp; nâng cấp từng kịch bản (hay hơn, tốn gấp đôi)</label><br>
-        <label class="tog"><input type="checkbox" id="ag-post"> Video làm xong tự vào hàng chờ 📤 đăng TikTok</label><br>
-        <label class="tog"><input type="checkbox" id="ag-cg-show"> Hiện cửa sổ ChatGPT khi agent làm việc (mặc định chạy khuất)</label><br>
-        <label class="divpick">Giới hạn chi tiêu mỗi tháng (USD) <input type="number" id="ag-budget" class="agtime" min="0" max="1000" step="1"></label>
-      </details>
-      <h3>💡 Ý tưởng của agent</h3>
-      <p class="muted">Ý tưởng 🔥 điểm cao nhất được làm video; các ý tưởng còn lại giữ ở đây — bấm 🎬 để làm, hoặc ✖ để bỏ. Ý tưởng trùng với video cũ bị loại tự động.</p>
-      <div id="ag-ideas"></div>
-      <h3>🕘 Các lượt chạy</h3>
-      <div id="ag-runs"></div>
-    </div>
-    <div class="card" id="tt-card" style="margin-top:18px" hidden>
-      <h2>📤 Tự động đăng TikTok</h2>
-      <p class="muted">Tới giờ vàng, máy tự mở Chrome, tải video đầu hàng chờ lên TikTok Studio, điền chú thích + hashtag rồi bấm Đăng — giống hệt bạn tự làm. Phần mềm phải đang chạy (có thể đóng tab, máy không được tắt).</p>
-      <div class="row" style="margin-top:0"><span id="tt-acc" class="badge">…</span><button id="tt-login" class="btn" type="button">🔑 Đăng nhập TikTok</button><button id="tt-check" class="btn" type="button">↻ Kiểm tra</button></div>
-      <details class="how"><summary>Vì sao phải đăng nhập lại trong một cửa sổ Chrome riêng?</summary>
-        <p class="muted">Chrome khoá hồ sơ bạn đang dùng và (từ bản 136) chặn mọi phần mềm điều khiển hồ sơ mặc định để chống mã độc đánh cắp đăng nhập. Nên phần mềm dùng một hồ sơ Chrome riêng chỉ để đăng TikTok: đăng nhập <b>một lần</b> (quét QR bằng app TikTok là nhanh nhất), những lần sau tự nhớ. Chrome thường của bạn không bị đụng tới. Nếu TikTok đăng xuất phiên này, trang sẽ báo 🔑 để bạn đăng nhập lại.</p>
-      </details>
-      <p id="tt-state" class="note" role="status" aria-live="polite" hidden></p>
-      <div class="row"><label class="tog"><input type="checkbox" id="tt-on"> <span>Bật tự động đăng</span></label>
-        <label class="divpick">Mỗi ngày <select id="tt-per"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option></select></label></div>
-      <div id="tt-next"></div>
-      <h3>⏰ Lịch giờ vàng (giờ Việt Nam)</h3>
-      <p class="muted">Mỗi ngày 3 giờ theo thứ tự ưu tiên — chọn N video/ngày thì dùng N cột đầu (cột mờ = không dùng). Giờ đăng thật lệch ngẫu nhiên vài phút cho tự nhiên. Máy bật lại trễ dưới 45 phút vẫn đăng bù; trễ hơn thì bỏ khung đó để không đăng vào giờ vắng.</p>
-      <div class="ttwrap"><table class="ttslots"><thead><tr><th>Ngày</th><th>Ưu tiên 1</th><th>Ưu tiên 2</th><th>Ưu tiên 3</th><th>Vì sao</th></tr></thead><tbody id="tt-slots"></tbody></table></div>
-      <div class="row"><button id="tt-reset" class="btn" type="button">↺ Giờ vàng đề xuất</button></div>
-      <details class="how"><summary>Giờ vàng này lấy từ đâu?</summary>
-        <ul class="muted">
-          <li>Người Việt xem TikTok nhiều nhất vào sáng 6–9h, trưa 11:30–13:30 và tối 19–23h; tối 19–21h hiệu quả ổn định nhất (tổng hợp các bài phân tích TikTok Việt Nam năm 2026).</li>
-          <li>Đăng sớm hơn đỉnh 30–60 phút để TikTok kịp phân phối → lịch đặt 19:30–20:30, cuối tuần muộn hơn vì người xem thức khuya hơn.</li>
-          <li>Nghiên cứu 7,1 triệu bài của Buffer (2026): thứ 7 là ngày mạnh nhất (đỉnh 17h), 9h sáng chủ nhật là khung đơn lẻ tốt nhất.</li>
-          <li>Kênh dưới 50.000 người theo dõi: 1–2 video/ngày là vừa; đều đặn quan trọng hơn đăng thật nhiều.</li>
-          <li>Sau 2–4 tuần, mở TikTok Studio → Phân tích → Người theo dõi → “Thời điểm hoạt động nhiều nhất” (giờ UTC, cộng 7 tiếng) rồi sửa giờ ở bảng trên cho đúng khán giả của kênh.</li>
-        </ul>
-      </details>
-      <h3>📋 Hàng chờ đăng</h3>
-      <p class="muted">Thêm video bằng nút <b>📤 TikTok</b> ở 🎞 Video đã xuất. Sửa chú thích trực tiếp trong ô; bấm <b>🧪 Chạy thử</b> để xem Chrome điền đúng chưa (không đăng).</p>
-      <div id="tt-queue"></div>
-      <p class="note" id="tt-note" role="status" aria-live="polite"></p>
-      <details class="more"><summary>⚙️ Tuỳ chọn</summary>
-        <label class="tog"><input type="checkbox" id="tt-auto"> Tự thêm video mới xuất (giọng VieNeu) vào cuối hàng chờ</label><br>
-        <label class="tog"><input type="checkbox" id="tt-awake"> Không cho máy ngủ khi đang bật tự động đăng</label><br>
-        <span id="tt-boot-row"><label class="tog"><input type="checkbox" id="tt-boot"> Tự chạy ngầm khi bật Windows (để không lỡ giờ vàng)</label><br></span>
-        <label class="tog"><input type="checkbox" id="tt-show"> Hiện cửa sổ Chrome khi đăng (mặc định chạy khuất)</label><br>
-        <label class="divpick">Lệch giờ ngẫu nhiên <select id="tt-jit"><option value="0">0 phút</option><option value="5">±5 phút</option><option value="8">±8 phút</option><option value="15">±15 phút</option></select></label>
-      </details>
-      <h3>🕘 Lịch sử đăng</h3>
-      <div id="tt-hist"></div>
-    </div>
-  </section>
-<style>
-.stage{position:sticky;top:12px}
-.shell{background:var(--shell);border:4px solid var(--ink);border-radius:28px;padding:10px 10px 12px;box-shadow:0 8px 0 var(--ink),0 20px 50px #0008;display:flex;flex-direction:column;gap:10px}
-#view{display:block;height:min(calc(100vh - 150px),860px);min-height:420px;width:auto;max-width:100%;aspect-ratio:9/16;border-radius:18px;border:4px solid var(--ink);background:#000}
-@media(max-width:860px){#view{height:auto;width:100%;min-height:0}.stage{position:static}}
-.ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.ctrl .btn{padding:4px 12px}
-#play{width:56px;background:var(--accent);color:#fff}
-#seek{flex:1 1 120px;accent-color:var(--accent);height:44px}
-#time{color:var(--ink);font-weight:800;font-size:14px;white-space:nowrap;min-width:72px;text-align:right}
-</style>
-  <section class="stage" aria-label="Màn hình game">
-    <div class="shell">
-      <canvas id="view" width="1080" height="1920"></canvas>
-      <div class="ctrl"><button id="play" class="btn" aria-label="Phát">▶</button><input id="seek" type="range" min="0" step="0.01" value="0" aria-label="Tua"><span id="time">0s</span></div>
-      <div class="ctrl"><button id="voice" class="btn" aria-pressed="true">🔊 Giọng đọc</button><button id="rec" class="btn">⏺ Quay video</button></div>
-    </div>
-  </section>
+  </div>
+</section>
 </main>
+</div>
 <script type="module" src="dist/game.js"></script>
 <dialog id="relay" aria-labelledby="relay-title">
   <h2 id="relay-title">🆓 Dùng ChatGPT</h2>

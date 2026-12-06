@@ -1,6 +1,7 @@
 // Thẻ "📤 Tự động đăng TikTok" của trang xưởng phim (chỉ khi mở bằng CHAY_GAME — cần tools/gss.py).
 // Máy chủ: GET /api/tiktok, POST /api/tiktok-settings | tiktok-add | tiktok-queue | tiktok-post | tiktok-login | tiktok-check.
 import { local } from './ai.js';
+import { showTab, showSub, setBadge, setSubCount } from './tabs.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -36,6 +37,8 @@ function render() {
   $('tt-auto').checked = !!v.auto_add; $('tt-awake').checked = !!v.keep_awake; $('tt-show').checked = !!v.show;
   $('tt-boot').checked = !!v.autostart; $('tt-boot-row').hidden = !v.win; $('tt-jit').value = String(v.jitter);
   $('tt-card').dataset.on = v.enabled ? '1' : '0';
+  setBadge('tiktok', busy ? '📤' : v.queue.length ? String(v.queue.length) : v.enabled ? 'BẬT' : '', busy ? 'busy' : v.enabled ? 'on' : '');
+  setSubCount('tiktok', 'queue', v.queue.length);
   // lịch sắp tới
   const nx = $('tt-next'); nx.textContent = '';
   if (!v.enabled) nx.append(el('p', 'muted', `Đang TẮT — bật lên thì máy tự đăng theo lịch dưới (bây giờ: ${v.now}).`));
@@ -142,7 +145,7 @@ function paintOne(box) {
   if (queued) box.append(el('span', 'ttchip', '⏳ Chờ đăng'));
   else {
     const b = el('button', 'ttadd', '📤 TikTok'); b.type = 'button'; b.title = 'Thêm vào hàng chờ đăng TikTok theo giờ vàng';
-    b.onclick = async () => { b.disabled = true; await act('tiktok-add', { video: name }, `📤 Đã thêm "${name}" vào hàng chờ đăng TikTok.`); b.disabled = false; $('tt-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    b.onclick = async () => { b.disabled = true; await act('tiktok-add', { video: name }, `📤 Đã thêm "${name}" vào hàng chờ đăng TikTok.`); b.disabled = false; showTab('tiktok'); showSub('tiktok', 'queue'); };
     box.append(b);
   }
   const m = el('button', 'ttadd ghost', '✋ Đã đăng tay'); m.type = 'button'; m.title = 'Bạn đã tự đăng video này → gỡ khỏi hàng chờ (nếu có) và không tự thêm vào nữa';
