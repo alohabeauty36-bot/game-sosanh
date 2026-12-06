@@ -2,13 +2,13 @@ import { Engine } from './engine.js';
 import toanLy from './scenarios/toan-ly.js';
 import gioiKho from './scenarios/gioi-kho.js';
 import { compileStory, padScenario, cut } from './story.js';
-import { EXAMPLE, buildRequest, simSetupRequest, commentsRequest, lessonsRequest, translateRequest, directorReviewRequest, externalRequest, externalReviewRequest, externalSimSetupRequest } from './prompt.js';
+import { EXAMPLE, buildRequest, simSetupRequest, commentsRequest, lessonsRequest, translateRequest, directorReviewRequest, externalRequest, externalReviewRequest, externalSimSetupRequest, RELAY_TAIL } from './prompt.js';
 import { storyboard, storyboardMarkdown, storyboardCSV, COLUMNS } from './storyboard.js';
 import { renderSoundtrack } from './audio.js';
 import { simulate, pct100 } from './simulate.js';
 import { varietyReport, recentHint } from './variety.js';
 import { newMapSeed } from './mapgen.js';
-import { MODELS, DEFAULT_MODEL, prefs, apiKey, maskKey, apiSampler, testKey, browserVoices, onVoicesChanged, browserTTS, claudeTTS, CLAUDE_VOICES, claudeStore, localStore, browserDownloads, local, parsePastedJson } from './ai.js';
+import { MODELS, DEFAULT_MODEL, prefs, apiKey, maskKey, apiSampler, testKey, browserVoices, onVoicesChanged, browserTTS, claudeTTS, CLAUDE_VOICES, claudeStore, localStore, browserDownloads, local, parsePastedJson, ApiError } from './ai.js';
 import vieneuVoices from '../vieneu/giong.json';
 import nuiLua from '../stories/nui-lua-4phe.json';
 import gioiKhoSim from '../stories/gioi-kho-sim.json';
@@ -201,19 +201,49 @@ async function loadSaved() {
   } catch (e) { }
 }
 
-// ---- kết nối Claude: trong Claude dùng claude.use('sample'), ngoài Claude dùng API key
-function aiReady() { return !!claudeSample || !!apiKey.get(); }
+// ---- kết nối AI: trong Claude dùng claude.use('sample'); ngoài Claude: API key, hoặc ChatGPT qua hộp thoại chép/dán
+// prefs.aiMode: 'auto' (có key → API, chưa có → ChatGPT) | 'chatgpt' | 'api'
+function aiMode() { const m = prefs.get().aiMode; return m === 'chatgpt' || m === 'api' ? m : 'auto'; }
+const useRelay = () => !claudeSample && (aiMode() === 'chatgpt' || (aiMode() === 'auto' && !apiKey.get()));
+function aiReady() { return !!claudeSample || !!apiKey.get() || aiMode() !== 'api'; }
 async function getSample() {
   if (claudeInit) await claudeInit;
   if (claudeSample) return claudeSample;
+  if (useRelay()) return relaySampler();
   const k = apiKey.get();
   if (k) return apiSampler(k, prefs.get().model);
-  status('Chưa kết nối Claude. Nhập API key trong ⚙️ Cài đặt (ở trên) rồi bấm lại.', 'err');
+  status('Chưa kết nối Claude. Nhập API key trong ⚙️ Cài đặt (ở trên), hoặc chọn "🆓 ChatGPT", rồi bấm lại.', 'err');
   openSettings(true); return null;
+}
+// Sampler "ChatGPT": mỗi yêu cầu mở hộp thoại #relay — chép prompt, dán câu trả lời → JSON. Huỷ → lỗi 'cancelled'.
+let relayN = 0;
+function relaySampler() { return { relay: true, json: (prompt, opts = {}) => relayAsk(prompt + RELAY_TAIL, opts.label || '') }; }
+function relayAsk(prompt, label) {
+  return new Promise((resolve, reject) => {
+    const d = $('relay'), note = (m, k = '') => { $('relay-note').textContent = m; $('relay-note').dataset.kind = k; };
+    relayN++;
+    $('relay-title').textContent = label ? label.replace(/Claude đang |Đạo diễn đang /, 'ChatGPT: ') : '🆓 Dùng ChatGPT';
+    $('relay-step').textContent = `Lượt ${relayN} · prompt ${prompt.length.toLocaleString('vi-VN')} ký tự`;
+    $('relay-paste').value = ''; $('relay-text').hidden = true; note('');
+    const copy = async () => {
+      try { await navigator.clipboard.writeText(prompt); $('relay-text').hidden = true; note('📋 Đã chép prompt — dán vào ChatGPT rồi gửi.', 'ok'); }
+      catch (e) { const t = $('relay-text'); t.value = prompt; t.hidden = false; t.focus(); t.select(); note('Trình duyệt không cho chép tự động — prompt đang được bôi đen ở ô trên, bấm Ctrl+C (Mac: ⌘C) hoặc bấm 📋 Chép prompt.'); }
+    };
+    const finish = (fn, v) => { d.removeEventListener('cancel', onEsc); d.close(); fn(v); };
+    const cancel = () => finish(reject, new ApiError('cancelled', 'Đã huỷ'));
+    const onEsc = e => { e.preventDefault(); cancel(); };
+    $('relay-copy').onclick = copy; $('relay-cancel').onclick = cancel;
+    $('relay-ok').onclick = () => {
+      if (!$('relay-paste').value.trim()) { note('Dán câu trả lời của ChatGPT vào ô trên trước đã.', 'err'); $('relay-paste').focus(); return; }
+      try { finish(resolve, parsePastedJson($('relay-paste').value)); } catch (e) { note('❌ ' + errText(e), 'err'); }
+    };
+    d.addEventListener('cancel', onEsc);
+    d.showModal(); copy();
+  });
 }
 async function ask(sample, prompt, label) {
   let note = '';
-  return sample.json(prompt, { modelTier: 'default', onText: ({ text }) => status(`${label}${note}… (${text.length} ký tự)`), onRetry: () => { note = ' — bản trước dài quá, đang viết lại gọn hơn'; status(label + note + '…'); } });
+  return sample.json(prompt, { modelTier: 'default', label, onText: ({ text }) => status(`${label}${note}… (${text.length} ký tự)`), onRetry: () => { note = ' — bản trước dài quá, đang viết lại gọn hơn'; status(label + note + '…'); } });
 }
 function errText(e) { return e?.message || e?.code || 'lỗi'; }
 
@@ -223,7 +253,7 @@ async function generateOne(idea, opts = {}) {
   if (opts.simulate) {
     const setup = await ask(sample, simSetupRequest(idea, { recent: recentHint(recentEntries()) }), '🎲 Claude đang chấm đặc điểm các phe');
     sim = simulate({ teams: setup.teams, steps: setup.steps, hazards: setup.hazards, runs: 1000, seed: Math.floor(Math.random() * 1e6) });
-    status(`🎲 Mô phỏng xong: ${Object.entries(sim.winRate).map(([k, v]) => `${setup.teams[k]?.label || k} ${Math.round(v * 100)}%`).join(' · ')} — Claude đang viết kịch bản…`);
+    status(`🎲 Mô phỏng xong: ${Object.entries(sim.winRate).map(([k, v]) => `${setup.teams[k]?.label || k} ${Math.round(v * 100)}%`).join(' · ')} — ${useRelay() ? 'chờ ChatGPT' : 'Claude đang'} viết kịch bản…`);
     sim.biome = setup.biome;
   }
   const bible = prefs.get().bible || '';
@@ -241,7 +271,7 @@ async function reviewStory(sample, story, label = '') {
     for (const k of ['sim', 'credit', 'lang', 'map']) if (story[k] != null) r[k] = story[k];
     if (story.sim) r.simulate = true;
     compileStory(r); return r;
-  } catch (e) { if (['bad_key', 'billing', 'network', 'rate_limited'].includes(e?.code)) throw e; return story; }
+  } catch (e) { if (['bad_key', 'billing', 'network', 'rate_limited', 'cancelled'].includes(e?.code)) throw e; return story; }
 }
 async function generate() {
   const idea = $('idea').value.trim();
@@ -250,7 +280,7 @@ async function generate() {
   if (!aiReady()) { await getSample(); return; }
   busy(true);
   try { const e = await generateOne(idea, { simulate: $('simulate').checked, review: $('review').checked, credit: pendingCredit }); if (e) { pendingCredit = ''; await load(e); status('Xong! Bấm ▶ để xem game diễn kịch bản mới.' + ($('variety').hidden ? '' : ' ⚠️ Kịch bản khá giống video gần đây — xem ghi chú 🔁 dưới kịch bản.'), 'ok'); } }
-  catch (e) { status(e?.code === 'rate_limited' ? 'Claude đang bận, thử lại sau ít phút.' : 'Không tạo được kịch bản: ' + errText(e), 'err'); if (e?.code === 'bad_key' || e?.code === 'billing') openSettings(true); }
+  catch (e) { status(e?.code === 'cancelled' ? 'Đã huỷ.' : e?.code === 'rate_limited' ? 'Claude đang bận, thử lại sau ít phút.' : 'Không tạo được kịch bản: ' + errText(e), e?.code === 'cancelled' ? '' : 'err'); if (e?.code === 'bad_key' || e?.code === 'billing') openSettings(true); }
   finally { busy(false); }
 }
 async function generateBatch() {
@@ -262,7 +292,7 @@ async function generateBatch() {
   for (let i = 0; i < ideas.length; i++) {
     status(`📚 Đang làm ${i + 1}/${ideas.length}: ${ideas[i].slice(0, 60)}`);
     try { if (await generateOne(ideas[i], { simulate: $('simulate').checked, review: $('review').checked, label: ` (${i + 1}/${ideas.length})` })) ok++; }
-    catch (e) { lastErr = e; if (['rate_limited', 'bad_key', 'billing', 'network'].includes(e?.code)) { status(errText(e) + ' — dừng lô tại đây.', 'err'); break; } }
+    catch (e) { lastErr = e; if (['rate_limited', 'bad_key', 'billing', 'network', 'cancelled'].includes(e?.code)) { status(errText(e) + ' — dừng lô tại đây.', 'err'); break; } }
   }
   busy(false); status(`📚 Xong ${ok}/${ideas.length} kịch bản — đã thêm vào danh sách.${lastErr && ok < ideas.length ? ' Lỗi gần nhất: ' + errText(lastErr) : ''}`, ok ? 'ok' : 'err');
 }
@@ -400,7 +430,7 @@ async function learn() {
   } catch (e) { status('Không phân tích được: ' + errText(e), 'err'); } finally { busy(false); }
 }
 
-function busy(b) { ['gen', 'batch-go', 'c-go', 'learn', 'english', 'direct'].forEach(id => { if ($(id)) $(id).disabled = b; }); }
+function busy(b) { if (!b) relayN = 0; ['gen', 'batch-go', 'c-go', 'learn', 'english', 'direct'].forEach(id => { if ($(id)) $(id).disabled = b; }); }
 
 async function record() {
   if (!eng || rec) return;
@@ -433,12 +463,15 @@ function openSettings(focusKey) {
 }
 function renderAiBadge() {
   const b = $('ai-badge'), m = $('ai-mode');
+  document.querySelectorAll('[name=ai-pick]').forEach(r => r.checked = r.value === aiMode());
+  if (!claudeSample && useRelay()) { b.textContent = '🆓 ChatGPT (chép/dán)'; m.textContent = 'Các nút AI mở hộp thoại: trang chép sẵn prompt → bạn dán vào ChatGPT → dán câu trả lời về. Không tốn tiền API. Mỗi kịch bản 1 lượt, thêm 1 lượt nếu bật 🎲 mô phỏng và 1 lượt nếu bật 🎬 đạo diễn duyệt.' + (aiMode() === 'auto' ? ' Nhập API key bên dưới nếu muốn Claude làm tự động.' : ''); return; }
   if (claudeSample) { b.textContent = '🟢 Claude (trong Claude)'; m.textContent = 'Trang đang chạy trong Claude — các nút viết kịch bản dùng Claude của bạn, không cần API key. Nhập key bên dưới chỉ khi muốn dùng tài khoản API riêng ngoài Claude.'; return; }
   const k = apiKey.get();
   if (k) { b.textContent = '🟢 API: ' + (MODELS.find(x => x.id === prefs.get().model)?.label.split(' — ')[0] || prefs.get().model); m.textContent = `Đang dùng API key ${maskKey(k)}${apiKey.remembered() ? ' (đã nhớ trên máy này)' : ' (chỉ trong tab này — đóng tab là quên)'}. Tiền được trừ vào tài khoản API của bạn, mỗi kịch bản khoảng vài nghìn token.`; }
   else { b.textContent = '🔴 Chưa kết nối Claude'; m.textContent = 'Trang đang mở ngoài Claude. Nhập API key Claude để dùng các nút ✨ Viết kịch bản, mô phỏng, lọc bình luận, rút bài học, dịch. Xem game và quay video vẫn chạy không cần key.'; }
 }
 function setupApiForm() {
+  document.querySelectorAll('[name=ai-pick]').forEach(r => r.onchange = () => { if (r.checked) { prefs.set({ aiMode: r.value }); renderAiBadge(); } });
   const sel = $('api-model'); sel.textContent = '';
   for (const m of MODELS) { const o = el('option', null, m.label); o.value = m.id; sel.append(o); }
   const other = el('option', null, '✏️ Model khác (tự nhập)…'); other.value = '__other'; sel.append(other);

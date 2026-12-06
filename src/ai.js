@@ -27,7 +27,7 @@ export const apiKey = {
 export const maskKey = k => k ? k.slice(0, 10) + '…' + k.slice(-4) : '';
 
 // ---------------------------------------------------------------- Claude API trực tiếp
-class ApiError extends Error { constructor(code, message) { super(message); this.code = code; } }
+export class ApiError extends Error { constructor(code, message) { super(message); this.code = code; } }
 
 function explain(status, body) {
   const msg = body?.error?.message || '';

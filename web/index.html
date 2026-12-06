@@ -54,6 +54,9 @@ details.more textarea{min-height:80px;margin-top:6px}
 .field input[type=range]{border:0;background:transparent;padding:0;accent-color:var(--shell)}
 .how{margin-top:8px;font-size:14px}.how summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center}.how ol{margin:4px 0;padding-left:20px}.how a{color:var(--shell)}
 .variety{background:rgba(255,210,63,.12);border:2px dashed var(--shell);border-radius:14px;padding:8px 12px;margin-top:10px;font-size:15px}.variety ul{margin:4px 0;padding-left:20px}.variety p{margin:4px 0 0;color:var(--muted)}
+#relay{width:min(640px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:var(--panel);color:var(--text);border:3px solid var(--ink);border-radius:20px;box-shadow:0 6px 0 var(--ink);padding:16px 18px}
+#relay::backdrop{background:rgba(8,10,30,.72)}#relay h2{margin:0 0 4px;font-size:22px}#relay-paste,#relay-text{width:100%;min-height:120px;margin-top:8px;font:13px/1.4 ui-monospace,Consolas,monospace}
+.aimode{border:0;padding:0;margin:0 0 8px;display:flex;flex-direction:column;gap:2px}.aimode legend{font-size:14px;color:var(--muted);margin-bottom:4px;padding:0}
 .free-steps{margin:6px 0;padding-left:22px;font-size:15px}.free-steps li{margin:2px 0}
 #p-paste,#p-text{min-height:110px;margin-top:8px;font:13px/1.4 ui-monospace,Consolas,monospace}
 .linkbtn{display:inline-flex;align-items:center;text-decoration:none}
@@ -99,6 +102,11 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
       <summary><h2>⚙️ Cài đặt</h2><span id="ai-badge" class="badge"></span></summary>
       <section class="set" aria-labelledby="set-ai">
         <h3 id="set-ai">🤖 Kết nối Claude</h3>
+        <fieldset class="aimode"><legend>Các nút AI (✨ Viết kịch bản, 🎲 mô phỏng, 🎬 đạo diễn, 📚 hàng loạt, 💬 bình luận, 🧠 bài học, 🇬🇧 tiếng Anh) dùng</legend>
+          <label class="tog"><input type="radio" name="ai-pick" value="auto"> Tự động — có API key thì dùng Claude, chưa có thì ChatGPT</label>
+          <label class="tog"><input type="radio" name="ai-pick" value="chatgpt"> 🆓 ChatGPT — chép prompt / dán câu trả lời (miễn phí)</label>
+          <label class="tog"><input type="radio" name="ai-pick" value="api"> 🔑 Claude API — tự động hết, tốn tiền API</label>
+        </fieldset>
         <p class="note" id="ai-mode"></p>
         <form id="key-form" autocomplete="off">
           <label class="field">API key Claude
@@ -160,7 +168,7 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
         <textarea id="p-text" readonly hidden aria-label="Prompt để chép"></textarea>
         <textarea id="p-paste" placeholder="Dán câu trả lời của ChatGPT vào đây (cả khối ```json … ``` cũng được)…" aria-label="Câu trả lời của ChatGPT"></textarea>
         <div class="row"><button id="p-import" class="btn primary" type="button">📥 Nhập kịch bản &amp; chơi</button><button id="p-review" class="btn" type="button" title="Gửi kịch bản đang mở cho ChatGPT chấm điểm và viết lại hay hơn">🎬 Chép prompt đạo diễn duyệt</button></div>
-        <p class="note" id="p-note" role="status" aria-live="polite">Cách này không dùng API key.</p>
+        <p class="note" id="p-note" role="status" aria-live="polite">Cách này không dùng API key. Mẹo: chọn ⚙️ Cài đặt → <b>🆓 ChatGPT</b> để mọi nút AI (✨ viết, 🎬 đạo diễn, 📚 hàng loạt, 💬 bình luận, 🧠 bài học, 🇬🇧 tiếng Anh) đều dùng ChatGPT.</p>
       </details>
       <details class="more"><summary>📚 Làm hàng loạt</summary>
         <textarea id="batch" placeholder="Mỗi dòng một ý tưởng (tối đa 10)…"></textarea>
@@ -240,4 +248,18 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
   </section>
 </main>
 <script type="module" src="dist/game.js"></script>
+<dialog id="relay" aria-labelledby="relay-title">
+  <h2 id="relay-title">🆓 Dùng ChatGPT</h2>
+  <p id="relay-step" class="note"></p>
+  <ol class="free-steps">
+    <li>Bấm <b>📋 Chép prompt</b> (trang đã thử tự chép sẵn).</li>
+    <li>Dán vào ChatGPT rồi gửi — dán tiếp vào cùng cuộc trò chuyện cũng được.</li>
+    <li>Bấm <b>Copy code</b> ở khối JSON ChatGPT trả về, dán vào ô dưới, bấm <b>📥 Dùng câu trả lời</b>.</li>
+  </ol>
+  <div class="row"><button id="relay-copy" class="btn primary" type="button">📋 Chép prompt</button><a class="btn linkbtn" href="https://chatgpt.com/" target="_blank" rel="noopener">↗ Mở ChatGPT</a></div>
+  <textarea id="relay-text" readonly hidden aria-label="Prompt để chép"></textarea>
+  <textarea id="relay-paste" placeholder="Dán câu trả lời của ChatGPT vào đây (cả khối ```json … ``` cũng được)…" aria-label="Câu trả lời của ChatGPT"></textarea>
+  <p id="relay-note" class="note" role="status" aria-live="polite"></p>
+  <div class="row"><button id="relay-ok" class="btn primary" type="button">📥 Dùng câu trả lời</button><button id="relay-cancel" class="btn" type="button">✖ Huỷ</button></div>
+</dialog>
 </body></html>
