@@ -13,7 +13,7 @@ Một file trong `stories/<id>.json`. Trình biên dịch `src/story.js` kiểm 
 | `teams` | object `A`, `B`[, `C`, `D`] | Các phe (xem dưới) |
 | `stats` | 2 × `{name, icon}` | Hai chỉ số trên bảng (bị thay bằng Lương thực/Công nghệ khi có `sim`) |
 | `teaser` | `{text, vo}` | Chữ sốc + câu đọc ở 1,6 giây đầu |
-| `climax` | số | Chỉ số (từ 0) của cảnh cao trào được chiếu trước trong teaser; bỏ trống = tự tìm cảnh có thảm họa |
+| `climax` | số | Chỉ số (từ 0) của cảnh cao trào được chiếu trước trong teaser; bỏ trống = tự tìm cảnh có thảm họa, không có thảm họa thì lấy cảnh ở khoảng 70% (thảm họa, công trình, đếm ngược đều tuỳ chọn — video tính cách, thi đấu, học tập… không cần) |
 | `hook` | `{top, bottom, q1, q2, vo}` | Chữ đối đầu (2 phe), câu hỏi 2 dòng, lời đọc mở đầu |
 | `scenes` | mảng 3–8 cảnh | Thân video |
 | `ending` | `{question, A, B[, C, D], big, vo}` | Câu hỏi kết, nhãn lựa chọn từng phe, câu chốt, lời đọc |
