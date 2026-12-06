@@ -141,6 +141,9 @@ export class Engine {
             moving = (u > .02 && u < .98) ? 1 : 0; dir = go ? [tx - x0, tz - z0] : [x0 - tx, z0 - tz];
             if (go) { pose.load = G.load || 'sack'; pose.loadColor = G.loadColor; pose.loadYaw = Math.PI / 2; pose.hL = [-.26, 1.44, .05]; pose.hR = [.26, 1.44, .05]; pose.sweat = 1; pose.sweatT = (tt * 1.5) % 1; }
             break; }
+          case 'peek': { // nấp sau bụi cây, thỉnh thoảng nhổm lên nhìn trộm sang phe bên kia
+            const up = smooth(clamp((Math.sin(tt * 1.1) - .1) * 2.5));
+            pose.sit = .75 - up * .6; pose.lean = .22 - up * .1; pose.look = Math.sin(tt * 2.2) * .35 * up; pose.hL = [-.2, .62 + up * .38, .38]; pose.hR = [.2, .62 + up * .38, .38]; pose.blink = (tt % 2.6) < .12; if (up > .8) pose.mouth = .5; break; }
           case 'think': pose.chin = true; pose.tilt = Math.sin(tt * 1.5) * .22; pose.bob = Math.sin(tt * 2) * .02; pose.blink = (tt % 3) < .12; break;
           case 'sit': pose.sit = 1; pose.bob = Math.sin(tt * 2) * .015; pose.blink = (tt % 3.3) < .12; break;
           case 'eat': pose.sit = 1; pose.armR = .45 + Math.max(0, Math.sin(tt * 5)) * .2; pose.happy = true; pose.mouth = 1.5 + Math.sin(tt * 10); break;
@@ -168,6 +171,10 @@ export class Engine {
         else if (G.face && !isHero) yaw = Math.atan2(G.face[0] - x, G.face[1] - z);
         else yaw = Math.atan2(camPos.x - x, camPos.z - z) + (hash(gi, 8) - .5) * .5;
         let ground = G.yAbs != null ? G.yAbs : Math.max(this.world.heightAt(x, z), -0.45);
+        if (G.deck) { // đi qua cầu vòm: bám mặt cầu (props.js bridgeArch: mặt cầu cao .975 + 1,2·sin(πu) so với gốc cầu)
+          const D = G.deck, rx = x - D.c[0], rz = z - D.c[1], s = rx * D.ax[0] + rz * D.ax[1], side = Math.abs(rx * D.ax[1] - rz * D.ax[0]);
+          if (Math.abs(s) < D.L / 2 && side < 1.3) ground = Math.max(ground, D.y0 + .975 + 1.2 * Math.sin(Math.PI * (s / D.L + .5)));
+        }
         let y = ground + yOff;
         if (G.drop) { const u = clamp((tau - G.drop[0] - seed * (G.drop[1] - G.drop[0])) / 1.0); y += (1 - easeOutBounce(u)) * 28; if (u < 1) { pose.armL = pose.armR = 1; pose.mouth = 2.4; } }
         if (G.fallAt != null && tau >= G.fallAt + seed * .25) {
@@ -274,7 +281,7 @@ export class Engine {
     const tags = [];
     for (const [tk, tm] of Object.entries(this.scn.teams)) {
       if (!tm.hero) continue; const st = this.states[this.teamBase[tk]]; if (!st || !st.hero) continue;
-      const p = this.headScreen(tk, 0, tau); if (!p || p.x < 0 || p.x > W || p.y < 420 || p.y > H) continue;
+      const p = this.headScreen(tk, 0, tau); if (!p || p.x < 0 || p.x > W || p.y < (shown.countdown ? 560 : 420) || p.y > H) continue;
       if (!bubbles.some(b => b.team === tk && b.i === 0)) tags.push({ x: p.x, y: p.y, name: tm.hero.name || tm.hero, color: tm.color });
       const fl = { love: '❤️', sleep: '💤', angry: '💢', cry: '💧' }[st.pose.expr];
       if (fl) for (let j = 0; j < 3; j++) { const age = ((tau * 1.1 + j / 3) % 1) * 1.6; symbols.push({ ch: fl, x: p.x + (j - 1) * 40, y: p.y - 10, age, life: 1.6, seed: j * .3, color: '#fff' }); }
@@ -333,6 +340,8 @@ export class Engine {
         const [type, per0] = WORK[a], per = quiet ? per0 * 2.2 : per0, end = Math.max(...ends.map(e => e[0])) - .15, layers = main.length >= 3 ? 2 : 1;
         for (let l = 0; l < layers; l++) for (let x = .3 + l * per * .5 + hash(s.index, 7 + l) * .2; x < end; x += per * (.92 + hash(Math.round(x * 100), 3) * .16)) ev.push({ t: s.start + x, type, g: quiet ? .4 : l ? .55 : 1 });
       }
+      // ⏳ đồng hồ đếm ngược: tích tắc (dồn dập dần ở 3 giây cuối)
+      for (const [x, g, hi] of s.ticks || []) ev.push({ t: s.start + x, type: 'tick', g, hi });
       // 🐦 chim hót ban ngày
       const tod = typeof s.tod === 'string' ? s.tod : s.tod?.from;
       if (s.index > 1 && (tod === 'day' || tod === 'sunset') && !(s.fx || []).some(f => f.type === 'rain')) for (let i = 0; i < 2; i++) ev.push({ t: s.start + .8 + hash(s.index, 11 + i) * (s.dur - 1.6), type: 'chirp', seed: s.index * 3 + i });

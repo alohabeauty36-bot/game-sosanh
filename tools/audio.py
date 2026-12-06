@@ -208,6 +208,9 @@ def S_cart():
     out = np.zeros(int(.6 * SR))
     for k in range(6): m = int(.05 * SR); x = noise(m) * np.exp(-np.arange(m) / SR * 80); put(out, x - lp(x, .3), k * .08, .5)
     return out
+def S_tick(hi):
+    n = int(.05 * SR); t = np.arange(n) / SR; f = 2400 if hi else 1500
+    x = noise(n); return np.sign(np.sin(2 * np.pi * f * t)) * np.exp(-t * 120) * .5 + (x - lp(x, .5)) * np.exp(-t * 160)
 LIB = {'rewind': (S_rewind(), .6), 'impact': (S_impact(), .7), 'pop': (S_pop(), .5), 'blip': (S_blip(), .25), 'whoosh': (S_whoosh(), .55), 'slam': (S_slam(), .6), 'crash': (S_crash(), .7), 'splash': (S_splash(), .6),
        'boing': (S_boing(), .3), 'thunder': (S_thunder(), .9), 'firework': (S_firework(), .45), 'rocket': (S_rocket(), .6), 'build': (S_build(), .4)}
 WCACHE = {}
@@ -227,6 +230,10 @@ for e in events:
     if ty in work:
         if ty not in WCACHE: WCACHE[ty] = work[ty][0]()
         put(sfx, WCACHE[ty], e['t'], work[ty][1] * e.get('g', 1)); continue
+    if ty == 'tick':
+        k = 'tick%d' % (1 if e.get('hi') else 0)
+        if k not in WCACHE: WCACHE[k] = S_tick(e.get('hi'))
+        put(sfx, WCACHE[k], e['t'], .2 * e.get('g', 1)); continue
     if ty == 'chirp': put(sfx, S_chirp(e.get('seed', 1)), e['t'], .1); continue
     extra = {'upgrade': (S_upgrade, .5), 'whistle': (S_whistle, .5), 'explosion': (S_explosion, .9), 'powerdown': (S_powerdown, .5), 'squish': (S_squish, .5)}
     if ty in extra: put(sfx, extra[ty][0](), e['t'], extra[ty][1]); continue

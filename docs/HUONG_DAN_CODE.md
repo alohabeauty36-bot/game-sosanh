@@ -47,6 +47,18 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 - Tư thế mới `fish` (ngồi, cần câu `rod` có phao đỏ, giật cần) và `cook` (cầm muôi `ladle` khuấy vòng) trong `computeCrowd`; dụng cụ trong `chibi.js`.
 - Nhà (`home`, `house`, `hutNeat`, `hutMessy`) khoảng một nửa có ống khói nhả khói (`SMOKY` trong `props.js`), ẩn khi đang xây hoặc đổ sập.
 
+### Tương tác giữa các phe (`story.js`)
+- Sự kiện kịch bản: `trade`/`tradeXY` (buôn bán), `spyXY` (X nấp bụi nhìn trộm Y), `tauntXY` (X trêu, Y tức), `greet`/`greetXY` (vẫy chào). Không có thì tự chọn cho cặp láng giềng `PAIRS[si % PAIRS.length]` (bỏ qua cảnh thảm họa, merge, xây cầu, đào hầm, máy bay giấy): một phe ăn mừng (cheer/dance/clap) còn phe kia buồn (cry/tired/sleep/angry) → `taunt`; có lối qua → `trade`; cảnh chẵn và một phe đang xây → `spy`; cảnh lẻ → `greet`.
+- `border(X, Y)` cho điểm giữa ranh giới `m`, hướng `n` (X → Y), `t` (dọc ranh giới); người đứng cách ranh giới `STAND` (sông 3,9; núi 5,7; tường 3; rào 2,1).
+- Lối qua `crossOf(X, Y)` chỉ tính những gì có TỪ CẢNH TRƯỚC: cầu vòm (`hadBridge`, người đi bám mặt cầu nhờ `G.deck` trong `computeCrowd`), cổng/đèo (`hadGate`, đi thẳng qua `gateC`), hầm đã đào (`tunnelsDone`, hàng phe kia được khuân ra từ cửa hầm). Không có lối qua thì `trade` = họp chợ hai bên bờ (vẫy + thùng hàng).
+- Người tương tác lấy từ cuối đám đông như thợ (`jobs[k]`), có ký hiệu bay lên riêng (`sym` → fx `symbols` với `from`/`to`). Tư thế mới `peek` (ngồi nấp, nhổm lên nhìn) và prop `bush`.
+- Máy quay: `focus 'mid'` của cảnh quay vào chỗ tương tác (`intCam` = [x, z, nx, nz, back, side, h]): góc qua vai từ phe X sang Y; buôn bán qua cầu quay ngang chính diện cầu; do thám ở sông/rào quay từ bên kia nhìn ngược lại (thấy mặt người ló khỏi bụi), ở tường/núi quay cao sau lưng; qua hầm dùng góc trước cửa hầm (`tunCam`). Sự kiện tương tác do kịch bản ghi tự thêm `mid` vào focus.
+
+### Đồng hồ đếm ngược (`story.js` → `hud.js`)
+- Kịch bản: `countdown: {scene, text}`; không có thì tự đặt vào cảnh cao trào `ci` nếu cảnh đó có biến cố (`climaxInfo[ci] != null`, `ci ≥ 1`), chữ mặc định "BIẾN CỐ".
+- Hiện từ 2 cảnh trước cảnh biến cố: nếu nhãn cảnh có số tăng dần ("NGÀY 40" → "NGÀY 60") thì đếm theo đơn vị đó ("⏳ BÃO TỚI: CÒN 20 NGÀY"), không thì đếm giây; cảnh biến cố luôn đếm giây tới khoảnh khắc ập đến (đổi từ thời gian ảo sang thời gian thật qua `slowmo`), rồi "💥 HẾT GIỜ!" 1,5 giây. 3 giây cuối nháy đỏ-vàng và nảy theo nhịp.
+- `scene.countdown = {r0, hit, sec, over, days}` (r0 = số giây còn lại lúc đầu cảnh); `scene.ticks` = [[giây, âm lượng, cao]] → `engine.sfxEvents` phát `tick` (10 giây cuối, 3 giây cuối mỗi nửa giây, cao giọng). Bong bóng thoại và bảng tên nhân vật chính lùi xuống dưới đồng hồ.
+
 ### `src/ambient.js` — sự sống nền
 - `buildAmbient(world, centers)` → `{group, update(t, {night, rain})}`: 2 đàn chim bay chữ V (ban ngày, 13 giây một lượt), 7 đám mây trôi (tối lại khi đêm/mưa), tối đa 4 chỗ cá nhảy có vòng nước (sông hoặc biển; không có ở dung nham/không nước), 10 con bướm quanh làng (ban ngày, không ở sa mạc/sao Hỏa/núi lửa/tuyết), 28 đom đóm (đêm, không mưa).
 - `fishJumpTimes(total)` dùng chung cho hình (cá nhảy) và tiếng (`plop`) để khớp nhau.

@@ -16,6 +16,24 @@ export function wrap(g, s, maxW, size, weight = 800) {
   if (cur) lines.push(cur); return lines;
 }
 
+// ⏳ đồng hồ đếm ngược dưới nhãn ngày: đếm ngày (các cảnh trước biến cố) hoặc đếm giây; 3 giây cuối nháy đỏ-vàng, nảy theo nhịp
+function drawCountdown(g, sc, tau, y) {
+  const c = sc.countdown, rem = c.r0 - tau;
+  let s, urgent = false, pulse = 1;
+  if (c.hit != null && tau >= c.hit) { if (tau > c.hit + 1.5) return; s = c.over; urgent = true; pulse = 1 + .25 * Math.max(0, 1 - (tau - c.hit) * 3); }
+  else if (c.days) s = c.days.tpl.replace('{n}', Math.max(1, Math.round(lerp(c.days.v0, c.days.v1, clamp(tau / sc.dur)))));
+  else {
+    const r = Math.max(0, Math.ceil(rem)); s = c.sec.replace('{t}', `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`);
+    urgent = rem <= 3.2; if (urgent) pulse = 1 + .14 * Math.max(0, 1 - (.5 - (rem % .5)) * 6);
+  }
+  g.font = F(44); const tw = Math.min(980, g.measureText(s).width + 60);
+  const flick = urgent && Math.floor(tau * 6) % 2;
+  g.save(); g.translate(W / 2, y); g.scale(pulse, pulse);
+  rrect(g, -tw / 2, -37, tw, 74, 37); g.fillStyle = flick ? '#ffd23f' : urgent ? '#e63946' : 'rgba(150,18,32,.9)'; g.fill(); g.lineWidth = 5; g.strokeStyle = '#ffffff'; g.stroke();
+  txt(g, s, 0, 3, { size: 44, color: flick ? '#1b1b2a' : '#ffffff', stroke: false });
+  g.restore();
+}
+
 export function drawHUD(g, S) {
   const { scn, scene, si, tau, t } = S;
   // --- team panels
@@ -54,6 +72,7 @@ export function drawHUD(g, S) {
       rrect(g, W / 2 - tw / 2, by - 36, tw, 72, 36); g.fillStyle = '#ffd23f'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#1b1b2a'; g.stroke();
       txt(g, scene.label, W / 2, by + 3, { size: 46, color: '#1b1b2a', stroke: false });
     }
+    if (scene.countdown) drawCountdown(g, scene, tau, (Object.keys(scn.teams).length === 4 ? 396 : 372) + 92 + (1 - slide) * -300);
   }
   // --- symbols
   for (const s of S.symbols) {
@@ -70,7 +89,7 @@ export function drawHUD(g, S) {
     const size = b.size || 44; const lines = wrap(g, b.text, 440, size);
     g.font = F(size); const tw = Math.max(...lines.map(l => g.measureText(l).width));
     const bw = tw + 52, bh = lines.length * size * 1.12 + 34;
-    let cx = clamp(b.x, 40 + bw / 2, W - 150 - bw / 2), cy = clamp(b.y - 40 - bh / 2, 470 + bh / 2, 1350);
+    let cx = clamp(b.x, 40 + bw / 2, W - 150 - bw / 2), cy = clamp(b.y - 40 - bh / 2, (scene.countdown ? 530 : 470) + bh / 2, 1350);
     g.save(); g.translate(b.x, b.y - 30); g.scale(sc, sc); g.translate(-b.x, -(b.y - 30));
     g.fillStyle = '#ffffff'; g.strokeStyle = '#1b1b2a'; g.lineWidth = 7;
     rrect(g, cx - bw / 2, cy - bh / 2, bw, bh, 30); g.fill(); g.stroke();
