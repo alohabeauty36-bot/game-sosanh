@@ -119,6 +119,14 @@ QUAN TRỌNG — cách trả lời (bạn là ChatGPT hoặc một AI khác, kh�
 - Dùng dấu ngoặc kép thẳng ("), không chú thích (// hay /* */), không dấu phẩy thừa trước } hoặc ].
 - Viết đủ tới dấu } cuối cùng. Nếu sợ quá dài thì viết gọn các mô tả (shot.prompt ≤ 300 ký tự, shot.visual ≤ 150 ký tự) nhưng giữ đủ mọi trường.
 - Giữ đúng tên khóa và giá trị cho phép như đặc tả ở trên (engine game đọc trực tiếp JSON này).`;
+// Chế độ "Viết bằng ChatGPT": mọi yêu cầu AI (kịch bản, mô phỏng, đạo diễn, bình luận, bài học, dịch) đi qua hộp
+// thoại chép/dán — thêm đoạn dặn này để câu trả lời dán về là dùng được ngay.
+export const RELAY_TAIL = `
+
+QUAN TRỌNG — cách trả lời (bạn là ChatGPT hoặc một AI khác, không phải Claude):
+- Chỉ trả lời bằng MỘT khối mã \`\`\`json … \`\`\` chứa đúng một đối tượng JSON hợp lệ: dấu ngoặc kép thẳng ("), không chú thích, không dấu phẩy thừa; không viết gì trước hay sau khối mã.
+- Giữ đúng tên khóa và giá trị cho phép như yêu cầu ở trên (phần mềm đọc trực tiếp JSON này).
+- Viết đủ tới dấu } cuối cùng. Nếu sợ quá dài thì viết gọn các đoạn mô tả nhưng giữ đủ mọi trường.`;
 export function externalRequest(idea, o = {}) { return buildRequest(idea, o) + EXTERNAL_TAIL; }
 export function externalReviewRequest(story, o = {}) { return directorReviewRequest(story, o) + EXTERNAL_TAIL; }
 // Bước 1/2 khi có "🎲 Mô phỏng 1.000 lần": ChatGPT chỉ chấm đặc điểm các phe, máy người dùng tự chạy mô phỏng.
