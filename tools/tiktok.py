@@ -41,7 +41,8 @@ async def open_ctx(p, headless=False, show=True, profile=None, busy='Cửa sổ 
     profile = profile or PROFILE
     args = ['--disable-blink-features=AutomationControlled', '--no-first-run', '--no-default-browser-check',
             # cửa sổ nằm ngoài màn hình / bị che vẫn chạy đủ tốc độ (Chrome mặc định làm chậm tab bị che)
-            '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling']
+            '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+            '--disable-features=CalculateNativeWinOcclusion']
     if not headless: args += ['--window-size=1280,900'] + ([] if show else ['--window-position=-2400,-2400'])
     kw = dict(user_data_dir=profile, headless=headless, args=args, ignore_default_args=['--enable-automation'],
               locale='vi-VN', accept_downloads=False)

@@ -27,13 +27,13 @@ CHAT_URL = os.environ.get('CG_URL') or 'https://chatgpt.com/'
 HEADLESS = os.environ.get('CG_HEADLESS') == '1'      # chỉ để thử nghiệm: ChatGPT thật hay chặn trình duyệt ẩn
 BUSY = 'Cửa sổ Chrome của ChatGPT đang mở (cửa sổ đăng nhập?). Đóng nó rồi thử lại.'
 SEL = {
-    'composer': ['#prompt-textarea', 'div[contenteditable="true"][id*="prompt"]', 'div.ProseMirror[contenteditable="true"]', 'textarea'],
-    'send': ['[data-testid="send-button"]', '#composer-submit-button', 'button[data-testid*="send" i]', 'button[aria-label*="Send prompt" i]',
+    'composer': ['#prompt-textarea', '#pending-conversation-input', 'textarea[aria-label="Hỏi ChatGPT"]', 'textarea[aria-label*="Ask" i]', 'textarea[placeholder*="ChatGPT"]', 'div[contenteditable="true"][id*="prompt"]', 'div.ProseMirror[contenteditable="true"]', 'textarea'],
+    'send': ['[data-testid="send-button"]', '#composer-submit-button', 'button[aria-label="Gửi"]', 'button[aria-label="Send"]', 'button[data-testid*="send" i]', 'button[aria-label*="Send prompt" i]',
              'button[aria-label*="Send message" i]', 'button[aria-label*="Gửi lời nhắc" i]', 'button[aria-label*="Gửi tin nhắn" i]', 'form button[type="submit"]'],
     'stop': ['[data-testid="stop-button"]', 'button[aria-label*="Stop" i]', 'button[aria-label*="Dừng" i]'],
     'assistant': ['[data-message-author-role="assistant"]'],
     'login': ['[data-testid="login-button"]', 'button:has-text("Log in")', 'button:has-text("Đăng nhập")'],
-    'profile': ['[data-testid="accounts-profile-button"]', '[data-testid="profile-button"]', 'nav [aria-label*="profile" i]'],
+    'profile': ['[data-testid="accounts-profile-button"]', 'button[aria-label="Mở menu hồ sơ"]:not([aria-busy="true"])', 'button[aria-label*="profile menu" i]:not([aria-busy="true"])', '[data-testid="profile-button"]', 'nav [aria-label*="profile" i]'],
 }
 CONTINUE = re.compile(r'^\s*(Continue generating|Tiếp tục tạo|Continue|Tiếp tục)\s*$', re.I)
 LIMIT = re.compile(r"(you'?ve (hit|reached) (your|the) .*limit|usage limit|đã đạt giới hạn|hết lượt|too many requests|something went wrong|đã xảy ra lỗi)", re.I)
@@ -290,6 +290,68 @@ async def send_message(page, prompt, u0, url0):
     await snap(page)
     raise Fail('send', 'Không gửi được tin nhắn cho ChatGPT (đã thử nút Gửi, Enter, Ctrl+Enter, gửi form) — xem ảnh chụp gỡ rối để biết trang đang hiện gì.')
 
+API_JS = """async (cid) => {
+  try {
+    if (!window.__gssTok) { const s = await fetch('/api/auth/session', {credentials: 'include'}).then(r => r.json()); window.__gssTok = s && s.accessToken; }
+    if (!window.__gssTok) return {err: 'không lấy được phiên đăng nhập'};
+    const r = await fetch('/backend-api/conversation/' + cid, {headers: {Authorization: 'Bearer ' + window.__gssTok}, credentials: 'include'});
+    if (!r.ok) { if (r.status === 401) window.__gssTok = null; return {err: 'HTTP ' + r.status}; }
+    const j = await r.json(), m = j.mapping || {}; let id = j.current_node;
+    while (id && m[id]) {
+      const msg = m[id].message;
+      if (msg && msg.author && msg.author.role === 'assistant' && msg.content && (msg.content.content_type === 'text' || msg.content.content_type === 'code') && (!msg.recipient || msg.recipient === 'all')) {
+        const t = (msg.content.parts || []).filter(x => typeof x === 'string').join('\\n') || msg.content.text || '';
+        return {text: t, status: msg.status || '', end_turn: msg.end_turn};
+      }
+      id = m[id].parent;
+    }
+    return {text: '', status: 'none'};
+  } catch (e) { return {err: String(e).slice(0, 120)}; }
+}"""
+
+def conv_id(page_url, attr=None):
+    m = re.search(r'/c/([0-9a-f]{8}-[0-9a-f-]{27,})', page_url or '')
+    return m[1] if m else (attr or None)
+
+async def api_answer(page):
+    """Đọc câu trả lời qua chính API của trang ChatGPT (cùng phiên đăng nhập) — không phụ thuộc giao diện.
+    → {text, status, end_turn} | {err} | None (chưa có mã cuộc trò chuyện)."""
+    attr = None
+    try: attr = await page.locator('[data-conversation-id]').first.get_attribute('data-conversation-id', timeout=1000)
+    except Exception: pass
+    cid = conv_id(page.url, attr)
+    if not cid: return None
+    try: return await page.evaluate(API_JS, cid)
+    except Exception as ex: return {'err': str(ex).splitlines()[0][:120]}
+
+def last_json(t):
+    """Đối tượng JSON ngoài cùng nằm CUỐI trong một đoạn chữ (vd câu trả lời nằm sau prompt có JSON mẫu); '' nếu không có."""
+    spans, depth, start, ins, esc = [], 0, 0, False, False
+    for i, ch in enumerate(t):
+        if depth and ins:
+            if esc: esc = False
+            elif ch == '\\': esc = True
+            elif ch == '"': ins = False
+            continue
+        if ch == '"' and depth: ins = True
+        elif ch == '{':
+            if not depth: start = i
+            depth += 1
+        elif ch == '}' and depth:
+            depth -= 1
+            if not depth: spans.append((start, i + 1))
+    for a_, b_ in reversed(spans):
+        cand = t[a_:b_]
+        try:
+            if isinstance(json.loads(cand), dict) and len(cand) > 40: return cand
+        except ValueError: pass
+    return ''
+
+async def dom_json(page):
+    """JSON cuối cùng trong chữ của khung trò chuyện — cách đọc dự phòng khi không biết cấu trúc trang."""
+    try: return last_json(await page.locator('main').inner_text(timeout=4000))
+    except Exception: return ''
+
 async def page_code(page):
     """Chữ của khối mã cuối cùng (có "{") trong khung trò chuyện — đọc thẳng DOM, không phụ thuộc bộ chọn câu trả lời."""
     try:
@@ -353,12 +415,17 @@ async def do_ask(p, res, prompt, out, show, timeout):
         await send_message(page, prompt, u0, url0)
         step('Đã gửi — chờ ChatGPT viết…')
         t0 = time.time(); last, t_change, stable, shown, t_diag, t_snap, sel_used, why, dumped = '', time.time(), 0, 0, 0, 0, None, '', False
+        t_api, api, djs, final = 0, None, '', None
         while True:
             await asyncio.sleep(2)
             now = time.time(); el = now - t0
             n, text, code, sel_used = await last_answer(page)
             pcode = await page_code(page)                                          # khối mã cuối trên trang (không phụ thuộc bộ chọn câu trả lời)
-            ans = code or pcode or (text if n > n0 else '')
+            if now - t_api >= 5:                                                    # API của chính trang ChatGPT: chữ chính xác + trạng thái "xong"
+                t_api = now; api = await api_answer(page)
+                if not (code or pcode): djs = await dom_json(page)
+            api_txt = api.get('text', '') if api and not api.get('err') else ''
+            ans = code or pcode or djs or api_txt or (text if n > n0 else '')
             has = bool(ans)
             stop, stop_sel = await first_sel(page, 'stop')
             bar = (await count_of(page, DONE_SEL))[0] > a0                          # thanh nút (Sao chép · 👍 · 🔊 · Chia sẻ) dưới câu trả lời = viết xong
@@ -366,11 +433,14 @@ async def do_ask(p, res, prompt, out, show, timeout):
             idle = now - t_change
             if now - t_snap >= (4 if DEBUG else 10): t_snap = now; await snap(page)
             if DEBUG and has and not dumped and el > 30: dumped = True; await dump(page, 'dang-viet')   # 1 bản HTML để gỡ rối bộ chọn
+            if api_txt and api.get('status') == 'finished_successfully' and api.get('end_turn') is not False:
+                final = api_txt; break                                              # API báo xong — chắc chắn nhất
             if now - t_diag >= (10 if DEBUG else 30):
                 t_diag = now
                 step(f'🔎 {int(el)}s · câu trả lời: {"có" if has else "chưa"} ({len(ans)} ký tự{", JSON đủ" if has and json_done(ans) else ""})'
                      f' · nút Dừng: {"có" if stop else "không"}{f" ({stop_sel})" if DEBUG and stop else ""} · thanh nút dưới câu trả lời: {"có" if bar else "chưa"}'
-                     f' · chữ đứng yên {int(idle) if has else "-"}s' + (f' · câu trả lời theo: {sel_used if n > n0 else ("khối mã trên trang" if pcode else "-")}' if DEBUG else ''))
+                     f' · chữ đứng yên {int(idle) if has else "-"}s · API: ' + (('lỗi ' + api['err']) if api and api.get('err') else (f'{api.get("status") or "?"} ({len(api_txt)} ký tự)' if api else 'chưa có mã cuộc trò chuyện'))
+                     + (f' · đọc theo: {sel_used if code or (text and n > n0) else ("khối mã" if pcode else "JSON trong trang" if djs else "API" if api_txt else "-")}' if DEBUG else ''))
             cmd = command()
             if cmd == 'abort': raise Fail('abort', 'Bạn đã huỷ bước ChatGPT.')
             if cmd == 'dump': await dump(page, 'tay')
@@ -403,7 +473,10 @@ async def do_ask(p, res, prompt, out, show, timeout):
             if el > timeout: why = f'quá {timeout // 60} phút'; break
         if why: step(f'⚠️ Lấy câu trả lời hiện có vì {why}.')
         n, text, code, _ = await last_answer(page)
-        ans = code or await page_code(page) or (text if n > n0 else '')
+        if final is None:
+            api = await api_answer(page); api_txt = api.get('text', '') if api and not api.get('err') else ''
+            final = code or await page_code(page) or await dom_json(page) or api_txt or (text if n > n0 else '')
+        ans = final
         if not json_done(ans):   # khối mã kiểu mới (trình soạn mã) có thể không lộ hết chữ → bấm nút Sao chép của câu trả lời
             got = await copy_answer(page)
             if got and len(got) > len(ans) * 0.8: step(f'🔎 Lấy câu trả lời bằng nút Sao chép ({len(got):,} ký tự).'.replace(',', '.')); ans = got
