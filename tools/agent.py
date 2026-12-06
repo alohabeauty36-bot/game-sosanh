@@ -1,6 +1,11 @@
 """🤖 Agent tự làm video — bộ não Claude cho kênh "Game So Sánh" (dùng bởi tools/gss.py).
 
-Mỗi ngày (giờ đặt trên trang, mặc định 01:30 — máy bật trễ thì chạy bù ngay khi phần mềm mở trong ngày):
+Hai chế độ (ô "Chế độ" ở thẻ 🤖):
+  • 📅 Mỗi ngày: N video vào giờ đặt trên trang (mặc định 01:30 — máy bật trễ thì chạy bù ngay khi phần mềm mở trong ngày).
+  • ♾️ Liên tục: làm xong video này là làm tiếp video sau, không giới hạn số video — chỉ giới hạn số video ĐĂNG TikTok mỗi ngày
+    (📤 Đăng TikTok). Mỗi vòng 1 video; ý tưởng lấy từ sổ, sổ cạn mới gọi bước tìm ý tưởng (mỗi lần ~10 ý tưởng → đỡ tiền API);
+    lỗi liên tiếp thì nghỉ 5 → 10 → 20 → 40 → 60 phút rồi thử lại (xem loop_due, loop_wait).
+Mỗi lượt:
   1. TÌM Ý TƯỞNG: Claude (có công cụ tìm kiếm web) xem đang có gì hot với khán giả Việt Nam — trend TikTok,
      mùa thi, lễ Tết, chủ đề tranh cãi vui… rồi đề xuất 2N+4 ý tưởng so sánh, chấm điểm khả năng viral 1–10.
   2. CHỐNG TRÙNG: Claude được đưa danh sách mọi ý tưởng/kịch bản đã làm; máy còn tự so lại từng ý tưởng
@@ -27,7 +32,10 @@ GENRES = ['sinh tồn/xây dựng', 'thi đấu/cuộc đua', 'học tập/thi c
           'khoa học/thử thách', 'động vật/thú cưng', 'hài đời thường', 'gia đình/tình bạn', 'lịch sử/tưởng tượng', 'công nghệ/AI', 'thể thao', 'ẩm thực']
 BRAINS = {'claude': 'Claude API (tốn tiền API)', 'chatgpt': 'ChatGPT Plus trên Chrome (không tốn tiền API)'}
 DEFAULTS = {'idea_brain': 'claude', 'script_brain': 'chatgpt', 'brief': True, 'cg_show': False, 'debug': False, 'enabled': False, 'per_day': 2, 'run_at': '01:30', 'model': 'claude-sonnet-5-5', 'review': True, 'research': True,
-            'auto_post': True, 'voice': '', 'direction': '', 'avoid': '', 'budget': 20.0}
+            'auto_post': True, 'voice': '', 'direction': '', 'avoid': '', 'budget': 20.0, 'mode': 'daily'}
+MODES = {'daily': '📅 Mỗi ngày N video vào giờ hẹn', 'loop': '♾️ Liên tục — làm xong video là làm tiếp, không giới hạn'}
+LOOP_REFILL = 3                                    # sổ ý tưởng cạn → tìm 2×3+4 = 10 ý tưởng mới một lần
+LOOP_WAIT = [5, 10, 20, 40, 60]                    # phút nghỉ sau 1, 2, 3, 4, ≥5 lần lỗi liên tiếp (chế độ liên tục)
 STATE_VI = {'proposed': '💡 Đề xuất', 'writing': '✍️ Đang viết', 'queued': '🎬 Đang làm video', 'done': '✅ Đã có video',
             'error': '❌ Lỗi', 'dropped': '✖ Đã bỏ', 'dup': '♻️ Trùng'}
 
@@ -51,6 +59,7 @@ def load():
     if d['model'] not in MODELS: d['model'] = DEFAULTS['model']
     for k in ('idea_brain', 'script_brain'):
         if d[k] not in BRAINS: d[k] = DEFAULTS[k]
+    if d['mode'] not in MODES: d['mode'] = DEFAULTS['mode']
     for k in ('ideas', 'runs', 'known', 'lessons'): d.setdefault(k, [])
     d.setdefault('spent', {}); d.setdefault('key', ''); d.setdefault('bible', '')
     if d.get('v', 1) < 2:   # 12/2026: chủ kênh chọn — Claude chỉ lên ý tưởng; lập prompt + viết + duyệt kịch bản đều bằng ChatGPT
@@ -435,7 +444,7 @@ def make_video(d, it, stage=None, **enq):
         story['agent'] = {'idea': it['idea'], 'at': time.strftime('%Y-%m-%d %H:%M'), 'score': it.get('score')}
         sid = H['save_story'](story)
         name = H['enqueue'](sid, story, voice, board, iid, enq.pop('tiktok', d['auto_post']), **enq)
-        setf(state='queued', story=sid, title=str(story.get('title') or it.get('title') or '')[:80], video=name, cost=round(it.get('cost', 0) + usd, 4))
+        setf(state='queued', made_at=time.time(), story=sid, title=str(story.get('title') or it.get('title') or '')[:80], video=name, cost=round(it.get('cost', 0) + usd, 4))
         say(f'  🎬 Đã đưa vào hàng đợi xuất video: {name} (kịch bản ~${usd:.3f})')
         return True
     except Exception as ex:
@@ -474,17 +483,32 @@ def pipeline(stage, idea=None, cancel=lambda: False, **enq):
         return next((x for x in load()['ideas'] if x['id'] == it['id']), it)
     finally: STATE.update(state='idle', msg='', started=None)
 
-def run(n=None, propose_only=False, reason='hẹn giờ'):
-    """Một lượt agent. Gọi trong luồng riêng; trả về số video đã đưa vào hàng đợi."""
+def pool_of(d, now):
+    """Ý tưởng còn chờ trong sổ (≤ 21 ngày) — nguồn chọn video tiếp theo."""
+    return [x for x in d['ideas'] if x.get('state') == 'proposed' and now - (x.get('at') or 0) < 21 * 86400]
+
+def recent_genres(d, k=2):
+    """Thể loại của k video agent làm gần nhất (chế độ liên tục: video kế tiếp chọn thể loại khác)."""
+    made = sorted((x for x in d['ideas'] if x.get('made_at') and x.get('genre')), key=lambda x: -x['made_at'])
+    return {x['genre'] for x in made[:k]}
+
+def run(n=None, propose_only=False, reason='hẹn giờ', loop=False):
+    """Một lượt agent. Gọi trong luồng riêng; trả về số video đã đưa vào hàng đợi.
+    loop=True (chế độ ♾️ liên tục): 1 video; chỉ tìm ý tưởng mới khi sổ cạn; ghi lỗi liên tiếp để nghỉ dần (loop_due)."""
     with LOCK:
         if STATE['state'] == 'running': return 0
         STATE.update(state='running', msg='Bắt đầu…', started=time.time()); CANCEL.clear()
-    d = load(); n = max(1, min(3, int(n or d['per_day']))); made = 0; usd0 = spent(d); res = {'msg': ''}
+    d = load(); n = 1 if loop else max(1, min(3, int(n or d['per_day']))); made = 0; usd0 = spent(d); res = {'msg': ''}; chosen = []
     say(f'\n🤖 AGENT ({reason}): {"đề xuất" if propose_only else "làm"} {n} video — ý tưởng: {d["idea_brain"]}, kịch bản: {d["script_brain"]}' + (f' (model {d["model"]})' if needs_key(d) else ''))
     try:
         check_can_run(d)
-        cands, dups, again, trends, _ = find_ideas(d, n)
         now = time.time()
+        if loop and pool_of(d, now):   # sổ còn ý tưởng → làm luôn, không tốn lượt tìm
+            cands, dups, again, trends = [], [], [], []
+            say(f'  📒 Lấy ý tưởng có sẵn trong sổ ({len(pool_of(d, now))} ý tưởng đang chờ) — không cần tìm mới.')
+        else:
+            cands, dups, again, trends, _ = find_ideas(d, LOOP_REFILL if loop else n)
+            now = time.time()
         rows = [dict(c, id=new_id(c['idea']), at=now, state='proposed') for c in cands] + [dict(c, id=new_id(c['idea']), at=now, state='dup') for c in dups]
         def add(dd):
             dd['ideas'].extend(rows)
@@ -493,7 +517,9 @@ def run(n=None, propose_only=False, reason='hẹn giờ'):
                     if x['id'] == iid: x.update(score=max(x.get('score') or 0, sc), at=now)
             if propose_only: return []
             # chọn từ ý tưởng mới + ý tưởng còn chờ trong sổ (≤ 21 ngày): điểm cao nhất, khác thể loại
-            pool = [x for x in dd['ideas'] if x.get('state') == 'proposed' and now - (x.get('at') or 0) < 21 * 86400]
+            pool = pool_of(dd, now)
+            if loop:   # liên tục: tránh thể loại của 2 video vừa làm (nếu còn lựa chọn khác)
+                avoid = recent_genres(dd); pool = [x for x in pool if x.get('genre') not in avoid] or pool
             chosen = pick(pool, n)
             for x in chosen: x['state'] = 'queued_pending'
             return chosen
@@ -505,6 +531,9 @@ def run(n=None, propose_only=False, reason='hẹn giờ'):
                 if needs_key(d) and spent(d) >= float(d['budget']): say('  ⛔ Chạm giới hạn chi tiêu tháng — dừng.'); break
                 made += make_video(d, r)
             if not chosen: res['msg'] = 'Không còn ý tưởng nào mới sau khi lọc trùng.'
+            elif loop and not made and not CANCEL.is_set():   # ghi rõ lỗi thật (ChatGPT hết lượt, mất mạng…) cho thông báo nghỉ
+                err = next((x.get('error') for x in load()['ideas'] if x['id'] == chosen[-1]['id']), None)
+                res['msg'] = '❌ ' + str(err or 'không viết được kịch bản')[:300]
         res['msg'] = res['msg'] or (f'Đã đề xuất {len(cands)} ý tưởng.' if propose_only else f'Đã viết {made}/{len(chosen)} kịch bản, đang làm video.')
         res['trends'] = trends
     except Exception as ex:
@@ -515,6 +544,9 @@ def run(n=None, propose_only=False, reason='hẹn giờ'):
                    'cost': max(0, cost), 'msg': res['msg'], 'trends': res.get('trends', [])}
         def fin(dd):
             dd['runs'].insert(0, run_row)
+            if loop:   # chế độ liên tục: không làm được video nào → đếm lỗi liên tiếp để nghỉ dần; làm được → xoá đếm
+                if made: dd.pop('loop_fail', None)
+                elif not CANCEL.is_set(): note_fail(dd, res['msg'] or 'Không làm được video nào.')
             if reason == 'hẹn giờ':
                 if res['msg'].startswith('❌') and not made:   # lỗi (mất mạng, API bận…) → thử lại sau 1 giờ, tối đa 3 lần/ngày
                     f = dd.get('auto_fail') or {}
@@ -549,7 +581,27 @@ def mark_video(iid, ok, outs=None, error=None):
             if x['id'] == iid:
                 if ok: x.update(state='done', video=(outs or [x.get('video')])[0], error=None)
                 else: x.update(state='error', error=('Xuất video lỗi: ' + str(error or ''))[:300])
+        if d['mode'] == 'loop' and d['enabled']:   # xuất video hỏng liên tục (VieNeu lỗi, hết ổ đĩa…) → vòng lặp nghỉ dần, không đốt ý tưởng
+            if ok: d.pop('loop_fail', None)
+            else: note_fail(d, 'Xuất video lỗi: ' + str(error or ''))
     update(f)
+
+def note_fail(d, msg):
+    f = d.get('loop_fail') or {}
+    d['loop_fail'] = {'n': f.get('n', 0) + 1, 'at': time.time(), 'msg': str(msg)[:200]}
+
+def loop_wait(d):
+    """Số giây còn phải nghỉ trước vòng kế tiếp (chế độ liên tục) — 0 nếu chạy được ngay."""
+    f = d.get('loop_fail') or {}
+    if not f.get('n'): return 0
+    mins = LOOP_WAIT[min(f['n'], len(LOOP_WAIT)) - 1]
+    return max(0, int(f.get('at', 0) + mins * 60 - time.time()))
+
+def loop_due(d):
+    """Chế độ liên tục: đang bật, đủ điều kiện chạy, hết thời gian nghỉ sau lỗi, chưa chạm giới hạn chi tiêu tháng."""
+    if not (d['enabled'] and d['mode'] == 'loop' and ready(d)): return False
+    if needs_key(d) and spent(d) >= float(d['budget']): return False
+    return loop_wait(d) == 0
 
 def due(d, now=None):
     """Đến giờ chạy tự động hôm nay chưa (máy bật trễ trong ngày thì chạy bù)."""
@@ -558,7 +610,7 @@ def due(d, now=None):
     h, mi = (int(m[1]), int(m[2])) if m else (1, 30)
     f = d.get('auto_fail') or {}
     if f.get('date') == now.strftime('%Y-%m-%d') and time.time() - f.get('at', 0) < 3600: return False
-    return bool(d['enabled'] and ready(d)) and d.get('last_auto') != now.strftime('%Y-%m-%d') and (now.hour, now.minute) >= (h, mi)
+    return bool(d['enabled'] and d['mode'] == 'daily' and ready(d)) and d.get('last_auto') != now.strftime('%Y-%m-%d') and (now.hour, now.minute) >= (h, mi)
 
 def view():
     d = load()
@@ -566,7 +618,9 @@ def view():
     return {k: d[k] for k in DEFAULTS} | {
         'key': mask(d['key']), 'has_key': bool(d['key']), 'needs_key': needs_key(d), 'ready': ready(d), 'brains': BRAINS, 'cg': d.get('cg') or {},
         'models': {k: v['label'] for k, v in MODELS.items()},
-        'spent': round(spent(d), 3), 'month': month(), 'state': dict(STATE), 'last_auto': d.get('last_auto'),
+        'spent': round(spent(d), 3), 'month': month(), 'state': dict(STATE), 'last_auto': d.get('last_auto'), 'modes': MODES,
+        'loop_fail': d.get('loop_fail'), 'loop_wait': loop_wait(d), 'pool': len(pool_of(d, time.time())),
+        'made_today': len([x for x in d['ideas'] if x.get('made_at') and time.strftime('%Y-%m-%d', time.localtime(x['made_at'])) == time.strftime('%Y-%m-%d')]),
         'ideas': [{k: x.get(k) for k in ('id', 'idea', 'title', 'genre', 'hook', 'dilemma', 'trend', 'why', 'score', 'state', 'video', 'error', 'cost', 'dup_of', 'at')}
                   for x in ideas if x.get('state') != 'dup'][:40],
         'dups': len([x for x in ideas if x.get('state') == 'dup']), 'runs': d['runs'][:10], 'states': STATE_VI,
