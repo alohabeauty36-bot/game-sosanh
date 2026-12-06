@@ -135,7 +135,7 @@ function renderScript(scn, entry) {
   const S = scn.story;
   if (S?.review) {
     const rv = el('div', 'review'); rv.append(el('b', null, '🎬 Đạo diễn chấm:'));
-    const NAME = { hook: 'Hook', visual: 'Hình ảnh', consistency: 'Nhất quán', camera: 'Góc máy', pacing: 'Nhịp', drama: 'Kịch tính', ending: 'Kết mở' };
+    const NAME = { hook: 'Hook', visual: 'Hình ảnh', consistency: 'Nhất quán', camera: 'Góc máy', pacing: 'Nhịp', drama: 'Kịch tính', fit: 'Đúng thể loại', ending: 'Kết mở' };
     for (const [k, v] of Object.entries(S.review)) { const sp = el('span', null, `${NAME[k] || k} ${v}/10`); if (v < 8) sp.dataset.low = ''; rv.append(sp); }
     box.append(rv);
   }
