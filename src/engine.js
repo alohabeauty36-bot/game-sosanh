@@ -101,6 +101,34 @@ export class Engine {
           case 'wave': pose.wave = tt * 9; pose.bob = Math.sin(tt * 4) * .03; pose.happy = Math.sin(tt) > .3; break;
           case 'cheer': { const j = Math.abs(Math.sin(tt * 6)); yOff += j * .7; pose.armL = pose.armR = .85 + Math.sin(tt * 12) * .15; pose.happy = true; pose.mouth = 2.2; pose.squash = 1 + (j < .2 ? -.1 : .05); break; }
           case 'work': pose.hammer = tt * 11; pose.bob = Math.sin(tt * 11) * .03; pose.nod = .25; break;
+          // ---- lao động như thật (dụng cụ trong src/chibi.js)
+          case 'dig': { // xúc đất: cắm xẻng xuống trước mặt rồi hất lên
+            const a = Math.sin(tt * 4.6), up = Math.max(0, a);
+            pose.lean = .26 - up * .12; pose.nod = .3; pose.bob = -Math.abs(a) * .04;
+            pose.tool = 'shovel'; pose.toolPos = [.17, .56 + up * .18, .3]; pose.toolRot = [-.85 + up * .55, 0, -.12];
+            pose.hR = [.17, .56 + up * .18, .3]; pose.hL = [.06, .34 + up * .12, .55 - up * .1]; break; }
+          case 'mine': case 'chop': { // cuốc chim / rìu: giơ qua đầu rồi bổ mạnh xuống
+            const c = (tt * (action === 'chop' ? 1.7 : 1.25)) % 1, raise = c < .62 ? easeInOut(c / .62) : 1 - ((c - .62) / .38) ** 2;
+            const th = lerp(1.75, -.55, raise);
+            pose.tool = action === 'chop' ? 'axe' : 'pick'; pose.toolPos = [.05, .6 + raise * .32, .2 - raise * .05]; pose.toolRot = [th, 0, 0];
+            pose.hR = [.09, .6 + raise * .32, .2 - raise * .05]; pose.hL = [-.03, .56 + raise * .3, .16];
+            pose.lean = .2 - raise * .22; pose.nod = .2 - raise * .25; pose.mouth = raise > .9 ? .6 : 1.4; break; }
+          case 'saw': { // cưa tấm ván kê trước mặt
+            const a = Math.sin(tt * 9);
+            pose.tool = 'saw'; pose.toolPos = [.22, .52, .22 + a * .16]; pose.toolRot = [0, 0, 0];
+            pose.hR = [.22, .52, .22 + a * .16]; pose.hL = [-.22, .5, .5];
+            pose.load = 'plank'; pose.loadPos = [0, .42, .58]; pose.lean = .18; pose.nod = .3; pose.bob = Math.abs(a) * .015; break; }
+          case 'plant': { // ngồi xổm cấy / trồng cây, tay chạm đất
+            const a = Math.sin(tt * 3.2);
+            pose.sit = .55; pose.lean = .32; pose.nod = .35; pose.hR = [.2, .16 + Math.max(0, a) * .16, .48]; pose.hL = [-.2, .24 + Math.max(0, -a) * .14, .44]; break; }
+          case 'carry': { // khuân vác: đi tới chỗ làm (vác đồ trên đầu) rồi quay về lấy tiếp (tay không)
+            const to = G.carry?.to; const tx = to ? to[0] + (hash(gi, 21) - .5) * 1.2 : x, tz = to ? to[1] + (hash(gi, 22) - .5) * 1.2 : z - 3;
+            const dist = Math.max(1, Math.hypot(tx - x, tz - z)), per = dist / 1.6 + 1.2, c = ((tt + seed * 7) / per) % 2;
+            const go = c < 1, u = go ? Math.min(1, c * 1.15) : Math.max(0, 1 - (c - 1) * 1.15);
+            const x0 = x, z0 = z; x = lerp(x0, tx, easeInOut(u)); z = lerp(z0, tz, easeInOut(u));
+            moving = (u > .02 && u < .98) ? 1 : 0; dir = go ? [tx - x0, tz - z0] : [x0 - tx, z0 - tz];
+            if (go) { pose.load = G.load || 'sack'; pose.loadColor = G.loadColor; pose.loadYaw = Math.PI / 2; pose.hL = [-.26, 1.44, .05]; pose.hR = [.26, 1.44, .05]; pose.sweat = 1; pose.sweatT = (tt * 1.5) % 1; }
+            break; }
           case 'think': pose.chin = true; pose.tilt = Math.sin(tt * 1.5) * .22; pose.bob = Math.sin(tt * 2) * .02; pose.blink = (tt % 3) < .12; break;
           case 'sit': pose.sit = 1; pose.bob = Math.sin(tt * 2) * .015; pose.blink = (tt % 3.3) < .12; break;
           case 'eat': pose.sit = 1; pose.armR = .45 + Math.max(0, Math.sin(tt * 5)) * .2; pose.happy = true; pose.mouth = 1.5 + Math.sin(tt * 10); break;
