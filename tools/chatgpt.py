@@ -80,6 +80,16 @@ async def do_login(p, res):
     await page.goto(CHAT_URL, wait_until='domcontentloaded', timeout=90000)
     try: st = await wait_ready(page, 300)
     except Fail: st = 'out'
+    if st == 'in':   # đã đăng nhập sẵn: để cửa sổ mở cho bạn xem / đổi tài khoản, đóng cửa sổ là xong
+        step('Hồ sơ Chrome này đã đăng nhập ChatGPT sẵn. Muốn đổi tài khoản thì đăng xuất rồi đăng nhập lại trong cửa sổ này. Đóng cửa sổ khi xong (tự đóng sau 10 phút).')
+        t0 = time.time()
+        while time.time() - t0 < 600 and ctx.pages and not page.is_closed(): await asyncio.sleep(1.5)
+        try: ok = await cookie_login(ctx) or bool(await first(page, 'profile'))
+        except Exception: ok = True      # bạn đã đóng cả cửa sổ Chrome: giữ trạng thái "đã đăng nhập" lúc mở
+        try: await ctx.close()
+        except Exception: pass
+        res.update(ok=ok, stage='done' if ok else 'login', msg='Đã đăng nhập ChatGPT' if ok else 'Chưa đăng nhập ChatGPT (đã đăng xuất?)')
+        return
     if st != 'in':
         step('Đăng nhập tài khoản ChatGPT (Plus) trong cửa sổ Chrome vừa mở. Đợi tối đa 15 phút…')
         t0 = time.time()

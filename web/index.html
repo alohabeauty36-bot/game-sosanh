@@ -65,6 +65,7 @@ details.more textarea{min-height:80px;margin-top:6px}
 #vn-audio{width:100%;margin-top:8px}
 #pc-card h3,#tt-card h3,#ag-card h3{margin:16px 0 6px;font-size:18px}
 #ag-card[data-on="1"]{border-color:var(--shell)}
+#ag-cg-box.dim{opacity:.6}
 .agtime{min-height:40px;border:3px solid var(--ink);border-radius:12px;padding:0 8px;font:inherit;font-weight:700;background:#fff;color:var(--ink);max-width:120px}
 .agi{border:2px solid rgba(255,255,255,.15);border-radius:14px;padding:8px 10px;margin:8px 0}.agi[data-state=dropped]{opacity:.55}.agi[data-state=done]{border-color:rgba(125,255,158,.5)}
 .agi-h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;overflow-wrap:anywhere}.agi-st{font-size:13px;font-weight:800;color:var(--shell)}
@@ -145,6 +146,12 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
           <li><b>API Keys</b> → <b>Create Key</b>, đặt tên "Game So Sánh", bấm chép key (chỉ hiện 1 lần).</li>
           <li>Dán vào ô trên → <b>Lưu &amp; kiểm tra</b>.</li>
         </ol><p class="note">Key chỉ lưu trong trình duyệt của máy này và chỉ gửi tới api.anthropic.com. Đừng bật "Nhớ key" trên máy dùng chung. Có thể đặt giới hạn chi tiêu trong console (Limits).</p></details>
+      </section>
+      <section class="set" id="cg-set" aria-labelledby="set-cg" hidden>
+        <h3 id="set-cg">💬 Tài khoản ChatGPT trên Chrome</h3>
+        <p class="muted">Đăng nhập tài khoản ChatGPT (Plus) một lần để 🤖 Agent tự mở ChatGPT viết kịch bản. Bấm nút → một cửa sổ Chrome riêng của phần mềm mở ra → đăng nhập như bình thường (Google / email / Apple) → cửa sổ tự đóng. Lần sau máy tự nhớ; Chrome thường của bạn không bị đụng tới.</p>
+        <div class="row"><span id="cg-acc" class="badge">❔ Chưa kiểm tra</span><button id="cg-login" class="btn primary" type="button">🔑 Đăng nhập ChatGPT trên Chrome</button><button id="cg-check" class="btn" type="button">↻ Kiểm tra</button></div>
+        <p id="cg-note" class="note" role="status" aria-live="polite"></p>
       </section>
       <section class="set" id="live-box" aria-labelledby="set-live">
         <h3 id="set-live">🔊 Giọng xem trước trên trang</h3>
