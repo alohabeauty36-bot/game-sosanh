@@ -65,7 +65,8 @@ export function validateStory(raw) {
     notes: (Array.isArray(s.notes) ? s.notes : []).slice(0, 6).map(n => str(n, 220)).filter(Boolean),
     review: s.review && typeof s.review === 'object' ? Object.fromEntries(Object.entries(s.review).slice(0, 8).map(([k, v]) => [str(k, 20), num(v, 0, 10, 0)])) : null,
     shots: { teaser: shotOf(s.teaser?.shot), hook: shotOf(s.hook?.shot), ending: shotOf(s.ending?.shot) },
-    ending: { question: str(s.ending?.question, 26, s.lang === 'en' ? 'WHICH SIDE ARE YOU?' : 'BẠN CHỌN PHE NÀO?'), options: keys.map(k => str(s.ending?.[k], 16)), big: str(s.ending?.big, 28), vo: lines(s.ending?.vo) },
+    // mood: 'open' = kết mở (không pháo hoa, nhạc căng, đám đông suy nghĩ, máy đẩy vào) | 'celebrate' = ăn mừng (kịch bản cũ chưa có mood)
+    ending: { mood: pick(s.ending?.mood, ['open', 'celebrate'], 'celebrate'), question: str(s.ending?.question, 26, s.lang === 'en' ? 'WHICH SIDE ARE YOU?' : 'BẠN CHỌN PHE NÀO?'), options: keys.map(k => str(s.ending?.[k], 16)), big: str(s.ending?.big, 28), vo: lines(s.ending?.vo) },
     scenes: (Array.isArray(s.scenes) ? s.scenes : []).slice(0, 8).map(sc => {
       const side = k => { const x = sc?.[k] || {};
         return { action: pick(x.action, ACTIONS, 'idle'), then: pick(x.then, ACTIONS, null), face: pick(x.face, FACES, null), heroFace: pick(x.heroFace, FACES, null),
@@ -129,8 +130,8 @@ function autoMood(sc) {
   return 'happy';
 }
 
-const TXT = { vi: { guess: 'Đoán trước đi 👇', rewind: '⏪ QUAY LẠI TỪ ĐẦU', result: 'KẾT QUẢ', comment: 'Bình luận ngay 👇', sim: n => `🎲 MÔ PHỎNG ${n.toLocaleString('vi-VN')} LẦN`, simTitle: n => `🎲 KẾT QUẢ ${n.toLocaleString('vi-VN')} LẦN MÔ PHỎNG`, idea: 'Ý tưởng của', later: 'BAO LÂU SAU...', who: 'AI SẼ THẮNG?', what: 'CHUYỆN GÌ XẢY RA?!', pick: 'BẠN CHỌN PHE NÀO?' },
-  en: { guess: 'Guess now 👇', rewind: '⏪ REWIND', result: 'RESULT', comment: 'Comment below 👇', sim: n => `🎲 SIMULATED ${n.toLocaleString('en-US')} TIMES`, simTitle: n => `🎲 RESULT OF ${n.toLocaleString('en-US')} SIMULATIONS`, idea: 'Idea by', later: 'YEARS LATER...', who: 'WHO WINS?', what: 'WHAT HAPPENED?!', pick: 'WHICH SIDE ARE YOU?' } };
+const TXT = { vi: { guess: 'Đoán trước đi 👇', rewind: '⏪ QUAY LẠI TỪ ĐẦU', result: 'KẾT QUẢ', open: 'BẠN QUYẾT ĐỊNH', commentWhy: 'Chọn & nói VÌ SAO 👇', comment: 'Bình luận ngay 👇', sim: n => `🎲 MÔ PHỎNG ${n.toLocaleString('vi-VN')} LẦN`, simTitle: n => `🎲 KẾT QUẢ ${n.toLocaleString('vi-VN')} LẦN MÔ PHỎNG`, idea: 'Ý tưởng của', later: 'BAO LÂU SAU...', who: 'AI SẼ THẮNG?', what: 'CHUYỆN GÌ XẢY RA?!', pick: 'BẠN CHỌN PHE NÀO?' },
+  en: { guess: 'Guess now 👇', rewind: '⏪ REWIND', result: 'RESULT', open: 'YOU DECIDE', commentWhy: 'Pick one & say WHY 👇', comment: 'Comment below 👇', sim: n => `🎲 SIMULATED ${n.toLocaleString('en-US')} TIMES`, simTitle: n => `🎲 RESULT OF ${n.toLocaleString('en-US')} SIMULATIONS`, idea: 'Idea by', later: 'YEARS LATER...', who: 'WHO WINS?', what: 'WHAT HAPPENED?!', pick: 'WHICH SIDE ARE YOU?' } };
 export function compileStory(raw) {
   const S = validateStory(raw); const L = TXT[S.lang];
   // Bản đồ riêng của kịch bản (src/mapgen.js): seed lưu trong kịch bản, chưa có thì tính từ nội dung.
@@ -317,19 +318,21 @@ export function compileStory(raw) {
   };
   // ---- ending (6s)
   const endProps = prev(); if (bridge) crossings(nT, rx, rzf).forEach(([x, z, r]) => endProps.push({ type: 'bridgeArch', pos: [x, z], rot: r, y: -.45, opts: { len: 9.5 } }));
-  endProps.push({ type: 'fireworks', opts: { bursts: [.4, 1.1, 1.9, 2.7, 3.5, 4.3].map((t, i) => ({ t, pos: [[-6, 6, 0, -8, 8, 0][i], 15 + (i % 3) * 2, -11], color: ['#ff4d6d', '#4dd2ff', '#ffd23f', '#7dff7a', '#ff8cff', '#ffffff'][i] })) } });
+  const open = S.ending.mood === 'open';
+  if (!open) endProps.push({ type: 'fireworks', opts: { bursts: [.4, 1.1, 1.9, 2.7, 3.5, 4.3].map((t, i) => ({ t, pos: [[-6, 6, 0, -8, 8, 0][i], 15 + (i % 3) * 2, -11], color: ['#ff4d6d', '#4dd2ff', '#ffd23f', '#7dff7a', '#ff8cff', '#ffffff'][i] })) } });
   const wide = S.divider === 'mountains' || S.divider === 'wall';   // núi/tường vẫn đứng ở cảnh kết → đám đông đứng xa đường giữa hơn
   const endPos = k => (nT === 2 ? [Z[k].cx > 0 ? (wide ? 9 : 6.5) : (wide ? -9 : -6.5), 7] : [Z[k].cx * (wide ? .78 : .55), Z[k].cz * .5 + (Z[k].cz > 0 ? 1.5 : -1)]);
   keys.forEach(k => { const [x, z] = endPos(k); endProps.push({ type: 'flag', pos: [x + (x < 0 ? 2 : -2), z - 3.5], opts: { color: teams[k].color } }); });
   const last = S.scenes.at(-1);
   const opts = keys.map((k, i) => ({ text: S.ending.options[i] || `${teams[k].icon} ${teams[k].label}`, size: nT === 2 ? 80 : nT === 3 ? 68 : 60, box: teams[k].color, delay: .3 + i * .22, rot: i % 2 ? 4 : -4 }));
   const ending = {
-    dur: END, label: L.result, tod: 'night', slam: false, mood: 'epic', fence: !gate, gateOpen: gate ? 0 : undefined,
-    cam: nT > 2 ? [{ t: 0, pos: [0, 14, 22], look: [0, 3, -3] }, { t: END, pos: [0, 20, 32], look: [0, 4, -4] }] : [{ t: 0, pos: [0, 8, 21], look: [0, 3.5, 2] }, { t: END, pos: [0, 12, 29], look: [0, 5.5, 0] }],
+    dur: END, label: open ? L.open : L.result, tod: 'night', slam: false, mood: open ? 'tense' : 'epic', fence: !gate, gateOpen: gate ? 0 : undefined,
+    // kết mở: máy đẩy chậm vào (dồn nén) thay vì kéo ra (khép lại)
+    cam: (nT > 2 ? [{ t: 0, pos: [0, 14, 22], look: [0, 3, -3] }, { t: END, pos: [0, 20, 32], look: [0, 4, -4] }] : [{ t: 0, pos: [0, 8, 21], look: [0, 3.5, 2] }, { t: END, pos: [0, 12, 29], look: [0, 5.5, 0] }]).map((c, i, a) => open ? { ...a[a.length - 1 - i], t: c.t } : c),
     props: endProps, punch: [[S.sim || S.ending.big ? 2.7 : .2, .3, .1]],
     simBars: S.sim ? { at: [.1, 2.7], runs: S.sim.runs, title: L.simTitle(S.sim.runs), items: keys.map(k => ({ label: `${teams[k].icon} ${teams[k].label}`, color: teams[k].color, pct: S.sim.winRate[k] })) } : undefined,
-    groups: keys.flatMap((k, i) => crowd(k, Math.min(teams[k].count, pop[k]), { action: i % 2 ? 'dance' : 'cheer' }).map(g => ({ ...g, layout: { ...g.layout, c: endPos(k) } }))),
-    big: [{ at: [S.sim || S.ending.big ? 2.7 : .2, END + .1], y: nT === 4 ? 560 : 600, lines: [{ text: S.ending.question, size: 90, color: '#ffd23f' }, ...opts, { text: L.comment, size: 62, delay: .9 + nT * .1 }] },
+    groups: keys.flatMap((k, i) => crowd(k, Math.min(teams[k].count, pop[k]), open ? { action: i % 2 ? 'think' : 'point', expr: 'shock', heroExpr: 'shock' } : { action: i % 2 ? 'dance' : 'cheer' }).map(g => ({ ...g, layout: { ...g.layout, c: endPos(k) } }))),
+    big: [{ at: [S.sim || S.ending.big ? 2.7 : .2, END + .1], y: nT === 4 ? 560 : 600, lines: [{ text: S.ending.question, size: 90, color: '#ffd23f' }, ...opts, { text: open ? L.commentWhy : L.comment, size: 62, delay: .9 + nT * .1 }] },
       ...(S.ending.big && !S.sim ? [{ at: [.1, 2.5], y: 680, lines: [{ text: S.ending.big, size: 96, color: '#ffd23f' }] }] : [])],
     stats: Object.fromEntries(keys.map(k => [k, { pop: pop[k], v: last.stats[k], era: useEra ? era[k] : undefined }])),
     voTiming: voTiming(S.ending.vo, END),

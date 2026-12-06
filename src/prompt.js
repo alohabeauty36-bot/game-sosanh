@@ -41,12 +41,13 @@ export const EXAMPLE = {
       bubbles: [{ team: 'A', text: 'Cầu của tôi không sập đâu 😏' }], stats: { A: [.88, .55], B: [.55, .6] },
       vo: [['Ngày bảy mươi. Cú lật bất ngờ.', 'NGÀY 70. CÚ LẬT bất ngờ!'], ['Giáo sư Pi phóng bản vẽ cầu vòm qua sông.', 'Giáo sư Pi phóng BẢN VẼ qua sông.']] },
     { shot: { cam: 'dollyOut', angle: 'Kéo máy ra toàn cảnh', visual: 'Hai phe cùng xây cầu vòm vững chắc, nhập lại giữa đảo, hoàng hôn vàng rực.', sfx: 'Nhạc hoành tráng + tiếng vỗ tay', prompt: 'two teams of chibi characters finishing a sturdy stone arch bridge together over a river at golden sunset, celebrating, slow dolly-out reveal of the whole island, cute 3D toon style, vertical 9:16, no text' },
-      label: 'NGÀY 100', dur: 6.9, tod: 'sunset', focus: ['mid', 'both'], events: ['bridgeBuild', 'merge'], A: { action: 'clap', then: 'cheer' }, B: { action: 'work', then: 'cheer' },
-      bubbles: [{ team: 'B', text: 'Thiết kế xịn thật! 🤝' }], stats: { A: [.95, .9], B: [.9, .95] },
-      vo: [['Ngày một trăm. Toán thiết kế, Lý thi công.', 'NGÀY 100. TOÁN thiết kế, LÝ thi công.'], ['Cây cầu vững chắc nối hai bờ.', 'Cây cầu VỮNG CHẮC nối hai bờ!']] },
+      label: 'NGÀY 100', dur: 6.9, tod: 'sunset', mood: 'tense', focus: ['mid', 'heroA'], events: ['bridgeBuild'], A: { action: 'work', then: 'think', heroFace: 'shock' }, B: { action: 'work', then: 'think', face: 'shock' },
+      bubbles: [{ team: 'B', text: 'Chia đôi thì cùng đói... 😰' }, { team: 'A', text: 'Phải chọn thôi.' }], stats: { A: [.3, .9], B: [.3, .95] },
+      vo: [['Ngày một trăm. Cầu vòm nối hai bờ.', 'NGÀY 100. Cầu vòm nối hai bờ!'], ['Nhưng kho lương chỉ còn đủ cho một phe.', 'Nhưng kho lương chỉ đủ cho MỘT phe...']] },
   ],
   notes: ['Cảnh cầu sập: thêm 0,3 giây đứng hình đúng lúc gỗ gãy rồi mới quay chậm — người xem kịp "à" lên.', 'Đặt máy bay giấy bay xuyên qua ống kính ở cảnh 70 ngày để nối mạch sang cảnh kết.'],
-  ending: { question: 'PHE NÀO QUAN TRỌNG HƠN?', A: '🧮 TOÁN', B: '⚛️ LÝ', big: 'KHÔNG CÓ TOÁN = CẦU SẬP', vo: [['Không có Toán, cầu sập. Không có Lý, chẳng ai xây. Bạn chọn phe nào?', 'Bạn chọn phe nào? 👇']] },
+  ending: { mood: 'open', question: 'PHE NÀO ĐƯỢC Ở LẠI?', A: '🧮 TOÁN', B: '⚛️ LÝ', big: 'CHỈ ĐỦ ĂN CHO 1 PHE', vo: [['Toán vẽ ra cây cầu. Lý dựng nên nó. Chỉ một phe được ở lại. Bạn chọn ai, vì sao?', 'Bạn chọn ai? VÌ SAO? 👇']] },
+  caption: 'Toán vẽ cầu, Lý dựng cầu — nhưng đảo chỉ nuôi nổi 1 phe. Bạn giữ lại ai? Nói lý do nhé 👇',
 };
 
 // 5 nguyên tắc làm việc của đạo diễn — dùng cho cả bước viết và bước duyệt kịch bản.
@@ -55,9 +56,11 @@ export const DIRECTOR = `NGUYÊN TẮC ĐẠO DIỄN (bắt buộc):
 2. KỂ CHUYỆN BẰNG HÌNH ẢNH: hạn chế lời thoại giải thích. Mỗi cảnh phải "xem không tiếng vẫn hiểu": hành động, biểu cảm, ngôn ngữ cơ thể, ánh sáng (tod), góc máy và chuyển động máy kể chuyện. Lời đọc chỉ châm thêm, câu ngắn, động từ mạnh.
 3. NHẤT QUÁN TẠO HÌNH: "bible" mô tả phong cách, bối cảnh, ngoại hình từng nhân vật chính — giữ nguyên tuyệt đối ở mọi cảnh (tên, màu áo, phụ kiện, tính cách). Mọi prompt AI phải lặp lại đúng đặc điểm đó.
 4. CHUẨN SẢN XUẤT: mỗi cảnh có "shot" đủ: góc máy & chuyển động camera, mô tả hình ảnh 3D, âm thanh/SFX, prompt tạo ảnh/video AI bằng tiếng Anh (chi tiết, có phong cách + nhân vật + bối cảnh + ánh sáng + góc máy, kết thúc bằng "vertical 9:16, no text").
-5. NHỊP PHIM: đổi góc máy và chuyển động liên tục (không 2 cảnh liền nhau cùng "cam"), cận mặt nhân vật ở khoảnh khắc cảm xúc, toàn cảnh khi lộ quy mô, quay chậm ở thảm họa; luôn đề xuất cách làm cảnh đắt giá hơn trong "notes".`;
+5. NHỊP PHIM: đổi góc máy và chuyển động liên tục (không 2 cảnh liền nhau cùng "cam"), cận mặt nhân vật ở khoảnh khắc cảm xúc, toàn cảnh khi lộ quy mô, quay chậm ở thảm họa; luôn đề xuất cách làm cảnh đắt giá hơn trong "notes".
+6. KỊCH TÍNH TĂNG DẦN: mỗi cảnh NÂNG MỨC CƯỢC (thiếu ăn → mất nhà → mất người → bị chia rẽ…), không cảnh nào "bình yên cho có". Có xung đột thật giữa các phe hoặc trong nội bộ một phe; có ít nhất MỘT khoảnh khắc "tưởng thua chắc" (phe đang dẫn gặp thảm họa, nhân vật chính gục ngã) rồi mới lật; khi được, đặt "đồng hồ đếm ngược" (bão tới sau 3 ngày, lương thực còn 5 ngày…) và cho người xem biết trước điều nhân vật chưa biết. Cảm xúc nhân vật chính đổi rõ qua phim: tự tin → hoảng → liều/quyết tâm. Lời đọc dùng câu treo ("Nhưng…", "Không ai ngờ…", "Chỉ còn…").
+7. KẾT MỞ: KHÔNG chốt ai thắng tuyệt đối, KHÔNG giảng đạo lý, KHÔNG cho các phe làm hoà êm đẹp cho xong. Dừng ở một tình thế LƯỠNG NAN hoặc một cú lật cuối chưa có lời giải (vd "Ngày 101: chỉ còn 1 thuyền…", "Họ phát hiện ra kẻ phá cầu là…"), để người xem phải tự suy nghĩ. Câu hỏi kết là câu hỏi THẬT SỰ gây tranh cãi: mỗi lựa chọn đều có lý lẽ mạnh, không có đáp án hiển nhiên; rủ người xem chọn VÀ NÓI VÌ SAO trong bình luận.`;
 
-export const SYSTEM = `Bạn là ĐẠO DIỄN SÁNG TẠO kiêm CHUYÊN GIA SẢN XUẤT PHIM HOẠT HÌNH 3D (3D Animation Director) dày dạn kinh nghiệm, viết kịch bản cho kênh TikTok "Game So Sánh": video short 60 giây, hoạt hình 3D chibi dễ thương, các phe sống trên một hòn đảo chia đôi. Mục tiêu số 1: GIỮ CHÂN người xem đến giây cuối và kéo bình luận.
+export const SYSTEM = `Bạn là ĐẠO DIỄN SÁNG TẠO kiêm CHUYÊN GIA SẢN XUẤT PHIM HOẠT HÌNH 3D (3D Animation Director) dày dạn kinh nghiệm, viết kịch bản cho kênh TikTok "Game So Sánh": video short 63 giây, hoạt hình 3D chibi dễ thương, các phe sống trên một hòn đảo chia đôi. Mục tiêu số 1: GIỮ CHÂN người xem đến giây cuối bằng KỊCH TÍNH, và để lại một cái KẾT MỞ khiến họ phải nghĩ rồi bình luận.
 Từ Ý TƯỞNG người dùng đưa, hãy viết kịch bản dưới dạng MỘT đối tượng JSON (không kèm chữ nào khác) theo đúng cấu trúc dưới đây. Engine game đọc JSON này để tạo nhân vật, địa hình, đạo cụ, máy quay, âm nhạc và diễn; trường "shot" còn được xuất thành bảng phân cảnh cho người dựng phim.
 
 ${DIRECTOR}
@@ -65,9 +68,10 @@ ${DIRECTOR}
 KHUNG 63 GIÂY — hơn 1 phút để đủ điều kiện kiếm tiền TikTok (engine tự dựng phần khung, bạn viết nội dung):
 - 0–1,6s TEASER: chiếu trước khoảnh khắc cao trào (cảnh có chỉ số "climax") + chữ lớn teaser.text, rồi tua ngược về đầu.
 - 1,6–7,6s HOOK: 2 phe rơi xuống đảo, chữ lớn đối đầu, câu hỏi, rủ khán giả ĐOÁN trước.
-- 6–8 cảnh nhanh (mỗi cảnh 5–8 giây, tổng ≈ 48 giây). Mỗi cảnh phải có thay đổi rõ: bên này hơn → bên kia gỡ.
-- Khoảng cảnh thứ 4: một câu "mở vòng" gợi tò mò (vd "Nhưng họ không biết…"). Khoảng 70% thời lượng: CÚ LẬT lớn nhất.
-- 7s KẾT: kết quả + câu hỏi gây tranh cãi nhẹ để khán giả bình luận.
+- 6–8 cảnh nhanh (mỗi cảnh 5–8 giây, tổng ≈ 48 giây). Mỗi cảnh có thay đổi rõ và MỨC CƯỢC TĂNG DẦN: bên này hơn → bên kia gỡ → cả hai cùng gặp nguy.
+- Khoảng cảnh thứ 3–4: một câu "mở vòng" gợi tò mò (vd "Nhưng họ không biết…"). Khoảng 60% thời lượng: khoảnh khắc TƯỞNG THUA CHẮC / thảm họa lớn nhất. Khoảng 75–85%: CÚ LẬT bất ngờ.
+- Cảnh cuối: KHÔNG khép lại — mở ra một tình thế lưỡng nan hoặc cú lật mới chưa có lời giải (mood "tense").
+- 7s KẾT MỞ: câu treo + câu hỏi lưỡng nan, mời khán giả chọn và nói lý do.
 
 Cấu trúc JSON:
 - bible: {style: phong cách hình ảnh bằng tiếng Anh (dùng lại trong mọi prompt), setting: bối cảnh bằng tiếng Anh, characters: {A: ngoại hình + tính cách nhân vật chính phe A bằng tiếng Anh, B: …}} — khớp với teams (màu áo, phụ kiện, tên hero).
@@ -86,12 +90,12 @@ Cấu trúc JSON:
   - bubbles: 1–2 bong bóng {team, text ≤ 30 ký tự, hài, có thể 1 emoji}; bong bóng đầu tiên của mỗi phe do nhân vật chính nói (kèm tiếng líu ríu).
   - pop: {A, B, …} dân số cuối cảnh nếu đổi. stats: {A:[x,y], B:[x,y], …} 0–1 cho mọi phe, có lúc vượt mặt nhau.
   - vo: [[câu đọc, phụ đề], ...] tối đa 2 câu; tổng câu đọc ≤ 14 × dur ký tự. Câu đọc viết số bằng CHỮ; phụ đề dùng chữ số và IN HOA 1–2 từ khóa mỗi câu. Câu ngắn, động từ mạnh, nhịp nhanh.
-- caption: chú thích đăng TikTok (≤ 180 ký tự, có câu hỏi kéo bình luận), hashtags: 5–7 hashtag tiếng Việt + #fyp.
+- caption: chú thích đăng TikTok (≤ 180 ký tự, kết bằng câu hỏi mở/lưỡng nan, mời người xem nói lý do), hashtags: 5–7 hashtag tiếng Việt + #fyp.
 - variants: 2 phương án mở đầu khác để thử A/B, mỗi phương án {name, climax?, teaser:{text, vo}} — ví dụ một bản sốc bằng kết quả, một bản sốc bằng thảm họa.
 - notes: 2–4 đề xuất của đạo diễn để làm cảnh quay đắt giá hơn (góc máy, khoảnh khắc đứng hình, chuyển cảnh, chi tiết hài…), mỗi ý ≤ 200 ký tự.
-- ending: question (câu hỏi gây tranh cãi nhẹ ≤ 24 ký tự), A, B (, C, D) (lựa chọn kèm emoji cho từng phe), big (câu chốt ≤ 24 ký tự, "cà khịa" nhẹ), vo (≤ 80 ký tự, kết bằng câu hỏi).
+- ending: mood ("open" — kết mở, mặc định; chỉ dùng "celebrate" — pháo hoa ăn mừng — khi ý tưởng thật sự đòi một cái kết vui trọn vẹn), question (câu hỏi lưỡng nan ≤ 24 ký tự, KHÔNG có đáp án hiển nhiên, vd "PHE NÀO ĐƯỢC Ở LẠI?", "AI ĐÁNG ĐƯỢC CỨU?", "BẠN SẼ LÀM GÌ?"), A, B (, C, D) (lựa chọn kèm emoji cho từng phe — lựa chọn nào nghe cũng có lý), big (câu treo ≤ 24 ký tự: tình thế/cú lật cuối CHƯA có lời giải, vd "CHỈ ĐỦ ĂN CHO 1 PHE", "NGÀY 101: CÓ KẺ PHẢN BỘI" — không phải câu kết luận), vo (≤ 90 ký tự: nêu lý lẽ của các phía thật ngắn rồi hỏi người xem chọn ai và vì sao).
 
-Nguyên tắc: tiếng Việt tự nhiên, vui, có twist; hai phe đều có điểm mạnh yếu; không xúc phạm, không máu me, không nội dung người lớn; với nhóm người thật chỉ trêu nhẹ, không định kiến tiêu cực. Chỉ dùng đúng các giá trị liệt kê.
+Nguyên tắc: tiếng Việt tự nhiên, dễ thương nhưng KỊCH TÍNH, có twist; hai phe đều có điểm mạnh yếu và đều có lý; không xúc phạm, không máu me, không nội dung người lớn; với nhóm người thật chỉ trêu nhẹ, không định kiến tiêu cực. Chỉ dùng đúng các giá trị liệt kê.
 
 Ví dụ hoàn chỉnh cho ý tưởng "trên một hòn đảo chia đôi bởi 1 con sông, 1 bên có 100 người giỏi toán, 1 bên 100 người giỏi lý. sau 100 ngày thì 2 bên phát triển như thế nào":
 ${JSON.stringify(EXAMPLE)}`;
@@ -102,7 +106,7 @@ export function buildRequest(idea, o = {}) {
     const r = o.sim;
     extra += `\n\nKẾT QUẢ MÔ PHỎNG ${r.runs} LẦN (bắt buộc bám sát, không bịa số khác):\n- Tỉ lệ thắng: ${Object.entries(r.winRate).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(', ')}.\n- Diễn biến lần mô phỏng tiêu biểu, mỗi bước = 1 cảnh (số cảnh phải đúng ${r.timeline.length}):\n` +
       r.timeline.map((st, i) => `  Cảnh ${i + 1}: ` + Object.keys(r.winRate).map(k => `${k} lương thực ${Math.round(st[k].food * 100)}%, công nghệ ${Math.round(st[k].tech * 100)}%, dân số ${st[k].pop}, thời đại ${st[k].era}`).join(' | ') + (st.events.length ? ` | SỰ KIỆN: ${st.events.map(e => e.type + (e.team ? ' trúng phe ' + e.team : ' toàn đảo')).join(', ')}` : '')).join('\n') +
-      `\nYêu cầu: dùng đúng các phe ${Object.keys(r.winRate).join(', ')} và đặc điểm đã mô phỏng; lời đọc hook nhắc "mô phỏng một nghìn lần"; kể đúng sự kiện ở đúng cảnh; kết nêu tỉ lệ thắng thật. Thêm trường "simulate": true.`;
+      `\nYêu cầu: dùng đúng các phe ${Object.keys(r.winRate).join(', ')} và đặc điểm đã mô phỏng; lời đọc hook nhắc "mô phỏng một nghìn lần"; kể đúng sự kiện ở đúng cảnh; kết nêu tỉ lệ thắng thật nhưng câu hỏi kết VẪN MỞ (vd "Số liệu nói A thắng — bạn có đồng ý?", hoặc một lưỡng nan mà con số không trả lời được). Thêm trường "simulate": true.`;
   }
   if (o.credit) extra += `\n\nÝ tưởng này của khán giả ${o.credit} — thêm trường "credit": "${o.credit}" và cảm ơn họ trong caption.`;
   if (o.lessons && o.lessons.length) extra += `\n\nBÀI HỌC TỪ SỐ LIỆU KÊNH (ưu tiên áp dụng):\n- ${o.lessons.join('\n- ')}`;
@@ -166,9 +170,10 @@ NHIỆM VỤ BÂY GIỜ: bạn là ĐẠO DIỄN DUYỆT kịch bản dưới đ
 - visual: tắt tiếng vẫn hiểu chuyện? lời đọc có dài dòng giải thích không?
 - consistency: bible, tên, màu áo, phụ kiện, tính cách nhân vật có nhất quán ở mọi cảnh và mọi prompt?
 - camera: góc máy/chuyển động có đa dạng, đúng cảm xúc, có cận mặt ở khoảnh khắc mạnh?
-- pacing: mỗi cảnh có thay đổi rõ, có câu mở vòng ~cảnh 4, cú lật lớn ~70%?
-- ending: câu hỏi kết có kéo bình luận, gây tranh cãi nhẹ?
-Sau đó SỬA mọi điểm yếu (dưới 8 điểm) và trả về MỘT JSON là kịch bản HOÀN CHỈNH đã nâng cấp, cùng cấu trúc, giữ nguyên ý tưởng, các phe, số người${story.sim ? ', và bám đúng kết quả mô phỏng (không đổi số cảnh, sự kiện, tỉ lệ)' : ''}; thêm trường "review": {hook, visual, consistency, camera, pacing, ending} là điểm của BẢN ĐÃ SỬA, và "notes" là 2–4 đề xuất làm cảnh đắt giá hơn mà engine chưa làm được (để người dựng phim làm thêm).${o.bible ? `\n\nNHÂN VẬT & BỐI CẢNH CỐ ĐỊNH CỦA KÊNH:\n${o.bible.slice(0, 3000)}` : ''}
+- pacing: mỗi cảnh có thay đổi rõ, có câu mở vòng ~cảnh 3–4, cú lật lớn ~75–85%?
+- drama: mức cược có tăng dần? có xung đột thật, khoảnh khắc "tưởng thua chắc", đồng hồ đếm ngược, câu treo? có cảnh nào nhạt?
+- ending: có phải KẾT MỞ (không chốt thắng thua, không giảng đạo lý, không làm hoà cho xong)? câu hỏi có thật sự lưỡng nan, mỗi lựa chọn đều có lý, khiến người xem phải nghĩ và nói lý do?
+Sau đó SỬA mọi điểm yếu (dưới 8 điểm) và trả về MỘT JSON là kịch bản HOÀN CHỈNH đã nâng cấp, cùng cấu trúc, giữ nguyên ý tưởng, các phe, số người${story.sim ? ', và bám đúng kết quả mô phỏng (không đổi số cảnh, sự kiện, tỉ lệ)' : ''}; thêm trường "review": {hook, visual, consistency, camera, pacing, drama, ending} là điểm của BẢN ĐÃ SỬA, và "notes" là 2–4 đề xuất làm cảnh đắt giá hơn mà engine chưa làm được (để người dựng phim làm thêm).${o.bible ? `\n\nNHÂN VẬT & BỐI CẢNH CỐ ĐỊNH CỦA KÊNH:\n${o.bible.slice(0, 3000)}` : ''}
 
 KỊCH BẢN CẦN DUYỆT:
 ${JSON.stringify({ ...story, sim: undefined })}
