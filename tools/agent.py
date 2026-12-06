@@ -26,7 +26,7 @@ SEARCH_TOOLS = ['web_search_20260209', 'web_search_20250305']
 GENRES = ['sinh tồn/xây dựng', 'thi đấu/cuộc đua', 'học tập/thi cử', 'tính cách & thói quen', 'tiền bạc/làm ăn', 'nghề nghiệp',
           'khoa học/thử thách', 'động vật/thú cưng', 'hài đời thường', 'gia đình/tình bạn', 'lịch sử/tưởng tượng', 'công nghệ/AI', 'thể thao', 'ẩm thực']
 BRAINS = {'claude': 'Claude API (tốn tiền API)', 'chatgpt': 'ChatGPT Plus trên Chrome (không tốn tiền API)'}
-DEFAULTS = {'idea_brain': 'claude', 'script_brain': 'chatgpt', 'cg_show': False, 'enabled': False, 'per_day': 2, 'run_at': '01:30', 'model': 'claude-sonnet-5-5', 'review': True, 'research': True,
+DEFAULTS = {'idea_brain': 'claude', 'script_brain': 'chatgpt', 'brief': True, 'cg_show': False, 'enabled': False, 'per_day': 2, 'run_at': '01:30', 'model': 'claude-sonnet-5-5', 'review': True, 'research': True,
             'auto_post': True, 'voice': '', 'direction': '', 'avoid': '', 'budget': 20.0}
 STATE_VI = {'proposed': '💡 Đề xuất', 'writing': '✍️ Đang viết', 'queued': '🎬 Đang làm video', 'done': '✅ Đã có video',
             'error': '❌ Lỗi', 'dropped': '✖ Đã bỏ', 'dup': '♻️ Trùng'}
@@ -52,6 +52,8 @@ def load():
         if d[k] not in BRAINS: d[k] = DEFAULTS[k]
     for k in ('ideas', 'runs', 'known', 'lessons'): d.setdefault(k, [])
     d.setdefault('spent', {}); d.setdefault('key', ''); d.setdefault('bible', '')
+    if d.get('v', 1) < 2:   # 12/2026: chủ kênh chọn — Claude chỉ lên ý tưởng; lập prompt + viết + duyệt kịch bản đều bằng ChatGPT
+        d.update(idea_brain='claude', script_brain='chatgpt', brief=True, v=2)
     return d
 
 def save(d):
@@ -343,7 +345,40 @@ def _story_call(d, req, label):
             step(f'{label}: JSON lỗi — viết lại…')
     raise AgentError('Kịch bản vẫn quá dài dù đã viết gọn.')
 
-def write_story(d, idea):
+BRIEF = '''Bạn là BIÊN KỊCH kiêm ĐẠO DIỄN HOẠT HÌNH 3D của kênh TikTok "Game So Sánh" (video 63 giây, chibi 3D dễ thương, các phe 2–4 nhóm sống/thi đấu cạnh nhau trên một hòn đảo chia đôi để SO SÁNH; kết video là câu hỏi lưỡng nan để khán giả cãi nhau trong bình luận).
+Nhiệm vụ: từ Ý TƯỞNG dưới đây, viết một PROMPT KỊCH BẢN thật chi tiết (bằng tiếng Việt) để bước sau dùng nó viết kịch bản. Prompt phải nêu rõ:
+1. Thể loại và giọng điệu (hài, căng thẳng, cảm động…) — chỉ dùng xây dựng/lao động/thảm họa khi ý tưởng thật sự nói về chúng.
+2. Các phe: tên phe ngắn IN HOA, số người, ngoại hình (màu áo, phụ kiện), tính cách; TÊN nhân vật chính dễ nhớ của từng phe.
+3. Bối cảnh hợp ý tưởng: đảo xanh / sa mạc / băng tuyết / rừng rậm / đảo núi lửa / sao Hỏa; ranh giới: sông / hàng rào / dãy núi / tường thành; mốc thời gian (ngày/tháng/năm).
+4. Câu HOOK 3 giây đầu và câu chữ lớn teaser (cảnh cao trào chiếu trước).
+5. 6–8 nhịp cảnh, mỗi nhịp 1–2 câu: chuyện gì xảy ra, ai làm gì THẤY ĐƯỢC bằng hình, mức cược tăng dần; có câu "mở vòng" khoảng cảnh 3–4, khoảnh khắc "tưởng thua chắc" khoảng 60%, CÚ LẬT bất ngờ khoảng 75–85%, các phe tương tác qua ranh giới (buôn bán, do thám, trêu chọc, vẫy chào).
+6. Có hạn chót thật không (giờ thi, hết tiền, bão tới…) — nếu có thì nêu để đặt đồng hồ đếm ngược.
+7. KẾT MỞ: tình thế lưỡng nan cuối, câu hỏi kết không có đáp án hiển nhiên, các lựa chọn cho từng phe.
+8. 2–3 ý tưởng hình ảnh "đắt giá" cho đạo diễn.
+Không xúc phạm, không máu me, không nội dung người lớn, không người thật có tên.
+
+Trả lời bằng MỘT khối mã ```json … ``` duy nhất: {"prompt": "toàn bộ prompt kịch bản, có thể nhiều dòng (dùng \\n)"} — không viết gì ngoài khối mã.
+'''
+
+def make_brief(d, it):
+    """Bước 1 (ChatGPT): biến ý tưởng (kèm hook, câu hỏi kết, trend Claude đã tìm) thành prompt kịch bản chi tiết."""
+    extra = [f'{k}: {it[f]}' for k, f in (('Tiêu đề gợi ý', 'title'), ('Thể loại', 'genre'), ('Hook gợi ý', 'hook'), ('Câu hỏi lưỡng nan gợi ý', 'dilemma'), ('Trend liên quan', 'trend'), ('Vì sao dễ viral', 'why')) if it.get(f)]
+    prompt = BRIEF + (f"\nNHÂN VẬT & BỐI CẢNH CỐ ĐỊNH CỦA KÊNH (giữ nguyên):\n{d['bible'][:2000]}\n" if d['bible'].strip() else '') + f"\nÝ TƯỞNG: {it['idea']}\n" + '\n'.join(extra)
+    text = H['chatgpt'](prompt, 'Lập prompt kịch bản')
+    try: j = parse_pasted(text); brief = str(j.get('prompt') or j.get('brief') or '').strip()
+    except AgentError:   # ChatGPT hay xuống dòng thật trong chuỗi JSON → lấy thẳng phần chữ
+        m = re.search(r'"(?:prompt|brief)"\s*:\s*"([\s\S]*)"\s*}', text)
+        brief = (m[1] if m else re.sub(r'^```\w*|```$', '', text.strip())).replace('\\n', '\n').replace('\\"', '"').strip()
+    if len(brief) < 80: raise AgentError('ChatGPT trả về prompt kịch bản quá ngắn.')
+    return brief[:6000]
+
+def write_story(d, it):
+    idea = it['idea'] if isinstance(it, dict) else str(it)
+    if d['script_brain'] == 'chatgpt' and d.get('brief') and isinstance(it, dict):
+        step('📝 ChatGPT lập prompt kịch bản chi tiết…')
+        try:
+            idea = f"{it['idea']}\n\nPROMPT KỊCH BẢN CHI TIẾT (biên kịch đã lập — bám theo, chỉ sửa khi trái với cấu trúc JSON / giá trị cho phép):\n{make_brief(d, it)}"
+        except Exception as ex: say(f'  ⚠️ Bước lập prompt kịch bản lỗi ({ex}) — viết thẳng từ ý tưởng.')
     usd = 0; story = None
     for attempt in range(2):
         req = H['node']('external' if d['script_brain'] == 'chatgpt' else 'write', {'idea': idea, 'recent': recent_stories(5), 'bible': d['bible'], 'lessons': d['lessons']})
@@ -351,7 +386,7 @@ def write_story(d, idea):
         chk = H['node']('check', {'story': story})
         if chk.get('ok'): break
         step(f'Kịch bản lỗi ({chk.get("error")}) — viết lại…'); story = None
-    if not story: raise AgentError('Claude viết kịch bản lỗi 2 lần liền.')
+    if not story: raise AgentError(('ChatGPT' if d['script_brain'] == 'chatgpt' else 'Claude') + ' viết kịch bản lỗi 2 lần liền.')
     if d['review']:
         step('🎬 Đạo diễn duyệt & nâng cấp kịch bản…')
         try:
@@ -371,7 +406,7 @@ def make_video(d, it):
     setf(state='writing', error=None)
     step(f'✍️ Viết kịch bản bằng {"ChatGPT" if d["script_brain"] == "chatgpt" else "Claude"}: {it.get("title") or it["idea"][:60]}')
     try:
-        story, board, usd = write_story(d, it['idea'])
+        story, board, usd = write_story(d, it)
         voice = d['voice'] if d['voice'] in H['voices']() else H['default_voice']()
         story['voice'] = voice
         if not (isinstance(story.get('map'), dict) and story['map'].get('seed')): story['map'] = {'seed': int.from_bytes(os.urandom(4), 'big') or 1}   # bản đồ riêng (như trang web)

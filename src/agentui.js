@@ -35,6 +35,10 @@ function render() {
   $('ag-key').textContent = v.has_key ? `🟢 Đã có API key ${v.key}` : v.needs_key ? '⚪ Chưa có API key Claude' : '⚪ Không cần API key (cả hai bước dùng ChatGPT)';
   $('ag-key-clear').hidden = !v.has_key;
   const usesCg = v.idea_brain === 'chatgpt' || v.script_brain === 'chatgpt';
+  const B = x => x === 'chatgpt' ? 'ChatGPT' : 'Claude';
+  $('ag-flow').textContent = `Mỗi video: ① ${B(v.idea_brain)} tìm ý tưởng${v.idea_brain === 'claude' && v.research ? ' (tra xu hướng trên mạng)' : ''}` +
+    (v.script_brain === 'chatgpt' && v.brief ? ' → ② ChatGPT lập prompt kịch bản' : '') + ` → ③ ${B(v.script_brain)} viết kịch bản` + (v.review ? ` → ④ ${B(v.script_brain)} đạo diễn duyệt` : '') +
+    ' → máy kiểm tra, xuất MP4, đưa vào hàng chờ TikTok.' + (v.idea_brain === 'claude' && v.script_brain === 'chatgpt' ? ' Claude chỉ được gọi ở bước tìm ý tưởng.' : '');
   $('ag-cg-box').classList.toggle('dim', !usesCg);
   const cg = v.cg || {}, cgs = v.cg_state || {}, cgBusy = cgs.state && cgs.state !== 'idle';
   $('ag-cg').textContent = cg.ok ? '✅ Đã đăng nhập ChatGPT' : cg.checked ? '⚠️ Chưa đăng nhập ChatGPT — ' + (cg.msg || '') : '❔ Chưa kiểm tra đăng nhập ChatGPT';
@@ -51,7 +55,7 @@ function render() {
   if (!editing()) {
     $('ag-on').checked = !!v.enabled; $('ag-per').value = String(v.per_day); $('ag-at').value = v.run_at;
     $('ag-review').checked = !!v.review; $('ag-research').checked = !!v.research; $('ag-post').checked = !!v.auto_post;
-    $('ag-budget').value = String(v.budget); $('ag-cg-show').checked = !!v.cg_show;
+    $('ag-budget').value = String(v.budget); $('ag-cg-show').checked = !!v.cg_show; $('ag-brief').checked = !!v.brief;
     for (const [id, k] of [['ag-ib', 'idea_brain'], ['ag-sb', 'script_brain']]) {
       const sel = $(id); if (!sel.options.length) for (const [b, label] of Object.entries(v.brains)) sel.append(new Option(label, b)); sel.value = v[k];
     }
@@ -124,7 +128,7 @@ export function setupAgent(h = {}) {
   $('ag-at').onchange = () => $('ag-at').value && set({ run_at: $('ag-at').value }, `⏰ Agent sẽ chạy lúc ${$('ag-at').value} mỗi ngày.`);
   $('ag-model').onchange = () => set({ model: $('ag-model').value });
   $('ag-voice').onchange = () => set({ voice: $('ag-voice').value });
-  for (const [id, k] of [['ag-review', 'review'], ['ag-research', 'research'], ['ag-post', 'auto_post'], ['ag-cg-show', 'cg_show']]) $(id).onchange = () => set({ [k]: $(id).checked });
+  for (const [id, k] of [['ag-review', 'review'], ['ag-research', 'research'], ['ag-post', 'auto_post'], ['ag-cg-show', 'cg_show'], ['ag-brief', 'brief']]) $(id).onchange = () => set({ [k]: $(id).checked });
   $('ag-ib').onchange = () => set({ idea_brain: $('ag-ib').value }, '💾 Đã đổi bộ não tìm ý tưởng.');
   $('ag-sb').onchange = () => set({ script_brain: $('ag-sb').value }, '💾 Đã đổi bộ não viết kịch bản.');
   const cgLogin = async () => {

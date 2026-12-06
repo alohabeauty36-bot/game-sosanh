@@ -1010,7 +1010,7 @@ def start_server(wait_port=None):
                                                        'tt_enabled': bool(tt['enabled']), 'voices': VOICE_NAMES, 'default_voice': default_voice()})
         def post_agent_settings(self, body):
             def f(d):
-                for k in ('enabled', 'review', 'research', 'auto_post', 'cg_show'):
+                for k in ('enabled', 'review', 'research', 'auto_post', 'cg_show', 'brief'):
                     if k in body: d[k] = bool(body[k])
                 if 'per_day' in body: d['per_day'] = max(1, min(3, int(body['per_day'] or 2)))
                 if 'run_at' in body and re.fullmatch(r'\d{1,2}:\d{2}', str(body['run_at'])): d['run_at'] = str(body['run_at'])
