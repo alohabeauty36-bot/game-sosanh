@@ -8,6 +8,7 @@ import { renderSoundtrack } from './audio.js';
 import { simulate, pct100 } from './simulate.js';
 import { varietyReport, recentHint } from './variety.js';
 import { newMapSeed } from './mapgen.js';
+import { setupAutopost, tiktokButton } from './autopost.js';
 import { MODELS, DEFAULT_MODEL, prefs, apiKey, maskKey, apiSampler, testKey, browserVoices, onVoicesChanged, browserTTS, claudeTTS, CLAUDE_VOICES, claudeStore, localStore, browserDownloads, local, parsePastedJson, ApiError } from './ai.js';
 import vieneuVoices from '../vieneu/giong.json';
 import nuiLua from '../stories/nui-lua-4phe.json';
@@ -612,7 +613,7 @@ async function loadVideos() {
     const acts = el('div', 'acts'); const url = '/out/' + encodeURIComponent(x.name);
     const view = el('a', null, '▶ Xem'); view.href = url; view.target = '_blank'; view.rel = 'noopener';
     const dl = el('a', null, '⬇ Tải'); dl.href = url; dl.download = x.name;
-    acts.append(view, dl);
+    acts.append(view, dl, tiktokButton(x.name));
     for (const f of x.files || []) { const a = el('a', null, f.includes('caption') ? '📝 Caption' : f.includes('phan canh') ? '🎞 Phân cảnh' : '📑 Chương'); a.href = '/out/' + encodeURIComponent(f); a.target = '_blank'; a.rel = 'noopener'; acts.append(a); }
     row.append(cb, nm, acts); box.append(row);
   }
@@ -657,6 +658,7 @@ function heartbeat() {
 }
 function setupMachine() {
   $('pc-card').hidden = false; heartbeat(); pollJob(true); loadVideos(); loadServerStories(); renderBatchList();
+  setupAutopost();
   $('q-clear').onclick = async () => { await local.call('queue-clear', { method: 'POST', body: '{}' }).catch(() => { }); pollJob(); };
   $('b-all').onclick = () => $('batch-list').querySelectorAll('input').forEach(i => i.checked = true);
   $('b-none').onclick = () => $('batch-list').querySelectorAll('input').forEach(i => i.checked = false);

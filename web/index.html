@@ -63,7 +63,18 @@ details.more textarea{min-height:80px;margin-top:6px}
 .linkbtn{display:inline-flex;align-items:center;text-decoration:none}
 .note{font-size:14px;color:var(--muted);margin:6px 0 0}.note[data-kind=ok]{color:#7dff9e}.note[data-kind=err]{color:#ffb3b3}
 #vn-audio{width:100%;margin-top:8px}
-#pc-card h3{margin:16px 0 6px;font-size:18px}
+#pc-card h3,#tt-card h3{margin:16px 0 6px;font-size:18px}
+.ttwrap{overflow:auto;margin-top:6px}.ttslots{border-collapse:collapse;font-size:14px;width:100%}
+.ttslots th,.ttslots td{padding:3px 4px;text-align:left;border-bottom:1px dashed rgba(255,255,255,.15);white-space:nowrap}.ttslots td.why{white-space:normal;color:var(--muted);font-size:13px;min-width:180px}
+.ttslots input{min-height:38px;border:2px solid var(--ink);border-radius:10px;padding:2px 6px;font:inherit;font-size:15px;background:#fff;color:var(--ink)}
+.ttslots td[data-off] input{opacity:.35}
+.ttnext{margin:8px 0;padding-left:20px;font-size:15px}.ttnext b{color:var(--shell)}.ttnext li[data-empty]{color:var(--muted)}
+#tt-card[data-on="1"]{border-color:var(--shell)}
+.ttq{border:2px solid rgba(255,255,255,.15);border-radius:14px;padding:8px 10px;margin:8px 0}.ttq-h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;overflow-wrap:anywhere}
+.ttq textarea{min-height:64px;margin-top:6px;font-size:14px}.ttq .warn{font-size:13px;color:#ffd9a8}
+.btn.sm{min-height:38px;padding:2px 10px;font-size:14px}
+.ttadd{color:var(--ink);background:var(--shell);border:2px solid var(--ink);border-radius:10px;padding:2px 10px;font:inherit;font-weight:700;font-size:14px;min-height:36px;cursor:pointer}
+#tt-hist a{color:var(--shell)}
 .qitem{font-size:15px;margin:4px 0}.qitem b{color:var(--shell)}
 .checks{display:flex;flex-direction:column;gap:2px;max-height:220px;overflow:auto;margin:6px 0}
 .checks label{display:flex;gap:8px;align-items:center;min-height:36px;font-size:15px;cursor:pointer}.checks input{width:20px;height:20px;flex:none;accent-color:var(--shell)}
@@ -227,6 +238,44 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
       <div class="row" style="margin-top:0"><button id="pc-open" class="btn">📂 Mở thư mục video</button><button id="pc-update" class="btn">⬆️ Cập nhật từ GitHub</button><button id="pc-setup" class="btn">🔧 Kiểm tra / cài lại</button><button id="pc-quit" class="btn">⏻ Tắt phần mềm</button><a id="pc-logpage" class="btn" href="/web/nhat-ky.html" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">📜 Xem nhật ký</a></div>
       <p class="note" id="pc-note" role="status" aria-live="polite"></p>
       <details class="more" id="pc-logbox"><summary>📜 Nhật ký</summary><p class="muted"><a href="/web/nhat-ky.html" target="_blank" rel="noopener" style="color:var(--shell);font-weight:700">↗ Mở trang nhật ký đầy đủ</a> — theo dõi trực tiếp, lọc lỗi, tìm kiếm, tải về.</p><pre id="pc-log"></pre></details>
+    </div>
+    <div class="card" id="tt-card" style="margin-top:18px" hidden>
+      <h2>📤 Tự động đăng TikTok</h2>
+      <p class="muted">Tới giờ vàng, máy tự mở Chrome, tải video đầu hàng chờ lên TikTok Studio, điền chú thích + hashtag rồi bấm Đăng — giống hệt bạn tự làm. Phần mềm phải đang chạy (có thể đóng tab, máy không được tắt).</p>
+      <div class="row" style="margin-top:0"><span id="tt-acc" class="badge">…</span><button id="tt-login" class="btn" type="button">🔑 Đăng nhập TikTok</button><button id="tt-check" class="btn" type="button">↻ Kiểm tra</button></div>
+      <details class="how"><summary>Vì sao phải đăng nhập lại trong một cửa sổ Chrome riêng?</summary>
+        <p class="muted">Chrome khoá hồ sơ bạn đang dùng và (từ bản 136) chặn mọi phần mềm điều khiển hồ sơ mặc định để chống mã độc đánh cắp đăng nhập. Nên phần mềm dùng một hồ sơ Chrome riêng chỉ để đăng TikTok: đăng nhập <b>một lần</b> (quét QR bằng app TikTok là nhanh nhất), những lần sau tự nhớ. Chrome thường của bạn không bị đụng tới. Nếu TikTok đăng xuất phiên này, trang sẽ báo 🔑 để bạn đăng nhập lại.</p>
+      </details>
+      <p id="tt-state" class="note" role="status" aria-live="polite" hidden></p>
+      <div class="row"><label class="tog"><input type="checkbox" id="tt-on"> <span>Bật tự động đăng</span></label>
+        <label class="divpick">Mỗi ngày <select id="tt-per"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option></select></label></div>
+      <div id="tt-next"></div>
+      <h3>⏰ Lịch giờ vàng (giờ Việt Nam)</h3>
+      <p class="muted">Mỗi ngày 3 giờ theo thứ tự ưu tiên — chọn N video/ngày thì dùng N cột đầu (cột mờ = không dùng). Giờ đăng thật lệch ngẫu nhiên vài phút cho tự nhiên. Máy bật lại trễ dưới 45 phút vẫn đăng bù; trễ hơn thì bỏ khung đó để không đăng vào giờ vắng.</p>
+      <div class="ttwrap"><table class="ttslots"><thead><tr><th>Ngày</th><th>Ưu tiên 1</th><th>Ưu tiên 2</th><th>Ưu tiên 3</th><th>Vì sao</th></tr></thead><tbody id="tt-slots"></tbody></table></div>
+      <div class="row"><button id="tt-reset" class="btn" type="button">↺ Giờ vàng đề xuất</button></div>
+      <details class="how"><summary>Giờ vàng này lấy từ đâu?</summary>
+        <ul class="muted">
+          <li>Người Việt xem TikTok nhiều nhất vào sáng 6–9h, trưa 11:30–13:30 và tối 19–23h; tối 19–21h hiệu quả ổn định nhất (tổng hợp các bài phân tích TikTok Việt Nam năm 2026).</li>
+          <li>Đăng sớm hơn đỉnh 30–60 phút để TikTok kịp phân phối → lịch đặt 19:30–20:30, cuối tuần muộn hơn vì người xem thức khuya hơn.</li>
+          <li>Nghiên cứu 7,1 triệu bài của Buffer (2026): thứ 7 là ngày mạnh nhất (đỉnh 17h), 9h sáng chủ nhật là khung đơn lẻ tốt nhất.</li>
+          <li>Kênh dưới 50.000 người theo dõi: 1–2 video/ngày là vừa; đều đặn quan trọng hơn đăng thật nhiều.</li>
+          <li>Sau 2–4 tuần, mở TikTok Studio → Phân tích → Người theo dõi → “Thời điểm hoạt động nhiều nhất” (giờ UTC, cộng 7 tiếng) rồi sửa giờ ở bảng trên cho đúng khán giả của kênh.</li>
+        </ul>
+      </details>
+      <h3>📋 Hàng chờ đăng</h3>
+      <p class="muted">Thêm video bằng nút <b>📤 TikTok</b> ở 🎞 Video đã xuất. Sửa chú thích trực tiếp trong ô; bấm <b>🧪 Chạy thử</b> để xem Chrome điền đúng chưa (không đăng).</p>
+      <div id="tt-queue"></div>
+      <p class="note" id="tt-note" role="status" aria-live="polite"></p>
+      <details class="more"><summary>⚙️ Tuỳ chọn</summary>
+        <label class="tog"><input type="checkbox" id="tt-auto"> Tự thêm video mới xuất (giọng VieNeu) vào cuối hàng chờ</label><br>
+        <label class="tog"><input type="checkbox" id="tt-awake"> Không cho máy ngủ khi đang bật tự động đăng</label><br>
+        <span id="tt-boot-row"><label class="tog"><input type="checkbox" id="tt-boot"> Tự chạy ngầm khi bật Windows (để không lỡ giờ vàng)</label><br></span>
+        <label class="tog"><input type="checkbox" id="tt-show"> Hiện cửa sổ Chrome khi đăng (mặc định chạy khuất)</label><br>
+        <label class="divpick">Lệch giờ ngẫu nhiên <select id="tt-jit"><option value="0">0 phút</option><option value="5">±5 phút</option><option value="8">±8 phút</option><option value="15">±15 phút</option></select></label>
+      </details>
+      <h3>🕘 Lịch sử đăng</h3>
+      <div id="tt-hist"></div>
     </div>
   </section>
 <style>

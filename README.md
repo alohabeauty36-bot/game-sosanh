@@ -28,6 +28,7 @@ Phần mềm làm video short **63 giây** (hơn 1 phút — đủ điều kiệ
 | Đa dạng kênh | So kịch bản mới với 5 kịch bản gần nhất (bối cảnh, cặp đối đầu, thảm họa, số phe, ranh giới) → ô 🔁 cảnh báo + gợi ý; prompt tự dặn AI chọn khác — tránh bị YouTube/TikTok hạn chế kiếm tiền vì nội dung lặp lại |
 | Sản xuất | Thử nhiều hook (A/B), chạy theo lô, caption TikTok/Shorts/Reels, bản YouTube 16:9 ghép nhiều video có chương, bản tiếng Anh |
 | Không tốn API | **⚙️ Cài đặt → 🆓 ChatGPT** (mặc định khi chưa có API key): mọi nút AI — ✨ viết, 🎲 mô phỏng, 🎬 đạo diễn, 📚 hàng loạt, 💬 bình luận, 🧠 bài học, 🇬🇧 tiếng Anh — mở hộp thoại chép prompt / dán câu trả lời của ChatGPT. Thẻ **🆓 Viết kịch bản bằng ChatGPT**: chép prompt (kèm nhân vật cố định của kênh, bài học từ số liệu) → dán vào ChatGPT/Gemini → dán câu trả lời về trang là có kịch bản; có cả prompt "đạo diễn duyệt" để nâng cấp; tích 🎲 Mô phỏng thì làm 2 lượt (ChatGPT chấm điểm các phe → máy tự mô phỏng 1.000 lần → ChatGPT viết kịch bản theo kết quả) |
+| Tự động đăng TikTok | **📤 Tự động đăng TikTok**: hàng chờ video, máy tự mở Chrome đăng lên TikTok Studio (chú thích + hashtag từ caption) vào **giờ vàng** cho khán giả Việt Nam — 1–3 video/ngày, mỗi ngày 3 giờ ưu tiên sửa được, lệch ngẫu nhiên vài phút, bật lại máy trễ < 45 phút vẫn đăng bù; 🧪 chạy thử (điền hết nhưng không bấm Đăng), 🚀 đăng ngay, lịch sử kèm ảnh chụp, video VieNeu mới xuất tự vào hàng chờ, giữ máy không ngủ, tự chạy ngầm khi bật Windows |
 | Trang web | "Xưởng phim": nhập ý tưởng → Claude viết kịch bản → xem game diễn, quay video, lọc ý tưởng từ bình luận, nhập số liệu kênh để AI rút bài học. Chạy trong Claude, hoặc ngoài Claude với API key riêng; ⚙️ Cài đặt có chọn giọng xem trước, chọn/nghe thử 25 giọng VieNeu và nút xuất MP4 thẳng từ trang |
 
 ## Chạy bằng 1 file — mọi thao tác trên trình duyệt (khuyên dùng)
@@ -50,6 +51,17 @@ File này tự làm hết:
 Từ lần thứ 2 trên Windows, phần mềm **chạy ngầm** (không hiện cửa sổ đen); bấm đúp CHAY_GAME khi đang chạy chỉ mở lại trình duyệt. Tự tắt sau 20 phút không mở trang (nếu không có video đang xuất). Nhật ký: `.runtime/nhat-ky.txt` (mỗi dòng có ngày giờ) hoặc trang **📜 Xem nhật ký** (`/web/nhat-ky.html`): theo dõi trực tiếp, lọc ❌ lỗi / ⚠️ cảnh báo / ⏳ tiến độ, tìm kiếm không cần gõ dấu, nhảy tới lỗi, xem cả file gồm các lần chạy trước, chép hoặc tải .txt để gửi cho Claude. Lần đầu (và trên Mac) vẫn có một cửa sổ dòng lệnh để hiện log — chỉ cần để đó, không phải gõ gì.
 
 Video xuất ra nằm trong `out/`. Gỡ sạch: xoá thư mục phần mềm (mọi thứ cài thêm nằm trong `.runtime/` và `.venv/`). Cho người rành máy tính: `CHAY_GAME.bat hien` (giữ cửa sổ log), `CHAY_GAME.bat make <id>`, `CHAY_GAME.bat vieneu <id> "Hải Đăng"`, `CHAY_GAME.bat ab <id>`, `CHAY_GAME.bat setup`.
+
+## Tự động đăng TikTok theo giờ vàng
+
+1. Mở phần mềm bằng `CHAY_GAME` → kéo xuống thẻ **📤 Tự động đăng TikTok** → bấm **🔑 Đăng nhập TikTok**. Một cửa sổ Chrome mở ra: đăng nhập (quét QR bằng app TikTok là nhanh nhất), cửa sổ tự đóng. Chỉ cần làm 1 lần.
+   *Vì sao không dùng thẳng Chrome bạn đang đăng nhập?* Chrome khoá hồ sơ đang mở và từ bản 136 chặn phần mềm điều khiển hồ sơ mặc định (chống mã độc lấy cookie), nên phần mềm dùng hồ sơ Chrome riêng `.runtime/tiktok-chrome` chỉ để đăng TikTok. Chrome thường của bạn không bị đụng tới.
+2. Ở **🎞 Video đã xuất**, bấm **📤 TikTok** cạnh video muốn đăng (video giọng VieNeu mới xuất tự vào hàng chờ). Sửa chú thích trong ô nếu muốn; bấm **🧪 Chạy thử** để xem Chrome tải video + điền chú thích đúng chưa (không đăng).
+3. Tích **Bật tự động đăng**, chọn 1–3 video/ngày. Để phần mềm chạy (đóng tab được, không tắt máy) — tới giờ vàng máy tự đăng video đầu hàng chờ. Tuỳ chọn: giữ máy không ngủ, tự chạy ngầm khi bật Windows, hiện cửa sổ Chrome khi đăng.
+
+Giờ vàng mặc định (giờ Việt Nam, ưu tiên 1 / 2 / 3): T2 19:30 · 07:00 · 12:00 — T3 19:30 · 07:30 · 12:00 — T4 20:00 · 12:00 · 07:00 — T5 20:00 · 07:30 · 12:00 — T6 20:00 · 13:30 · 07:00 — T7 20:30 · 10:00 · 17:00 — CN 20:30 · 09:00 · 13:00. Dựa trên: người Việt xem TikTok nhiều nhất sáng 6–9h, trưa 11:30–13:30, tối 19–23h (tối 19–21h ổn định nhất); đăng sớm hơn đỉnh 30–60 phút; nghiên cứu 7,1 triệu bài của Buffer (2026) — thứ 7 mạnh nhất, 9h sáng chủ nhật là khung đơn lẻ tốt nhất; kênh dưới 50.000 follower nên 1–2 video/ngày. Sau 2–4 tuần, xem TikTok Studio → Phân tích → Người theo dõi → "Thời điểm hoạt động nhiều nhất" (giờ UTC, +7 tiếng) rồi sửa bảng giờ trên trang. Chi tiết: `tools/lich_dang.py`.
+
+Lưu ý: TikTok đổi giao diện thì bước tự đăng có thể lỗi — trang báo ❌ kèm ảnh chụp, video vẫn nằm trong hàng chờ (thử lại tối đa 3 lần). Nếu đã bấm Đăng mà không thấy xác nhận, máy ghi ⚠️ "Cần kiểm tra" và **không** đăng lại để tránh trùng.
 
 ## Cài đặt thủ công (cho lập trình viên)
 
@@ -124,7 +136,8 @@ index.html            trang quay (capture) dùng bởi tools/
 src/                  engine game (Three.js) + trình biên dịch kịch bản + AI prompt + mô phỏng
   scenarios/          2 kịch bản viết tay đời đầu (định dạng engine thô)
 stories/              kịch bản ở định dạng "story JSON" (định dạng chính)
-tools/                quay video, giọng đọc, âm thanh, A/B, lô, caption, bản YouTube; gss.py = trình chạy 1 chạm
+tools/                quay video, giọng đọc, âm thanh, A/B, lô, caption, bản YouTube; gss.py = trình chạy 1 chạm;
+                      tiktok.py + lich_dang.py = tự động đăng TikTok theo giờ vàng
 CHAY_GAME.bat         bấm đúp để tự cài + mở trình duyệt (Windows); CHAY_GAME.command cho Mac/Linux
 vieneu/               script tạo giọng VieNeu-TTS trên máy bạn + giong.json (25 giọng)
 web/                  trang xưởng phim (index.html) + trang khởi động/cài đặt (khoi-dong.html) + trang nhật ký (nhat-ky.html)
