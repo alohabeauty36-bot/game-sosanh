@@ -8,7 +8,7 @@ import { renderSoundtrack } from './audio.js';
 import { simulate, pct100 } from './simulate.js';
 import { varietyReport, recentHint } from './variety.js';
 import { newMapSeed } from './mapgen.js';
-import { setupAutopost, tiktokButton } from './autopost.js';
+import { setupAutopost, tiktokButton, markManual } from './autopost.js';
 import { setupAgent, syncAgent } from './agentui.js';
 import { MODELS, DEFAULT_MODEL, prefs, apiKey, maskKey, apiSampler, testKey, browserVoices, onVoicesChanged, browserTTS, claudeTTS, CLAUDE_VOICES, claudeStore, localStore, browserDownloads, local, parsePastedJson, ApiError } from './ai.js';
 import vieneuVoices from '../vieneu/giong.json';
@@ -670,6 +670,7 @@ function setupMachine() {
   $('b-all').onclick = () => $('batch-list').querySelectorAll('input').forEach(i => i.checked = true);
   $('b-none').onclick = () => $('batch-list').querySelectorAll('input').forEach(i => i.checked = false);
   $('batch-export').onclick = batchExport; $('long-go').onclick = compileLong;
+  $('vids-manual').onclick = () => { const v = [...$('vids').querySelectorAll('input:checked')].map(i => i.value); if (!v.length) { $('pc-note').textContent = 'Tích chọn các video bạn đã tự đăng trong danh sách trên.'; return; } markManual(v).then(() => $('vids').querySelectorAll('input:checked').forEach(i => i.checked = false)); };
   $('pc-open').onclick = () => local.call('open-out', { method: 'POST', body: '{}' }).catch(() => { });
   $('pc-setup').onclick = async () => { try { await local.call('setup', { method: 'POST', body: JSON.stringify({ reset: true }) }); location.replace('/web/khoi-dong.html'); } catch (e) { $('pc-note').textContent = '❌ ' + errText(e); } };
   $('pc-update').onclick = async () => {

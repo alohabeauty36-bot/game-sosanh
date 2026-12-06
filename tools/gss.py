@@ -384,7 +384,7 @@ def worker():
             if it['kind'] == 'vieneu':   # video giọng VieNeu = bản xuất bản → tự vào hàng chờ đăng TikTok (nếu bật)
                 try:
                     if tt_load().get('auto_add') or it.get('tiktok'):
-                        for p in outs: tt_add(os.path.basename(p))
+                        for p in outs: tt_add(os.path.basename(p), auto=True)
                 except Exception as ex: bad(f'Không thêm được vào hàng chờ TikTok: {ex}')
         except Exception as ex: res.update(state='error', error=str(ex)[:400]); bad(str(ex))
         if it.get('agent_id'):   # video do 🤖 agent đặt làm → ghi kết quả vào sổ ý tưởng
@@ -535,13 +535,19 @@ def tt_load():
     except Exception: d = {}
     for k, v in lich_dang.DEFAULT_CFG.items(): d.setdefault(k, json.loads(json.dumps(v)))
     d['slots'] = lich_dang.clean_slots(d.get('slots'))
-    for k in ('queue', 'history', 'done'): d.setdefault(k, [])
+    for k in ('queue', 'history', 'done', 'posted'): d.setdefault(k, [])
     d.setdefault('account', {})
+    if not d['posted']:   # bản cũ chưa có danh sách "đã đăng" → lấy từ lịch sử
+        d['posted'] = list(dict.fromkeys(h['video'] for h in d['history'] if h.get('state') in ('done', 'manual') and h.get('video')))
     return d
+
+def tt_mark_posted(d, video, on=True):
+    """Ghi/bỏ ghi một video vào danh sách đã đăng (đăng tự động hoặc bạn đăng tay) — video đã đăng không tự vào hàng chờ nữa."""
+    d['posted'] = [v for v in d['posted'] if v != video] + ([video] if on else [])
 
 def tt_save(d):
     with TT_LOCK:
-        os.makedirs(RT, exist_ok=True); d['done'] = d['done'][-300:]; d['history'] = d['history'][:80]
+        os.makedirs(RT, exist_ok=True); d['done'] = d['done'][-300:]; d['history'] = d['history'][:80]; d['posted'] = d['posted'][-2000:]
         tmp = TT_FILE + '.tmp'
         with open(tmp, 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False, indent=1)
         os.replace(tmp, TT_FILE)
@@ -553,16 +559,19 @@ def tt_caption(video):
     except OSError: txt = ''
     return lich_dang.tiktok_caption(txt, f'{title} — bạn chọn phe nào? 👇\n#gamesosanh #chibi #sosanh #xuhuong #fyp')
 
-def tt_add(video, caption=None, quiet=False):
-    """Thêm video trong out/ vào cuối hàng chờ đăng. Trả về mục mới (hoặc mục đã có)."""
+def tt_add(video, caption=None, quiet=False, auto=False):
+    """Thêm video trong out/ vào cuối hàng chờ đăng. Trả về mục mới (hoặc mục đã có).
+    auto=True (tự thêm sau khi xuất xong): video đã đăng rồi (tự động hoặc đăng tay) thì bỏ qua, trả về None."""
     if not video or os.path.basename(video) != video or not os.path.isfile(os.path.join(ROOT, 'out', video)): raise RuntimeError(f'Không có video "{video}" trong out/')
     with TT_LOCK:
         d = tt_load()
         for it in d['queue']:
             if it['video'] == video: return it
+        if auto and video in d['posted']:
+            say(f'📤 Không thêm "{video}" vào hàng chờ: video này đã được đăng rồi.'); return None
         it = {'id': hashlib.sha1(f'{video}{time.time()}'.encode()).hexdigest()[:10], 'video': video,
               'caption': (caption or tt_caption(video)).strip()[:2200], 'added': time.time(), 'tries': 0}
-        if any(h.get('video') == video and h.get('state') == 'done' for h in d['history']): it['posted_before'] = True
+        if video in d['posted']: it['posted_before'] = True
         d['queue'].append(it); tt_save(d)
     if not quiet: say(f'📤 Thêm vào hàng chờ đăng TikTok: {video}')
     return it
@@ -629,7 +638,7 @@ def tt_post(item_id, dry=False, slot=None):
         with TT_LOCK:
             d = tt_load(); q = d['queue']; cur = next((x for x in q if x['id'] == item_id), None)
             if state in ('done', 'check') and cur: q.remove(cur)
-            if state == 'done': d['last_post'] = time.time()
+            if state == 'done': d['last_post'] = time.time(); tt_mark_posted(d, it['video'])
             if state == 'error' and cur and not dry:
                 cur['tries'] = cur.get('tries', 0) + 1
                 if cur['tries'] >= 3: q.remove(cur); h['msg'] += ' — đã thử 3 lần, bỏ khỏi hàng chờ (thêm lại nếu muốn).'
@@ -704,7 +713,7 @@ def tt_view():
     for i, (k, t) in enumerate(lich_dang.upcoming(d, now, set(d['done']), 8)):
         nxt.append({'key': k, 'label': f'{lich_dang.DAYS[t.weekday()]} {t:%d/%m} lúc {t:%H:%M}', 'video': q[i]['video'] if i < len(q) else None})
     return {k: d[k] for k in ('enabled', 'per_day', 'slots', 'jitter', 'grace', 'min_gap', 'keep_awake', 'show', 'auto_add', 'account')} | {
-        'queue': [dict(x, missing=x['video'] not in have) for x in q], 'history': d['history'][:20], 'next': nxt, 'state': dict(TT),
+        'queue': [dict(x, missing=x['video'] not in have) for x in q], 'history': d['history'][:20], 'posted': [v for v in d['posted'] if v in have], 'next': nxt, 'state': dict(TT),
         'defaults': lich_dang.DEFAULT_SLOTS, 'why': lich_dang.WHY, 'days': lich_dang.DAYS, 'win': IS_WIN,
         'autostart': IS_WIN and os.path.exists(STARTUP_VBS), 'now': f'{lich_dang.DAYS[now.weekday()]} {now:%d/%m %H:%M}'}
 
@@ -918,12 +927,33 @@ def start_server(wait_port=None):
                 if TT.get('state') == 'posting' and TT.get('video') == q[i]['video'] and act in ('remove', 'caption'):
                     return self.send_json(409, {'error': 'Video này đang được đăng'})
                 if act == 'remove': q.pop(i)
+                elif act == 'manual':   # bạn đã tự đăng video này → gỡ khỏi hàng chờ, ghi là đã đăng
+                    it = q.pop(i); tt_mark_posted(d, it['video'])
+                    d['history'].insert(0, {'video': it['video'], 'caption': it['caption'], 'at': time.time(), 'state': 'manual', 'msg': 'Bạn đã đăng tay — gỡ khỏi hàng chờ'})
                 elif act == 'up' and i > 0: q[i - 1], q[i] = q[i], q[i - 1]
                 elif act == 'down' and i < len(q) - 1: q[i + 1], q[i] = q[i], q[i + 1]
                 elif act == 'top': q.insert(0, q.pop(i))
                 elif act == 'caption': q[i]['caption'] = str(body.get('caption') or '').strip()[:2200] or q[i]['caption']
                 tt_save(d)
             return self.send_json(200, tt_view())
+        def post_tiktok_manual(self, body):
+            """{videos: [...], posted: true|false} → đánh dấu (hoặc bỏ đánh dấu) "đã đăng tay": gỡ khỏi hàng chờ, không tự thêm lại."""
+            on = body.get('posted', True) is not False
+            have = {v['name'] for v in list_videos()}
+            vids = [v for v in dict.fromkeys(str(x) for x in (body.get('videos') or [])) if v in have or not on]
+            if not vids: return self.send_json(400, {'error': 'Chọn ít nhất một video'})
+            with TT_LOCK:
+                d = tt_load()
+                if on and TT.get('state') == 'posting' and TT.get('video') in vids: return self.send_json(409, {'error': f'"{TT["video"]}" đang được đăng'})
+                for v in vids:
+                    was_q = any(x['video'] == v for x in d['queue'])
+                    if on: d['queue'] = [x for x in d['queue'] if x['video'] != v]
+                    tt_mark_posted(d, v, on)
+                    d['history'].insert(0, {'video': v, 'at': time.time(), 'state': 'manual' if on else 'unmark',
+                                            'msg': ('Bạn đã đăng tay' + (' — gỡ khỏi hàng chờ' if was_q else '')) if on else 'Bỏ đánh dấu "đã đăng"'})
+                tt_save(d)
+            say(f'✋ {"Đánh dấu đã đăng tay" if on else "Bỏ đánh dấu đã đăng"}: {", ".join(vids)}')
+            return self.send_json(200, {'ok': True, 'view': tt_view()})
         def post_tiktok_post(self, body):
             """{id, dry?} → đăng ngay (hoặc chạy thử: điền hết nhưng không bấm Đăng)."""
             if TT_BUSY.locked(): return self.send_json(409, {'error': 'Chrome đăng TikTok đang bận — đợi xong việc hiện tại.'})

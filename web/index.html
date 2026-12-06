@@ -81,6 +81,10 @@ details.more textarea{min-height:80px;margin-top:6px}
 .btn.sm{min-height:38px;padding:2px 10px;font-size:14px}
 .ttadd{color:var(--ink);background:var(--shell);border:2px solid var(--ink);border-radius:10px;padding:2px 10px;font:inherit;font-weight:700;font-size:14px;min-height:36px;cursor:pointer}
 #tt-hist a{color:var(--shell)}
+.ttbtns{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}.ttchip{font-size:13px;font-weight:800;color:var(--shell);background:rgba(255,210,63,.12);border-radius:8px;padding:2px 8px}
+.ttadd.ghost{background:transparent;color:var(--text);border-color:rgba(255,255,255,.5)}
+.linkish{background:none;border:0;color:var(--shell);font:inherit;font-size:14px;font-weight:700;cursor:pointer;min-height:32px;padding:0 6px;text-decoration:underline}
+.ttpick{width:20px;height:20px;accent-color:var(--shell)}.ttbulk .tog{min-height:36px;font-size:15px}
 .qitem{font-size:15px;margin:4px 0}.qitem b{color:var(--shell)}
 .checks{display:flex;flex-direction:column;gap:2px;max-height:220px;overflow:auto;margin:6px 0}
 .checks label{display:flex;gap:8px;align-items:center;min-height:36px;font-size:15px;cursor:pointer}.checks input{width:20px;height:20px;flex:none;accent-color:var(--shell)}
@@ -239,6 +243,7 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
       </details>
       <h3>🎞 Video đã xuất</h3>
       <div id="vids"></div>
+      <div class="row"><button id="vids-manual" class="btn" type="button" title="Gỡ các video đã tích chọn khỏi hàng chờ tự động đăng và không tự thêm lại">✋ Video đã chọn: tôi đã đăng tay</button></div>
       <div class="row"><input id="long-name" type="text" placeholder="Tên bản YouTube, vd: Tuyển tập 1" aria-label="Tên bản YouTube"><button id="long-go" class="btn">📺 Ghép video đã chọn thành bản YouTube 16:9</button></div>
       <h3>⚙️ Phần mềm</h3>
       <div class="row" style="margin-top:0"><button id="pc-open" class="btn">📂 Mở thư mục video</button><button id="pc-update" class="btn">⬆️ Cập nhật từ GitHub</button><button id="pc-setup" class="btn">🔧 Kiểm tra / cài lại</button><button id="pc-quit" class="btn">⏻ Tắt phần mềm</button><a id="pc-logpage" class="btn" href="/web/nhat-ky.html" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">📜 Xem nhật ký</a></div>
