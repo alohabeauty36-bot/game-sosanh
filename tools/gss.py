@@ -533,6 +533,10 @@ TT_BUSY = threading.Lock()                     # mỗi lúc chỉ một cửa s�
 TT = {'state': 'idle', 'msg': '', 'video': None}
 STARTUP_VBS = os.path.join(os.environ.get('APPDATA', ''), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Game So Sanh - tu dang TikTok.vbs')
 
+def public(d):
+    """Bản sao gửi cho trang web: bỏ đối tượng tiến trình (Popen) — không chuyển được sang JSON, làm hỏng cả trang."""
+    return {k: v for k, v in d.items() if k not in ('proc', 'thread', 'evt')}
+
 def tt_load():
     try: d = json.load(open(TT_FILE, encoding='utf-8'))
     except Exception: d = {}
@@ -718,7 +722,7 @@ def tt_view():
     for i, (k, t) in enumerate(lich_dang.upcoming(d, now, set(d['done']), 8)):
         nxt.append({'key': k, 'label': f'{lich_dang.DAYS[t.weekday()]} {t:%d/%m} lúc {t:%H:%M}', 'video': q[i]['video'] if i < len(q) else None})
     return {k: d[k] for k in ('enabled', 'per_day', 'slots', 'jitter', 'grace', 'min_gap', 'keep_awake', 'show', 'auto_add', 'account')} | {
-        'queue': [dict(x, missing=x['video'] not in have) for x in q], 'history': d['history'][:20], 'posted': [v for v in d['posted'] if v in have], 'next': nxt, 'state': dict(TT),
+        'queue': [dict(x, missing=x['video'] not in have) for x in q], 'history': d['history'][:20], 'posted': [v for v in d['posted'] if v in have], 'next': nxt, 'state': public(TT),
         'defaults': lich_dang.DEFAULT_SLOTS, 'why': lich_dang.WHY, 'days': lich_dang.DAYS, 'win': IS_WIN,
         'autostart': IS_WIN and os.path.exists(STARTUP_VBS), 'now': f'{lich_dang.DAYS[now.weekday()]} {now:%d/%m %H:%M}'}
 
@@ -1029,7 +1033,7 @@ def start_server(wait_port=None):
         def post_update(self, body):
             if busy(): return self.send_json(409, {'error': 'Đang xuất video — đợi xong (hoặc xoá hàng đợi) rồi cập nhật.'})
             if TT_BUSY.locked(): return self.send_json(409, {'error': 'Đang đăng TikTok — đợi xong rồi cập nhật.'})
-            if agent.STATE['state'] == 'running': return self.send_json(409, {'error': '🤖 Agent đang viết kịch bản — đợi xong rồi cập nhật.'})
+            if agent.STATE['state'] == 'running': return self.send_json(409, {'error': '🤖 Agent đang chạy — đợi xong, hoặc bấm ⏹ Dừng agent ở màn hình 🤖 Agent rồi cập nhật.'})
             if UPDATE.get('state') == 'running': return self.send_json(409, {'error': 'Đang cập nhật'})
             threading.Thread(target=do_update, daemon=True, name='update').start()
             return self.send_json(200, {'ok': True})
@@ -1109,7 +1113,10 @@ def start_server(wait_port=None):
         # ---- 🤖 agent
         def get_agent(self, q):
             with TT_LOCK: tt = tt_load()
-            return self.send_json(200, agent.view() | {'cg_state': dict(CG), 'backlog': agent_backlog(), 'max_backlog': AG_MAX_BACKLOG, 'tt_per_day': tt['per_day'],
+            live = os.path.join(RT, 'chatgpt-live.png')
+            return self.send_json(200, agent.view() | {'cg_state': public(CG), 'cg_busy': CG.get('state') == 'ask', 'cg_live': os.path.getmtime(live) if os.path.exists(live) else None,
+                                                       'cg_shot': CG.get('shot'), 'export_busy': bool(CUR.get('proc') and CUR.get('agent_id')), 'quiet': round(time.time() - LAST_SAY[0]),
+                                                       'agent_job': CUR.get('name') if CUR.get('agent_id') else None, 'backlog': agent_backlog(), 'max_backlog': AG_MAX_BACKLOG, 'tt_per_day': tt['per_day'],
                                                        'tt_enabled': bool(tt['enabled']), 'voices': VOICE_NAMES, 'default_voice': default_voice()})
         def post_agent_settings(self, body):
             def f(d):
@@ -1160,10 +1167,17 @@ def start_server(wait_port=None):
             PIPE.update(state='running', stages=[])
             threading.Thread(target=pipeline_run, args=(opts,), daemon=True, name='pipeline').start()
             return self.send_json(200, {'ok': True})
+        def post_agent_stop(self, body):
+            """⏹ Dừng agent: không viết thêm kịch bản nào nữa trong lượt này; kèm huỷ bước ChatGPT đang chạy (nếu có)."""
+            agent.CANCEL.set(); msg = 'Agent sẽ dừng sau bước đang chạy.'
+            if CG.get('proc'):
+                try: msg = pipe_step_action('abort') + ' ' + msg
+                except RuntimeError: pass
+            say('🤖 ⏹ Bạn bấm Dừng agent.'); return self.send_json(200, {'ok': True, 'msg': msg})
         def post_pipeline_step(self, body):
             return self.send_json(200, {'ok': True, 'msg': pipe_step_action(body.get('action'))})
         def post_pipeline_stop(self, body):
-            PIPE_STOP.set(); say('🧪 Bạn bấm Dừng — dừng sau bước đang chạy.'); return self.send_json(200, {'ok': True})
+            PIPE_STOP.set(); agent.CANCEL.set(); say('🧪 Bạn bấm Dừng — dừng sau bước đang chạy.'); return self.send_json(200, {'ok': True})
         def post_chatgpt_login(self, body):
             if CG_BUSY.locked(): return self.send_json(409, {'error': 'Cửa sổ ChatGPT đang bận — đợi xong việc hiện tại.'})
             threading.Thread(target=cg_login_or_check, args=('check' if body.get('check') else 'login',), daemon=True, name='chatgpt').start()
