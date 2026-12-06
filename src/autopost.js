@@ -7,10 +7,10 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const errText = e => e?.message || e?.code || 'lỗi';
 const post = (path, body = {}) => local.call(path, { method: 'POST', body: JSON.stringify(body) });
 const STATE = { posting: '📤 Đang đăng', login: '🔑 Đang chờ đăng nhập', check: '↻ Đang kiểm tra đăng nhập' };
-const HIST = { done: '✅ Đã đăng', dry: '🧪 Chạy thử', check: '⚠️ Cần kiểm tra', error: '❌ Lỗi', login: '🔑 Chưa đăng nhập' };
+const HIST = { done: '✅ Đã đăng', dry: '🧪 Chạy thử', check: '⚠️ Cần kiểm tra', error: '❌ Lỗi', login: '🔑 Chưa đăng nhập', manual: '✋ Đã đăng tay', unmark: '↩ Bỏ đánh dấu' };
 const ago = s => new Date(s * 1000).toLocaleString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
-let view = null, timer = null;
+let view = null, timer = null; const picked = new Set();   // video đang tích chọn trong hàng chờ
 const note = (m, kind = '') => { const n = $('tt-note'); n.textContent = m; n.dataset.kind = kind; };
 
 async function refresh() {
@@ -47,7 +47,16 @@ function render() {
     if (!v.queue.length) nx.append(el('p', 'note', '📭 Hàng chờ trống: thêm video bằng nút 📤 ở 🎞 Video đã xuất, hoặc bật "Tự thêm video mới xuất".'));
     if (!a.ok && a.checked) { const w = el('p', 'note', '🔑 Chưa đăng nhập TikTok — tới giờ máy sẽ không đăng được. Bấm 🔑 Đăng nhập TikTok.'); w.dataset.kind = 'err'; nx.append(w); }
   }
-  renderSlots(); renderQueue(); renderHistory();
+  renderSlots(); renderQueue(); renderHistory(); paintVideoButtons();
+}
+
+/** Đánh dấu "đã đăng tay": gỡ khỏi hàng chờ, video không tự vào hàng chờ lại. posted=false để bỏ đánh dấu. */
+export async function markManual(videos, posted = true) {
+  videos = [...new Set(videos)].filter(Boolean);
+  if (!videos.length) { note('Chọn ít nhất một video.', 'err'); return; }
+  if (posted && !confirm(`Đánh dấu ${videos.length === 1 ? `"${videos[0]}"` : videos.length + ' video'} là BẠN ĐÃ ĐĂNG TAY?\nVideo sẽ được gỡ khỏi hàng chờ tự động đăng và không bị tự thêm lại.`)) return;
+  videos.forEach(v => picked.delete(v));
+  await act('tiktok-manual', { videos, posted }, posted ? `✋ Đã gỡ ${videos.length} video khỏi hàng chờ (đánh dấu đã đăng tay).` : '↩ Đã bỏ đánh dấu — có thể thêm lại vào hàng chờ.');
 }
 
 function renderSlots() {
@@ -74,10 +83,21 @@ function renderQueue() {
   const box = $('tt-queue'); if (document.activeElement?.closest?.('#tt-queue textarea')) return;
   box.textContent = '';
   const posting = view.state?.state === 'posting' ? view.state.video : null;
+  for (const v of [...picked]) if (!view.queue.some(q => q.video === v)) picked.delete(v);
   if (!view.queue.length) { box.append(el('p', 'muted', 'Chưa có video nào chờ đăng.')); return; }
+  // thanh chọn nhiều: gỡ các video bạn đã tự đăng
+  const bar = el('div', 'row ttbulk'); bar.style.marginTop = '0';
+  const all = el('label', 'tog'); const allCb = el('input'); allCb.type = 'checkbox'; allCb.checked = picked.size === view.queue.length;
+  allCb.onchange = () => { view.queue.forEach(q => allCb.checked ? picked.add(q.video) : picked.delete(q.video)); renderQueue(); };
+  all.append(allCb, document.createTextNode(' Chọn tất cả'));
+  const bulk = el('button', 'btn sm', `✋ Gỡ ${picked.size || ''} video đã chọn — tôi đã đăng tay`.replace('  ', ' ')); bulk.type = 'button'; bulk.disabled = !picked.size;
+  bulk.onclick = () => markManual([...picked]);
+  bar.append(all, bulk); box.append(bar);
   view.queue.forEach((it, i) => {
     const row = el('div', 'ttq'); const head = el('div', 'ttq-h');
-    head.append(el('b', null, `${i + 1}. ${it.video}`));
+    const cb = el('input'); cb.type = 'checkbox'; cb.className = 'ttpick'; cb.checked = picked.has(it.video); cb.setAttribute('aria-label', 'Chọn ' + it.video);
+    cb.onchange = () => { cb.checked ? picked.add(it.video) : picked.delete(it.video); renderQueue(); };
+    head.append(cb, el('b', null, `${i + 1}. ${it.video}`));
     if (it.missing) head.append(el('span', 'warn', '⚠️ không còn file trong out/'));
     if (it.posted_before) head.append(el('span', 'warn', '⚠️ video này đã từng đăng'));
     if (it.tries) head.append(el('span', 'warn', `đã lỗi ${it.tries} lần`));
@@ -90,7 +110,8 @@ function renderQueue() {
     btn('↓', () => act('tiktok-queue', { id: it.id, action: 'down' }), 'Xuống một bậc').disabled = i === view.queue.length - 1;
     btn('🚀 Đăng ngay', () => { if (confirm(`Đăng "${it.video}" lên TikTok ngay bây giờ (không chờ giờ vàng)?`)) act('tiktok-post', { id: it.id }, '📤 Bắt đầu đăng — theo dõi tiến độ ở trên.'); }).disabled = !!view.state?.state && view.state.state !== 'idle';
     btn('🧪 Chạy thử', () => act('tiktok-post', { id: it.id, dry: true }, '🧪 Chạy thử: Chrome mở ra, tải video + điền chú thích nhưng KHÔNG bấm Đăng.'), 'Mở Chrome, tải video và điền chú thích nhưng không bấm Đăng — để kiểm tra trước').disabled = !!view.state?.state && view.state.state !== 'idle';
-    btn('✖ Bỏ', () => act('tiktok-queue', { id: it.id, action: 'remove' }), 'Bỏ khỏi hàng chờ (không xoá file)');
+    btn('✋ Đã đăng tay', () => markManual([it.video]), 'Bạn đã tự đăng video này lên TikTok → gỡ khỏi hàng chờ, không tự thêm lại').disabled = posting === it.video;
+    btn('✖ Bỏ', () => act('tiktok-queue', { id: it.id, action: 'remove' }), 'Bỏ khỏi hàng chờ (không xoá file, chưa tính là đã đăng)');
     row.append(head, cap, acts); box.append(row);
   });
 }
@@ -101,16 +122,33 @@ function renderHistory() {
   for (const h of view.history.slice(0, 10)) {
     const p = el('p', 'qitem'); p.append(el('b', null, HIST[h.state] || h.state), document.createTextNode(` · ${ago(h.at)} · ${h.video}${h.slot ? ' (giờ vàng ' + h.slot.slice(11) + ')' : ''}${h.msg && h.state !== 'done' ? ' — ' + h.msg : ''} `));
     if (h.shot) { const a = el('a', null, '🖼 Ảnh chụp'); a.href = h.shot; a.target = '_blank'; a.rel = 'noopener'; p.append(a); }
+    if (h.state === 'manual' && view.posted?.includes(h.video)) { const u = el('button', 'linkish', '↩ Nhầm, bỏ đánh dấu'); u.type = 'button'; u.onclick = () => markManual([h.video], false); p.append(u); }
     box.append(p);
   }
 }
 
-/** Nút "📤 TikTok" cạnh mỗi video đã xuất. */
+/** Nút cạnh mỗi video đã xuất: 📤 thêm vào hàng chờ · ✋ đánh dấu đã đăng tay (đổi theo trạng thái của video). */
 export function tiktokButton(name) {
-  const b = el('button', 'ttadd', '📤 TikTok'); b.type = 'button'; b.title = 'Thêm vào hàng chờ đăng TikTok theo giờ vàng';
-  b.onclick = async () => { b.disabled = true; await act('tiktok-add', { video: name }, `📤 Đã thêm "${name}" vào hàng chờ đăng TikTok.`); b.disabled = false; $('tt-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  return b;
+  const box = el('span', 'ttbtns'); box.dataset.ttvid = name; paintOne(box); return box;
 }
+function paintOne(box) {
+  const name = box.dataset.ttvid, posted = !!view?.posted?.includes(name), queued = !!view?.queue?.some(q => q.video === name);
+  box.textContent = '';
+  if (posted) {
+    box.append(el('span', 'ttchip', '✅ Đã đăng'));
+    const u = el('button', 'linkish', '↩'); u.type = 'button'; u.title = 'Bỏ đánh dấu "đã đăng" (nhầm)'; u.setAttribute('aria-label', 'Bỏ đánh dấu đã đăng: ' + name);
+    u.onclick = () => markManual([name], false); box.append(u); return;
+  }
+  if (queued) box.append(el('span', 'ttchip', '⏳ Chờ đăng'));
+  else {
+    const b = el('button', 'ttadd', '📤 TikTok'); b.type = 'button'; b.title = 'Thêm vào hàng chờ đăng TikTok theo giờ vàng';
+    b.onclick = async () => { b.disabled = true; await act('tiktok-add', { video: name }, `📤 Đã thêm "${name}" vào hàng chờ đăng TikTok.`); b.disabled = false; $('tt-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    box.append(b);
+  }
+  const m = el('button', 'ttadd ghost', '✋ Đã đăng tay'); m.type = 'button'; m.title = 'Bạn đã tự đăng video này → gỡ khỏi hàng chờ (nếu có) và không tự thêm vào nữa';
+  m.onclick = () => markManual([name]); box.append(m);
+}
+function paintVideoButtons() { document.querySelectorAll('[data-ttvid]').forEach(paintOne); }
 
 export function setupAutopost() {
   $('tt-card').hidden = false;

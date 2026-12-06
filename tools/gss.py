@@ -11,6 +11,7 @@ Bấm đúp CHAY_GAME.bat (Windows) / CHAY_GAME.command (Mac) → file này:
 Từ lần thứ 2 trên Windows, phần mềm chạy ngầm (không hiện cửa sổ đen); nhật ký ở .runtime/nhat-ky.txt và
 xem được trên trang /web/nhat-ky.html (🖥 Máy của bạn → 📜 Xem nhật ký). Tự tắt sau 20 phút không mở trang (nếu không có video đang xuất
 và không bật 📤 tự động đăng TikTok — khi bật, phần mềm chạy ngầm chờ tới giờ vàng rồi đăng video đầu hàng chờ, xem tools/lich_dang.py).
+🤖 Agent (tools/agent.py): mỗi ngày tự tìm ý tưởng mới bằng Claude, viết kịch bản, đưa vào hàng đợi xuất video → hàng chờ đăng TikTok.
 
 Lệnh cho người rành máy tính (không bắt buộc):
     python tools/gss.py              # = app: như trên
@@ -382,10 +383,13 @@ def worker():
             res.update(state='done', outs=[os.path.basename(p) for p in outs])
             if it['kind'] == 'vieneu':   # video giọng VieNeu = bản xuất bản → tự vào hàng chờ đăng TikTok (nếu bật)
                 try:
-                    if tt_load().get('auto_add'):
-                        for p in outs: tt_add(os.path.basename(p))
+                    if tt_load().get('auto_add') or it.get('tiktok'):
+                        for p in outs: tt_add(os.path.basename(p), auto=True)
                 except Exception as ex: bad(f'Không thêm được vào hàng chờ TikTok: {ex}')
         except Exception as ex: res.update(state='error', error=str(ex)[:400]); bad(str(ex))
+        if it.get('agent_id'):   # video do 🤖 agent đặt làm → ghi kết quả vào sổ ý tưởng
+            try: agent.mark_video(it['agent_id'], res['state'] == 'done', res.get('outs'), res.get('error'))
+            except Exception as ex: bad(f'Agent: không ghi được kết quả video: {ex}')
         res.update(ended=time.time(), secs=round(time.time() - CUR.get('started', time.time())))
         with QCOND: HIST.insert(0, res); del HIST[12:]; CUR.clear()
 
@@ -531,13 +535,19 @@ def tt_load():
     except Exception: d = {}
     for k, v in lich_dang.DEFAULT_CFG.items(): d.setdefault(k, json.loads(json.dumps(v)))
     d['slots'] = lich_dang.clean_slots(d.get('slots'))
-    for k in ('queue', 'history', 'done'): d.setdefault(k, [])
+    for k in ('queue', 'history', 'done', 'posted'): d.setdefault(k, [])
     d.setdefault('account', {})
+    if not d['posted']:   # bản cũ chưa có danh sách "đã đăng" → lấy từ lịch sử
+        d['posted'] = list(dict.fromkeys(h['video'] for h in d['history'] if h.get('state') in ('done', 'manual') and h.get('video')))
     return d
+
+def tt_mark_posted(d, video, on=True):
+    """Ghi/bỏ ghi một video vào danh sách đã đăng (đăng tự động hoặc bạn đăng tay) — video đã đăng không tự vào hàng chờ nữa."""
+    d['posted'] = [v for v in d['posted'] if v != video] + ([video] if on else [])
 
 def tt_save(d):
     with TT_LOCK:
-        os.makedirs(RT, exist_ok=True); d['done'] = d['done'][-300:]; d['history'] = d['history'][:80]
+        os.makedirs(RT, exist_ok=True); d['done'] = d['done'][-300:]; d['history'] = d['history'][:80]; d['posted'] = d['posted'][-2000:]
         tmp = TT_FILE + '.tmp'
         with open(tmp, 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False, indent=1)
         os.replace(tmp, TT_FILE)
@@ -549,36 +559,40 @@ def tt_caption(video):
     except OSError: txt = ''
     return lich_dang.tiktok_caption(txt, f'{title} — bạn chọn phe nào? 👇\n#gamesosanh #chibi #sosanh #xuhuong #fyp')
 
-def tt_add(video, caption=None, quiet=False):
-    """Thêm video trong out/ vào cuối hàng chờ đăng. Trả về mục mới (hoặc mục đã có)."""
+def tt_add(video, caption=None, quiet=False, auto=False):
+    """Thêm video trong out/ vào cuối hàng chờ đăng. Trả về mục mới (hoặc mục đã có).
+    auto=True (tự thêm sau khi xuất xong): video đã đăng rồi (tự động hoặc đăng tay) thì bỏ qua, trả về None."""
     if not video or os.path.basename(video) != video or not os.path.isfile(os.path.join(ROOT, 'out', video)): raise RuntimeError(f'Không có video "{video}" trong out/')
     with TT_LOCK:
         d = tt_load()
         for it in d['queue']:
             if it['video'] == video: return it
+        if auto and video in d['posted']:
+            say(f'📤 Không thêm "{video}" vào hàng chờ: video này đã được đăng rồi.'); return None
         it = {'id': hashlib.sha1(f'{video}{time.time()}'.encode()).hexdigest()[:10], 'video': video,
               'caption': (caption or tt_caption(video)).strip()[:2200], 'added': time.time(), 'tries': 0}
-        if any(h.get('video') == video and h.get('state') == 'done' for h in d['history']): it['posted_before'] = True
+        if video in d['posted']: it['posted_before'] = True
         d['queue'].append(it); tt_save(d)
     if not quiet: say(f'📤 Thêm vào hàng chờ đăng TikTok: {video}')
     return it
 
-def tt_run(cmd, *args, timeout=1800):
-    """Chạy tools/tiktok.py, chép đầu ra vào nhật ký, dòng "» …" hiện lên trang; trả về JSON kết quả."""
-    os.makedirs(RT, exist_ok=True); res_path = os.path.join(RT, f'tiktok-ket-qua-{cmd}.json')
+def tt_run(cmd, *args, timeout=1800, script='tiktok', state=None):
+    """Chạy tools/<script>.py (tiktok | chatgpt), chép đầu ra vào nhật ký, dòng "» …" hiện lên trang; trả về JSON kết quả."""
+    state = TT if state is None else state
+    os.makedirs(RT, exist_ok=True); res_path = os.path.join(RT, f'{script}-ket-qua-{cmd}.json')
     try: os.remove(res_path)
     except OSError: pass
-    p = subprocess.Popen([VPY, os.path.join(ROOT, 'tools', 'tiktok.py'), cmd, '--result', res_path, *args], cwd=ROOT, env=env(),
+    p = subprocess.Popen([VPY, os.path.join(ROOT, 'tools', script + '.py'), cmd, '--result', res_path, *args], cwd=ROOT, env=env(),
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', creationflags=NO_WINDOW)
     killer = threading.Timer(timeout, p.kill); killer.start()
     for line in p.stdout:
         line = line.rstrip()
         if not line: continue
         say('     ' + line)
-        if line.startswith('» '): TT['msg'] = line[2:]
+        if line.startswith('» '): state['msg'] = line[2:]
     p.wait(); killer.cancel()
     try: return json.load(open(res_path, encoding='utf-8'))
-    except Exception: return {'ok': False, 'stage': 'before', 'msg': f'Trình đăng TikTok dừng bất thường (mã {p.returncode}) — xem 📜 nhật ký.'}
+    except Exception: return {'ok': False, 'stage': 'before', 'msg': f'{"Trình đăng TikTok" if script == "tiktok" else "Trình điều khiển ChatGPT"} dừng bất thường (mã {p.returncode}) — xem 📜 nhật ký.'}
 
 def tt_account(res):
     with TT_LOCK:
@@ -625,7 +639,7 @@ def tt_post(item_id, dry=False, slot=None):
         with TT_LOCK:
             d = tt_load(); q = d['queue']; cur = next((x for x in q if x['id'] == item_id), None)
             if state in ('done', 'check') and cur: q.remove(cur)
-            if state == 'done': d['last_post'] = time.time()
+            if state == 'done': d['last_post'] = time.time(); tt_mark_posted(d, it['video'])
             if state == 'error' and cur and not dry:
                 cur['tries'] = cur.get('tries', 0) + 1
                 if cur['tries'] >= 3: q.remove(cur); h['msg'] += ' — đã thử 3 lần, bỏ khỏi hàng chờ (thêm lại nếu muốn).'
@@ -700,9 +714,90 @@ def tt_view():
     for i, (k, t) in enumerate(lich_dang.upcoming(d, now, set(d['done']), 8)):
         nxt.append({'key': k, 'label': f'{lich_dang.DAYS[t.weekday()]} {t:%d/%m} lúc {t:%H:%M}', 'video': q[i]['video'] if i < len(q) else None})
     return {k: d[k] for k in ('enabled', 'per_day', 'slots', 'jitter', 'grace', 'min_gap', 'keep_awake', 'show', 'auto_add', 'account')} | {
-        'queue': [dict(x, missing=x['video'] not in have) for x in q], 'history': d['history'][:20], 'next': nxt, 'state': dict(TT),
+        'queue': [dict(x, missing=x['video'] not in have) for x in q], 'history': d['history'][:20], 'posted': [v for v in d['posted'] if v in have], 'next': nxt, 'state': dict(TT),
         'defaults': lich_dang.DEFAULT_SLOTS, 'why': lich_dang.WHY, 'days': lich_dang.DAYS, 'win': IS_WIN,
         'autostart': IS_WIN and os.path.exists(STARTUP_VBS), 'now': f'{lich_dang.DAYS[now.weekday()]} {now:%d/%m %H:%M}'}
+
+# ---------------------------------------------------------------- 🤖 agent tự tìm ý tưởng + tự làm video (tools/agent.py)
+import agent
+AG_MAX_BACKLOG = 6          # đã có ≥ 6 video chờ đăng/chờ xuất thì lượt hẹn giờ không làm thêm (đỡ tốn tiền API)
+
+def node_json(mode, payload):
+    """Gọi tools/agent_prompt.mjs (prompt, kiểm tra kịch bản, bảng phân cảnh — dùng chung code với trang web)."""
+    exe = tool('node') or 'node'
+    r = subprocess.run([exe, os.path.join(ROOT, 'tools', 'agent_prompt.mjs'), mode], cwd=ROOT, env=env(), input=json.dumps(payload, ensure_ascii=False),
+                       capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120, creationflags=NO_WINDOW)
+    if r.returncode: raise RuntimeError(f'agent_prompt.mjs {mode}: ' + ((r.stderr or '').strip().splitlines() or ['lỗi'])[-1][:220])
+    return json.loads(r.stdout or '{}')
+
+# ---- ChatGPT trên Chrome (tools/chatgpt.py): agent dùng làm bộ não miễn phí (tài khoản ChatGPT Plus của bạn)
+CG = {'state': 'idle', 'msg': ''}
+CG_BUSY = threading.Lock()                     # mỗi lúc một cửa sổ ChatGPT (hồ sơ Chrome bị khoá khi mở)
+
+def cg_account(res):
+    agent.update(lambda d: d.__setitem__('cg', {'ok': bool(res.get('ok')), 'checked': time.time(), 'msg': res.get('msg')}))
+
+def cg_login_or_check(cmd):
+    if not CG_BUSY.acquire(blocking=False): return
+    try:
+        CG.update(state=cmd, msg='Đang mở Chrome để đăng nhập ChatGPT…' if cmd == 'login' else 'Kiểm tra đăng nhập ChatGPT…')
+        say('\n🔑 Mở Chrome để đăng nhập ChatGPT…' if cmd == 'login' else '\n↻ Kiểm tra đăng nhập ChatGPT…')
+        try: res = tt_run(cmd, *([] if cmd == 'login' or not agent.load().get('cg_show') else ['--show']), timeout=1000 if cmd == 'login' else 240, script='chatgpt', state=CG)
+        except Exception as ex: res = {'ok': False, 'msg': f'Không chạy được trình điều khiển ChatGPT: {ex}'}
+        cg_account(res); (ok if res.get('ok') else bad)(f'ChatGPT: {res.get("msg")}')
+    finally: CG.update(state='idle', msg=''); CG_BUSY.release()
+
+def cg_ask(prompt, label='ChatGPT'):
+    """Gửi prompt vào một chat mới trên ChatGPT, chờ viết xong, trả về câu trả lời (khối mã JSON nếu có)."""
+    if not CG_BUSY.acquire(timeout=1800): raise agent.AgentError('Cửa sổ ChatGPT đang bận quá lâu.')
+    try:
+        d = agent.load(); os.makedirs(RT, exist_ok=True)
+        pf, of = os.path.join(RT, 'chatgpt-prompt.txt'), os.path.join(RT, 'chatgpt-tra-loi.txt')
+        open(pf, 'w', encoding='utf-8').write(prompt)
+        try: os.remove(of)
+        except OSError: pass
+        CG.update(state='ask', msg=label)
+        res = tt_run('ask', '--prompt-file', pf, '--out', of, '--timeout', '1200', *(['--show'] if d.get('cg_show') else []), timeout=1500, script='chatgpt', state=CG)
+        if res.get('stage') in ('login', 'blocked'): cg_account(res)
+        if not res.get('ok'): raise agent.AgentError('ChatGPT: ' + (res.get('msg') or 'lỗi không rõ'))
+        if not (d.get('cg') or {}).get('ok'): cg_account({'ok': True, 'msg': 'Đã đăng nhập ChatGPT'})
+        return open(of, encoding='utf-8').read()
+    finally: CG.update(state='idle', msg=''); CG_BUSY.release()
+
+def agent_enqueue(sid, story, voice, board, agent_id, tiktok):
+    it = {'kind': 'vieneu', 'sid': sid, 'title': '🤖 ' + str(story.get('title', sid))[:78], 'voice': voice, 'name': video_name(story, 'vieneu', voice),
+          'storyboard': str(board or '')[:200_000], 'agent_id': agent_id, 'tiktok': bool(tiktok)}
+    enqueue(it); return it['name']
+
+def agent_backlog():
+    with TT_LOCK: q = len(tt_load()['queue'])
+    with QCOND: return q + len(QUEUE) + (1 if CUR else 0)
+
+agent.setup(root=ROOT, say=say, node=node_json, stories=lambda: stories(), save_story=lambda d: save_story(d), enqueue=agent_enqueue,
+            default_voice=default_voice, voices=lambda: VOICE_NAMES, chatgpt=cg_ask)
+
+def agent_active():
+    return agent.STATE['state'] == 'running' or bool(agent.load().get('enabled'))
+
+def agent_start(target, *args, **kw):
+    if agent.STATE['state'] == 'running': raise RuntimeError('Agent đang chạy — đợi xong lượt hiện tại.')
+    threading.Thread(target=target, args=args, kwargs=kw, daemon=True, name='agent').start()
+
+def agent_scheduler():
+    """Mỗi 30 giây: tới giờ hẹn (hoặc máy bật trễ trong ngày) → chạy một lượt agent. Lỗi thì thử lại sau 1 giờ, tối đa 3 lần/ngày."""
+    awake = False
+    while not QUIT.wait(30):
+        try:
+            d = agent.load()
+            want = bool(d['enabled'] and tt_load().get('keep_awake'))
+            if want != awake: keep_awake(want); awake = want
+            if SETUP.get('state') not in ('ready', 'partial') or agent.STATE['state'] == 'running' or not agent.due(d): continue
+            if agent_backlog() >= AG_MAX_BACKLOG:
+                say(f'🤖 Agent: đã có {agent_backlog()} video chờ đăng/chờ xuất — hôm nay không làm thêm (đỡ tốn tiền API).')
+                agent.update(lambda dd: dd.__setitem__('last_auto', time.strftime('%Y-%m-%d'))); continue
+            agent.run(reason='hẹn giờ')
+        except Exception as ex: bad(f'Lịch agent lỗi: {ex}')
+    if awake: keep_awake(False)
 
 # ---------------------------------------------------------------- máy chủ nội bộ + API cho trang web
 def no_lone_surrogates(x):
@@ -831,6 +926,7 @@ def start_server(wait_port=None):
         def post_update(self, body):
             if busy(): return self.send_json(409, {'error': 'Đang xuất video — đợi xong (hoặc xoá hàng đợi) rồi cập nhật.'})
             if TT_BUSY.locked(): return self.send_json(409, {'error': 'Đang đăng TikTok — đợi xong rồi cập nhật.'})
+            if agent.STATE['state'] == 'running': return self.send_json(409, {'error': '🤖 Agent đang viết kịch bản — đợi xong rồi cập nhật.'})
             if UPDATE.get('state') == 'running': return self.send_json(409, {'error': 'Đang cập nhật'})
             threading.Thread(target=do_update, daemon=True, name='update').start()
             return self.send_json(200, {'ok': True})
@@ -866,12 +962,33 @@ def start_server(wait_port=None):
                 if TT.get('state') == 'posting' and TT.get('video') == q[i]['video'] and act in ('remove', 'caption'):
                     return self.send_json(409, {'error': 'Video này đang được đăng'})
                 if act == 'remove': q.pop(i)
+                elif act == 'manual':   # bạn đã tự đăng video này → gỡ khỏi hàng chờ, ghi là đã đăng
+                    it = q.pop(i); tt_mark_posted(d, it['video'])
+                    d['history'].insert(0, {'video': it['video'], 'caption': it['caption'], 'at': time.time(), 'state': 'manual', 'msg': 'Bạn đã đăng tay — gỡ khỏi hàng chờ'})
                 elif act == 'up' and i > 0: q[i - 1], q[i] = q[i], q[i - 1]
                 elif act == 'down' and i < len(q) - 1: q[i + 1], q[i] = q[i], q[i + 1]
                 elif act == 'top': q.insert(0, q.pop(i))
                 elif act == 'caption': q[i]['caption'] = str(body.get('caption') or '').strip()[:2200] or q[i]['caption']
                 tt_save(d)
             return self.send_json(200, tt_view())
+        def post_tiktok_manual(self, body):
+            """{videos: [...], posted: true|false} → đánh dấu (hoặc bỏ đánh dấu) "đã đăng tay": gỡ khỏi hàng chờ, không tự thêm lại."""
+            on = body.get('posted', True) is not False
+            have = {v['name'] for v in list_videos()}
+            vids = [v for v in dict.fromkeys(str(x) for x in (body.get('videos') or [])) if v in have or not on]
+            if not vids: return self.send_json(400, {'error': 'Chọn ít nhất một video'})
+            with TT_LOCK:
+                d = tt_load()
+                if on and TT.get('state') == 'posting' and TT.get('video') in vids: return self.send_json(409, {'error': f'"{TT["video"]}" đang được đăng'})
+                for v in vids:
+                    was_q = any(x['video'] == v for x in d['queue'])
+                    if on: d['queue'] = [x for x in d['queue'] if x['video'] != v]
+                    tt_mark_posted(d, v, on)
+                    d['history'].insert(0, {'video': v, 'at': time.time(), 'state': 'manual' if on else 'unmark',
+                                            'msg': ('Bạn đã đăng tay' + (' — gỡ khỏi hàng chờ' if was_q else '')) if on else 'Bỏ đánh dấu "đã đăng"'})
+                tt_save(d)
+            say(f'✋ {"Đánh dấu đã đăng tay" if on else "Bỏ đánh dấu đã đăng"}: {", ".join(vids)}')
+            return self.send_json(200, {'ok': True, 'view': tt_view()})
         def post_tiktok_post(self, body):
             """{id, dry?} → đăng ngay (hoặc chạy thử: điền hết nhưng không bấm Đăng)."""
             if TT_BUSY.locked(): return self.send_json(409, {'error': 'Chrome đăng TikTok đang bận — đợi xong việc hiện tại.'})
@@ -886,6 +1003,62 @@ def start_server(wait_port=None):
             threading.Thread(target=tt_check, daemon=True, name='tiktok').start()
             return self.send_json(200, {'ok': True})
 
+        # ---- 🤖 agent
+        def get_agent(self, q):
+            with TT_LOCK: tt = tt_load()
+            return self.send_json(200, agent.view() | {'cg_state': dict(CG), 'backlog': agent_backlog(), 'max_backlog': AG_MAX_BACKLOG, 'tt_per_day': tt['per_day'],
+                                                       'tt_enabled': bool(tt['enabled']), 'voices': VOICE_NAMES, 'default_voice': default_voice()})
+        def post_agent_settings(self, body):
+            def f(d):
+                for k in ('enabled', 'review', 'research', 'auto_post', 'cg_show'):
+                    if k in body: d[k] = bool(body[k])
+                if 'per_day' in body: d['per_day'] = max(1, min(3, int(body['per_day'] or 2)))
+                if 'run_at' in body and re.fullmatch(r'\d{1,2}:\d{2}', str(body['run_at'])): d['run_at'] = str(body['run_at'])
+                if body.get('model') in agent.MODELS: d['model'] = body['model']
+                for k in ('idea_brain', 'script_brain'):
+                    if body.get(k) in agent.BRAINS: d[k] = body[k]
+                if 'voice' in body: d['voice'] = body['voice'] if body['voice'] in VOICE_NAMES else ''
+                for k in ('direction', 'avoid'):
+                    if k in body: d[k] = str(body[k] or '')[:2000]
+                if 'budget' in body: d['budget'] = max(0.0, min(1000.0, float(body['budget'] or 0)))
+                return d['enabled']
+            was = agent.load()['enabled']; on = agent.update(f)
+            if 'enabled' in body and on != was: say('🤖 Agent tự làm video: ' + ('BẬT' if on else 'TẮT'))
+            return self.get_agent({})
+        def post_agent_key(self, body):
+            if body.get('clear'):
+                agent.update(lambda d: d.__setitem__('key', '')); return self.get_agent({})
+            key = str(body.get('key') or '').strip(); model = agent.load()['model']
+            try: agent.test_key(key, model)
+            except agent.AgentError as ex: return self.send_json(400, {'error': str(ex)})
+            agent.update(lambda d: d.__setitem__('key', key)); say('🤖 Agent: đã lưu API key Claude.')
+            return self.get_agent({})
+        def post_agent_sync(self, body):
+            """Trang web gửi: tiêu đề kịch bản đã viết trong trình duyệt (chống trùng), nhân vật cố định, bài học kênh."""
+            def f(d):
+                if isinstance(body.get('titles'), list):
+                    have = set(d['known'])
+                    d['known'] += [t for t in (str(x)[:120] for x in body['titles'][:300]) if t and t not in have]
+                if 'bible' in body: d['bible'] = str(body.get('bible') or '')[:3000]
+                if isinstance(body.get('lessons'), list): d['lessons'] = [str(x)[:200] for x in body['lessons'][:8]]
+            agent.update(f); return self.send_json(200, {'ok': True})
+        def post_agent_run(self, body):
+            agent_start(agent.run, n=int(body.get('n') or 0) or None, propose_only=bool(body.get('propose')), reason='bấm trên trang')
+            return self.send_json(200, {'ok': True})
+        def post_agent_make(self, body):
+            agent_start(agent.make_one, str(body.get('id') or '')); return self.send_json(200, {'ok': True})
+        def post_chatgpt_login(self, body):
+            if CG_BUSY.locked(): return self.send_json(409, {'error': 'Cửa sổ ChatGPT đang bận — đợi xong việc hiện tại.'})
+            threading.Thread(target=cg_login_or_check, args=('check' if body.get('check') else 'login',), daemon=True, name='chatgpt').start()
+            return self.send_json(200, {'ok': True})
+        def post_agent_idea(self, body):
+            """{id, action: drop|restore}"""
+            iid, act_ = str(body.get('id') or ''), body.get('action')
+            def f(d):
+                for x in d['ideas']:
+                    if x['id'] == iid and x.get('state') in ('proposed', 'dropped', 'error'): x['state'] = 'dropped' if act_ == 'drop' else 'proposed'
+            agent.update(f); return self.get_agent({})
+
     srv = None
     for attempt in range(40 if wait_port else 1):
         for port in ([wait_port] if wait_port else range(8123, 8160)):
@@ -899,6 +1072,7 @@ def start_server(wait_port=None):
     SERVER[0] = srv; PORT = port; os.environ['GSS_PORT'] = str(port)
     threading.Thread(target=worker, daemon=True, name='worker').start()
     threading.Thread(target=tt_scheduler, daemon=True, name='tiktok-lich').start()
+    threading.Thread(target=agent_scheduler, daemon=True, name='agent-lich').start()
     return port
 
 def find_running():
@@ -938,7 +1112,7 @@ def app(restarting=False, port=None, nobrowser=False):
         while not QUIT.wait(5):
             # chạy ngầm: tự tắt khi không mở trang lâu và không có việc
             # (đang bật tự động đăng TikTok thì không tự tắt: phải chờ tới giờ vàng)
-            if HIDDEN and not busy() and SETUP.get('state') != 'running' and UPDATE.get('state') != 'running' and time.time() - LAST_SEEN[0] > IDLE_MIN * 60 and not tt_active():
+            if HIDDEN and not busy() and SETUP.get('state') != 'running' and UPDATE.get('state') != 'running' and time.time() - LAST_SEEN[0] > IDLE_MIN * 60 and not tt_active() and not agent_active():
                 say(f'Không mở trang trong {IDLE_MIN} phút — tự tắt.'); break
     except KeyboardInterrupt: pass
     QUIT.set()

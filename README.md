@@ -28,6 +28,7 @@ Phần mềm làm video short **63 giây** (hơn 1 phút — đủ điều kiệ
 | Đa dạng kênh | So kịch bản mới với 5 kịch bản gần nhất (bối cảnh, cặp đối đầu, thảm họa, số phe, ranh giới) → ô 🔁 cảnh báo + gợi ý; prompt tự dặn AI chọn khác — tránh bị YouTube/TikTok hạn chế kiếm tiền vì nội dung lặp lại |
 | Sản xuất | Thử nhiều hook (A/B), chạy theo lô, caption TikTok/Shorts/Reels, bản YouTube 16:9 ghép nhiều video có chương, bản tiếng Anh |
 | Không tốn API | **⚙️ Cài đặt → 🆓 ChatGPT** (mặc định khi chưa có API key): mọi nút AI — ✨ viết, 🎲 mô phỏng, 🎬 đạo diễn, 📚 hàng loạt, 💬 bình luận, 🧠 bài học, 🇬🇧 tiếng Anh — mở hộp thoại chép prompt / dán câu trả lời của ChatGPT. Thẻ **🆓 Viết kịch bản bằng ChatGPT**: chép prompt (kèm nhân vật cố định của kênh, bài học từ số liệu) → dán vào ChatGPT/Gemini → dán câu trả lời về trang là có kịch bản; có cả prompt "đạo diễn duyệt" để nâng cấp; tích 🎲 Mô phỏng thì làm 2 lượt (ChatGPT chấm điểm các phe → máy tự mô phỏng 1.000 lần → ChatGPT viết kịch bản theo kết quả) |
+| 🤖 Agent tự làm video | **Bộ não Claude tự chạy mỗi ngày**: tra xu hướng khán giả Việt trên mạng → nghĩ 2N+4 ý tưởng so sánh, chấm điểm viral → **loại ý tưởng trùng** với mọi video/kịch bản đã làm (Claude được xem danh sách + máy tự so cặp "X vs Y") → chọn 1–3 ý tưởng điểm cao nhất, khác thể loại → viết kịch bản bằng đúng prompt đạo diễn (+ đạo diễn duyệt) → xuất MP4 giọng VieNeu → hàng chờ đăng TikTok giờ vàng. Có định hướng nội dung, giới hạn chi tiêu tháng, nút "💡 chỉ đề xuất ý tưởng" |
 | Tự động đăng TikTok | **📤 Tự động đăng TikTok**: hàng chờ video, máy tự mở Chrome đăng lên TikTok Studio (chú thích + hashtag từ caption) vào **giờ vàng** cho khán giả Việt Nam — 1–3 video/ngày, mỗi ngày 3 giờ ưu tiên sửa được, lệch ngẫu nhiên vài phút, bật lại máy trễ < 45 phút vẫn đăng bù; 🧪 chạy thử (điền hết nhưng không bấm Đăng), 🚀 đăng ngay, lịch sử kèm ảnh chụp, video VieNeu mới xuất tự vào hàng chờ, giữ máy không ngủ, tự chạy ngầm khi bật Windows |
 | Trang web | "Xưởng phim": nhập ý tưởng → Claude viết kịch bản → xem game diễn, quay video, lọc ý tưởng từ bình luận, nhập số liệu kênh để AI rút bài học. Chạy trong Claude, hoặc ngoài Claude với API key riêng; ⚙️ Cài đặt có chọn giọng xem trước, chọn/nghe thử 25 giọng VieNeu và nút xuất MP4 thẳng từ trang |
 
@@ -57,11 +58,24 @@ Video xuất ra nằm trong `out/`. Gỡ sạch: xoá thư mục phần mềm (m
 1. Mở phần mềm bằng `CHAY_GAME` → kéo xuống thẻ **📤 Tự động đăng TikTok** → bấm **🔑 Đăng nhập TikTok**. Một cửa sổ Chrome mở ra: đăng nhập (quét QR bằng app TikTok là nhanh nhất), cửa sổ tự đóng. Chỉ cần làm 1 lần.
    *Vì sao không dùng thẳng Chrome bạn đang đăng nhập?* Chrome khoá hồ sơ đang mở và từ bản 136 chặn phần mềm điều khiển hồ sơ mặc định (chống mã độc lấy cookie), nên phần mềm dùng hồ sơ Chrome riêng `.runtime/tiktok-chrome` chỉ để đăng TikTok. Chrome thường của bạn không bị đụng tới.
 2. Ở **🎞 Video đã xuất**, bấm **📤 TikTok** cạnh video muốn đăng (video giọng VieNeu mới xuất tự vào hàng chờ). Sửa chú thích trong ô nếu muốn; bấm **🧪 Chạy thử** để xem Chrome tải video + điền chú thích đúng chưa (không đăng).
-3. Tích **Bật tự động đăng**, chọn 1–3 video/ngày. Để phần mềm chạy (đóng tab được, không tắt máy) — tới giờ vàng máy tự đăng video đầu hàng chờ. Tuỳ chọn: giữ máy không ngủ, tự chạy ngầm khi bật Windows, hiện cửa sổ Chrome khi đăng.
+3. Video nào bạn **đã tự đăng tay** thì bấm **✋ Đã đăng tay** ở hàng chờ (hoặc tích chọn nhiều video → **✋ Gỡ các video đã chọn**; ở 🎞 Video đã xuất cũng có nút này): video được gỡ khỏi hàng chờ, hiện ✅ Đã đăng và không bao giờ tự vào hàng chờ lại. Nhầm thì bấm ↩ để bỏ đánh dấu.
+4. Tích **Bật tự động đăng**, chọn 1–3 video/ngày. Để phần mềm chạy (đóng tab được, không tắt máy) — tới giờ vàng máy tự đăng video đầu hàng chờ. Tuỳ chọn: giữ máy không ngủ, tự chạy ngầm khi bật Windows, hiện cửa sổ Chrome khi đăng.
 
 Giờ vàng mặc định (giờ Việt Nam, ưu tiên 1 / 2 / 3): T2 19:30 · 07:00 · 12:00 — T3 19:30 · 07:30 · 12:00 — T4 20:00 · 12:00 · 07:00 — T5 20:00 · 07:30 · 12:00 — T6 20:00 · 13:30 · 07:00 — T7 20:30 · 10:00 · 17:00 — CN 20:30 · 09:00 · 13:00. Dựa trên: người Việt xem TikTok nhiều nhất sáng 6–9h, trưa 11:30–13:30, tối 19–23h (tối 19–21h ổn định nhất); đăng sớm hơn đỉnh 30–60 phút; nghiên cứu 7,1 triệu bài của Buffer (2026) — thứ 7 mạnh nhất, 9h sáng chủ nhật là khung đơn lẻ tốt nhất; kênh dưới 50.000 follower nên 1–2 video/ngày. Sau 2–4 tuần, xem TikTok Studio → Phân tích → Người theo dõi → "Thời điểm hoạt động nhiều nhất" (giờ UTC, +7 tiếng) rồi sửa bảng giờ trên trang. Chi tiết: `tools/lich_dang.py`.
 
 Lưu ý: TikTok đổi giao diện thì bước tự đăng có thể lỗi — trang báo ❌ kèm ảnh chụp, video vẫn nằm trong hàng chờ (thử lại tối đa 3 lần). Nếu đã bấm Đăng mà không thấy xác nhận, máy ghi ⚠️ "Cần kiểm tra" và **không** đăng lại để tránh trùng.
+
+## 🤖 Agent tự làm video mỗi ngày
+
+1. Mở phần mềm bằng `CHAY_GAME` → thẻ **🤖 Agent tự làm video** → dán API key Claude (hoặc để trống nếu đã nhập ở ⚙️ Cài đặt) → **💾 Lưu key**.
+2. Bấm **💡 Chỉ đề xuất ý tưởng** để xem agent nghĩ ra gì (~$0,05), hoặc **▶ Làm video ngay** để chạy thử trọn một lượt.
+3. Tích **Bật agent tự động mỗi ngày**, chọn 1–3 video/ngày và giờ chạy (mặc định 01:30 — xong trước giờ vàng buổi sáng). Máy tắt lúc đó thì agent chạy bù khi bật phần mềm trong ngày. Nên bật luôn **📤 Tự động đăng TikTok** và "Tự chạy ngầm khi bật Windows".
+
+Mỗi lượt: Claude tra mạng xem khán giả Việt đang quan tâm gì (trend TikTok, mùa thi, lễ Tết…), đề xuất ý tưởng kèm điểm viral 1–10, loại ý tưởng trùng với mọi thứ kênh đã làm (kịch bản trong `stories/`, kịch bản viết trên trang, ý tưởng agent từng làm/bỏ), chọn ý tưởng điểm cao nhất khác thể loại nhau, viết kịch bản + đạo diễn duyệt, kiểm tra bằng engine, rồi đưa vào hàng đợi xuất video. Ý tưởng chưa dùng nằm lại trong sổ — bấm 🎬 để làm, ✖ để bỏ, hoặc ✍️ để chép vào ô ý tưởng và viết tay. 🧭 Định hướng nội dung: gõ chủ đề muốn ưu tiên / không muốn làm. Agent tự dùng 🎨 nhân vật cố định và 🧠 bài học từ số liệu kênh.
+
+**🧠 Bộ não — dùng ChatGPT Plus thay Claude API:** ở thẻ 🤖 chọn "Tìm ý tưởng bằng" / "Viết kịch bản bằng" = **ChatGPT Plus trên Chrome**, bấm **🔑 Đăng nhập ChatGPT** một lần (đăng nhập tài khoản Plus trong cửa sổ Chrome riêng `.runtime/chatgpt-chrome`). Tới lượt viết, máy tự mở Chrome vào chatgpt.com (chat mới), dán prompt đạo diễn, chờ ChatGPT viết xong (tự bấm "Tiếp tục tạo"), lấy khối JSON về, kiểm tra bằng engine (lỗi thì nhờ viết lại gọn hơn), rồi làm video tiếp. Mặc định: ý tưởng bằng Claude (≈ $2/tháng, có tra mạng), kịch bản bằng ChatGPT (miễn phí); chọn ChatGPT cả hai bước thì không cần API key. Lưu ý: điều khoản OpenAI không cho lấy câu trả lời bằng công cụ tự động — tài khoản có thể bị hỏi xác minh/hạn chế, bạn tự cân nhắc; giao diện ChatGPT đổi thì bộ chọn nằm ở `SEL` trong `tools/chatgpt.py`.
+
+Chi phí (Claude Sonnet 5.5): ≈ $0,05–0,07 tìm ý tưởng/ngày + ≈ $0,25 mỗi kịch bản có đạo diễn duyệt (≈ $0,13 nếu tắt duyệt) → 2 video/ngày ≈ $17/tháng. Có **giới hạn chi tiêu mỗi tháng** (mặc định $20), chạm là agent dừng; đã có ≥ 6 video chờ đăng thì lượt hẹn giờ tự nghỉ. Key và sổ ý tưởng nằm ở `.runtime/agent/agent.json` trên máy bạn.
 
 ## Cài đặt thủ công (cho lập trình viên)
 
@@ -137,7 +151,8 @@ src/                  engine game (Three.js) + trình biên dịch kịch bản 
   scenarios/          2 kịch bản viết tay đời đầu (định dạng engine thô)
 stories/              kịch bản ở định dạng "story JSON" (định dạng chính)
 tools/                quay video, giọng đọc, âm thanh, A/B, lô, caption, bản YouTube; gss.py = trình chạy 1 chạm;
-                      tiktok.py + lich_dang.py = tự động đăng TikTok theo giờ vàng
+                      tiktok.py + lich_dang.py = tự động đăng TikTok theo giờ vàng;
+                      agent.py + agent_prompt.mjs = 🤖 agent tự tìm ý tưởng, viết kịch bản, làm video mỗi ngày
 CHAY_GAME.bat         bấm đúp để tự cài + mở trình duyệt (Windows); CHAY_GAME.command cho Mac/Linux
 vieneu/               script tạo giọng VieNeu-TTS trên máy bạn + giong.json (25 giọng)
 web/                  trang xưởng phim (index.html) + trang khởi động/cài đặt (khoi-dong.html) + trang nhật ký (nhat-ky.html)
