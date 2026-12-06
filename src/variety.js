@@ -6,7 +6,7 @@ export const BIOME_VI = { island: 'đảo xanh', desert: 'sa mạc', snow: 'băn
 const DIS_VI = { storm: 'bão', meteor: 'thiên thạch', volcano: 'núi lửa phun', earthquake: 'động đất', flood: 'lũ', slime: 'dịch slime',
   blackout: 'mất điện', collapse: 'sập nhà', bridgeCollapse: 'sập cầu' };
 const SIM_EV = { quake: 'earthquake', storm: 'storm', meteor: 'meteor', flood: 'flood', slime: 'slime', volcano: 'volcano', collapse: 'collapse' };
-const DIV_VI = { river: 'sông', fence: 'hàng rào' };
+const DIV_VI = { river: 'sông', fence: 'hàng rào', mountains: 'dãy núi', wall: 'tường thành' };
 const KEYS = ['A', 'B', 'C', 'D'];
 
 const norm = s => String(s || '').toUpperCase().replace(/[\p{Extended_Pictographic}️]/gu, '').replace(/^\s*PHE\s+/, '').replace(/\s+/g, ' ').trim();
@@ -17,7 +17,7 @@ export function features(s) {
   const dis = new Set();
   for (const sc of s?.scenes || []) for (const e of sc?.events || []) { const b = String(e).replace(/[A-D]+$/, ''); if (DISASTERS.includes(b)) dis.add(b); }
   for (const st of s?.sim?.timeline || []) for (const e of st?.events || []) if (SIM_EV[e?.type]) dis.add(SIM_EV[e.type] === 'volcano' && s.biome !== 'volcano' ? 'earthquake' : SIM_EV[e.type]);
-  return { biome: BIOME_VI[s?.biome] ? s.biome : 'island', divider: s?.divider === 'fence' ? 'fence' : 'river', n: keys.length,
+  return { biome: BIOME_VI[s?.biome] ? s.biome : 'island', divider: DIV_VI[s?.divider] ? s.divider : 'river', n: keys.length,
     labels: new Set(keys.map(k => norm(s.teams[k].label)).filter(Boolean)), dis };
 }
 
@@ -59,7 +59,7 @@ export function varietyReport(story, recent, n = 5) {
     if (freeB.length) tips.push('bối cảnh chưa dùng gần đây: ' + freeB.map(b => BIOME_VI[b]).join(', '));
     if (freeD.length) tips.push('thảm họa chưa dùng: ' + freeD.map(d => DIS_VI[d]).join(', '));
     tips.push(f.n === 2 ? 'thử 3–4 phe' : 'thử 2 phe đối đầu trực tiếp');
-    tips.push(`ranh giới ${f.divider === 'river' ? 'hàng rào' : 'sông'}`);
+    tips.push('ranh giới ' + Object.keys(DIV_VI).filter(d => d !== f.divider).map(d => DIV_VI[d]).join(' / '));
   }
   return { warnings, tips };
 }

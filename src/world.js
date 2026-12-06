@@ -12,7 +12,7 @@ export const BIOMES = {
   mars: { grass: '#d4693a', grass2: '#c25a2e', sand: '#e0874f', water: '#9a4224', deep: '#7a2f18', bed: '#9a4224', rock: '#8a3c22', trees: 'crystal', noWater: true, sky: { top: '#d98a5c', bot: '#f6cfa0', fog: '#e9b384' } },
 };
 
-// cfg: {biome, divider: river|fence|river3|fence3|river4|fence4, rx, rz, riverWidth, seed, trees, clear, map}
+// cfg: {biome, divider: river|fence|mountains|wall (+3/4 khi 3–4 phe), rx, rz, riverWidth, seed, trees, clear, map}
 // map = mapParams(seed) của src/mapgen.js → bản đồ riêng cho kịch bản; không có map → bản đồ cũ (kịch bản viết tay).
 export function buildWorld(cfg) {
   const P = cfg.map || null;
@@ -25,10 +25,12 @@ export function buildWorld(cfg) {
     if (!pal.lava) for (const k of ['water', 'deep', 'bed']) pal[k] = '#' + new THREE.Color(pal[k]).offsetHSL(T.wh, 0, 0).getHexString();
   }
   const div = cfg.divider || 'river';
-  const kind = div.startsWith('fence') ? 'fence' : 'river';
+  const kind = div.startsWith('fence') ? 'fence' : div.startsWith('mountains') ? 'mountains' : div.startsWith('wall') ? 'wall' : 'river';
   const parts = div.endsWith('4') ? 4 : div.endsWith('3') ? 3 : 2;
   const { riverX, riverZ } = riverFns(P);
   const clear = cfg.clear || [];
+  // Lối qua ranh giới (cổng hàng rào / cổng thành / đèo): 2 phe → chỗ cầu & máy bay giấy (z = -4); 3–4 phe → ngã ba giữa đảo.
+  const gateC = kind === 'fence' ? (parts >= 3 ? [0, riverZ(0)] : [0, 0]) : (parts >= 3 ? [0, riverZ(0)] : [kind === 'mountains' ? riverX(-4) : 0, -4]);
   // distance to the divider network
   function divDist(x, z) {
     let d = 1e9;
@@ -87,8 +89,31 @@ export function buildWorld(cfg) {
       for (const pd of ponds) { const d = Math.hypot(x - pd.x, z - pd.z); if (d < pd.r + 1.4) h = lerp(h, pal.noWater ? -.35 : -.9, smooth((pd.r + 1.2 - d) / 1.4)); }
     }
     if (kind === 'river') h = lerp(-0.9, h, smooth((divDist(x, z) - rw * .5) / 1.6));
+    if (kind === 'mountains' && m > -.05) h = Math.max(h, h * .3 + ridgeAt(x, z));
     return h;
   }
+  // ⛰ Dãy núi chạy dọc ranh giới: đỉnh cao thấp theo nhiễu; nhánh ngang (3–4 phe) là dải đồi đá thấp để máy quay
+  // nhìn qua được; có đèo thấp ở lối qua (gateC) — tảng đá chắn đèo, sự kiện "bridgeBuild" dọn đá mở đường.
+  // chuỗi đỉnh núi hình nón dọc ranh giới (cao 2,8–6), đặt trên sống núi liền mạch; nhánh ngang thấp hơn nhiều
+  const RP = rng(((P ? P.seed : cfg.seed) || 1) + 991), peaks = [];
+  if (kind === 'mountains') {
+    for (let z = -rz * .95; z <= rz * .95; z += 3.6 + RP() * 1.6) peaks.push({ v: true, c: z, off: (RP() - .5) * 1.6, h: 2.8 + RP() * 3.2, r: 3.2 + RP() * 1.4 });
+    if (parts >= 3) for (let x = -rx * .95; x <= rx * .95; x += 4 + RP() * 2) peaks.push({ v: false, c: x, off: (RP() - .5) * .8, h: 1.1 + RP() * .6, r: 2.3 + RP() * .6 });
+  }
+  function ridgeAt(x, z) {
+    const vOn = parts === 2 || parts === 4 || z > riverZ(x);
+    let r = 0;
+    if (vOn) r = 1.5 * smooth(1 - Math.abs(x - riverX(z)) / 4.2);
+    if (parts >= 3) r = Math.max(r, .7 * smooth(1 - Math.abs(z - riverZ(x)) / 2.6));
+    for (const pk of peaks) {
+      if (pk.v && !vOn) continue;
+      const dx = pk.v ? x - riverX(z) - pk.off : (x - pk.c) / 1.25, dz = pk.v ? (z - pk.c) / 1.25 : z - riverZ(x) - pk.off;
+      const d = Math.hypot(dx, dz) / pk.r; if (d < 1) r = Math.max(r, pk.h * (1 - d) ** 1.35);
+    }
+    const g = Math.hypot(x - gateC[0], z - gateC[1]);
+    return r * (1 - .92 * smooth(1 - g / 6.5));   // đèo thấp ở lối qua
+  }
+
 
   const group = new THREE.Group();
   const W = rx * 2 + (P ? 44 : 30), D = rz * 2 + (P ? 44 : 30);
@@ -96,12 +121,14 @@ export function buildWorld(cfg) {
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, cols = [];
   const cG = new THREE.Color(pal.grass), cG2 = new THREE.Color(pal.grass2), cS = new THREE.Color(pal.sand), cBed = new THREE.Color(pal.bed), tmp = new THREE.Color();
+  const cRock = new THREE.Color(pal.rock).lerp(new THREE.Color(pal.grass), .15), cSnow = new THREE.Color('#f4f8ff'), snowCap = !['desert', 'volcano', 'mars'].includes(cfg.biome);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i), h = heightAt(x, z);
     pos.setY(i, h);
     if (h < -0.35) tmp.copy(cBed).lerp(cS, .25);
     else if (h < 0.25) tmp.copy(cS);
     else { tmp.copy(cG).lerp(cG2, noise2(x * .2, z * .2) > .55 ? 1 : 0); if (h < .45) tmp.lerp(cS, .5); }
+    if (h > 1.9) { tmp.lerp(cRock, smooth((h - 1.9) / 1.3)); if (snowCap && h > 3.7) tmp.lerp(cSnow, smooth((h - 3.7) / .6)); }   // sườn đá, đỉnh tuyết
     cols.push(tmp.r, tmp.g, tmp.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
@@ -137,13 +164,13 @@ export function buildWorld(cfg) {
   }
   // vegetation
   const R = rng(cfg.seed || 7);
-  const isClear = (x, z, pad = 0) => clear.some(([cx, cz, cr]) => (x - cx) ** 2 + (z - cz) ** 2 < (cr + pad) ** 2) || divDist(x, z) < (kind === 'river' ? rw * .5 + 1.5 : 1.6);
+  const isClear = (x, z, pad = 0) => clear.some(([cx, cz, cr]) => (x - cx) ** 2 + (z - cz) ** 2 < (cr + pad) ** 2) || divDist(x, z) < (kind === 'river' ? rw * .5 + 1.5 : kind === 'wall' ? 2.2 : 1.6) || (kind !== 'river' && Math.hypot(x - gateC[0], z - gateC[1]) < (kind === 'mountains' ? 5 : 3.5));
   const nTrees = Math.round((cfg.trees ?? 110) * ({ jungle: 1.35, dead: .45, cactus: .55, crystal: .5 }[pal.trees] || 1) * (P ? P.forest.density : 1));
   const F = P && P.forest, forestOk = (x, z) => !F || noise2(x * F.scale + F.off, z * F.scale + F.off) > F.thr;   // cây mọc theo cụm rừng
   const spots = []; let tries = 0;
   while (spots.length < nTrees && tries++ < 7000) {
     const x = (R() * 2 - 1) * rx * (P ? 1.3 : 1), z = (R() * 2 - 1) * rz * (P ? 1.3 : 1), h = heightAt(x, z);
-    if (h < .35 || isClear(x, z) || !forestOk(x, z)) continue;
+    if (h < .35 || h > 3.1 || isClear(x, z) || !forestOk(x, z)) continue;
     if (spots.some(s => (s[0] - x) ** 2 + (s[1] - z) ** 2 < 4)) continue;
     spots.push([x, z, h, R()]);
   }
@@ -224,6 +251,53 @@ export function buildWorld(cfg) {
     if (parts >= 3) for (let x = -rx * .85; x <= rx * .85; x += 2) post(x, riverZ(x), Math.PI / 2);
     fence.userData.segs = segs; group.add(fence);
   }
+  // 🏯 Tường thành: đá xây theo bối cảnh, lỗ châu mai, tháp canh; cổng gỗ ở lối qua (bridgeBuild → mở cổng).
+  // Nhánh ngang (3–4 phe) là tường thấp để máy quay nhìn qua.
+  let doors = null;
+  if (kind === 'wall') {
+    fence = new THREE.Group(); doors = [];
+    const stone = { island: '#cbbfa9', desert: '#d9b98a', snow: '#dfe7f0', jungle: '#a8a38c', volcano: '#5b4f58', mars: '#b46a4c' }[cfg.biome] || '#cbbfa9';
+    const mS = toon(stone), mD = toon(new THREE.Color(stone).multiplyScalar(.8).getStyle()), mWood = toon('#8a5a2e'), mRoof = toon('#c8442f');
+    const gateGap = parts >= 3 ? 2.6 : 2.4;
+    const seg = (x, z, rotY, hw) => {
+      if (Math.hypot(x - gateC[0], z - gateC[1]) < gateGap) return;
+      const h = heightAt(x, z); if (h < .05) return;
+      const g = new THREE.Group();
+      g.add(mesh(new THREE.BoxGeometry(.9, hw + .6, 2.05), mS, 0, (hw + .6) / 2 - .6, 0));
+      g.add(mesh(new THREE.BoxGeometry(1.0, .18, 2.05), mD, 0, hw - .02, 0));
+      for (const dz of [-.55, .5]) g.add(mesh(new THREE.BoxGeometry(.9, hw > 1.5 ? .45 : .3, .5), mS, 0, hw + (hw > 1.5 ? .2 : .13), dz));
+      g.position.set(x, h, z); g.rotation.y = rotY; fence.add(g);
+    };
+    const tower = (x, z) => {
+      const h = heightAt(x, z); if (h < .1) return;
+      const g = new THREE.Group();
+      g.add(mesh(new THREE.BoxGeometry(1.9, 3.6, 1.9), mS, 0, 1.4, 0));
+      for (const [dx, dz] of [[-.65, -.65], [.65, -.65], [-.65, .65], [.65, .65]]) g.add(mesh(new THREE.BoxGeometry(.5, .45, .5), mS, dx, 3.42, dz));
+      const roof = mesh(new THREE.ConeGeometry(1.5, 1.4, 4), mRoof, 0, 4.25, 0); roof.rotation.y = Math.PI / 4; g.add(roof);
+      g.position.set(x, h, z); fence.add(g);
+    };
+    for (let z = -rz * .8; z <= rz * .8; z += 2) if (parts !== 3 || z > riverZ(0)) seg(0, z, 0, parts >= 3 ? 1.6 : 2.1);
+    if (parts >= 3) for (let x = -rx * .85; x <= rx * .85; x += 2) seg(x, riverZ(x), Math.PI / 2, 1.0);
+    if (parts === 2) {   // tháp canh dọc tường + 2 tháp hai bên cổng
+      for (let z = -rz * .72; z <= rz * .72; z += 11) if (Math.abs(z - gateC[1]) > 6) tower(0, z);
+      tower(0, gateC[1] - 3.2); tower(0, gateC[1] + 3.2);
+    }
+    // cổng: 2 cánh gỗ (2 phe) hoặc rào gỗ ở ngã ba (3–4 phe)
+    const gy = heightAt(gateC[0], gateC[1]);
+    if (parts === 2) for (const s of [-1, 1]) { const d = mesh(new THREE.BoxGeometry(.35, 2.2, gateGap - .05), mWood, 0, 1.1, 0); d.position.set(0, gy, gateC[1] + s * gateGap / 2); fence.add(d); doors.push(d); }
+    else for (const [dx, dz, ry] of [[0, 1.6, 0], [0, -1.6, 0], [1.6, 0, Math.PI / 2], [-1.6, 0, Math.PI / 2]]) { if (parts === 3 && dz < 0) continue; const d = mesh(new THREE.BoxGeometry(.3, 1.3, 2.6), mWood, 0, .65, 0); d.position.set(gateC[0] + dx, heightAt(gateC[0] + dx, gateC[1] + dz), gateC[1] + dz); d.rotation.y = ry; fence.add(d); doors.push(d); }
+    group.add(fence);
+  }
+  if (kind === 'mountains') {   // tảng đá chắn đèo
+    fence = new THREE.Group(); doors = [];
+    const mR = toon(pal.rock), RR = rng((cfg.seed || 1) + 77);
+    for (let i = 0; i < 7; i++) {
+      const t = (i / 6 - .5) * 3.2, x = gateC[0] + (parts >= 3 ? t * .5 : (RR() - .5) * 1.2), z = gateC[1] + (parts >= 3 ? (RR() - .5) * 1.2 : t);
+      const r = .55 + RR() * .45, b = mesh(new THREE.DodecahedronGeometry(r, 0), mR, 0, 0, 0);
+      b.position.set(x, heightAt(x, z) + r * .55, z); b.rotation.set(RR() * 3, RR() * 3, 0); fence.add(b); doors.push(b);
+    }
+    group.add(fence);
+  }
 
   // sky dome + stars
   const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 24, 16), new THREE.ShaderMaterial({
@@ -239,10 +313,14 @@ export function buildWorld(cfg) {
   const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#ffffff', size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0 }));
   group.add(stars);
 
-  const gateC = parts >= 3 ? [0, riverZ(0)] : [0, 0];
   return {
     group, heightAt, riverX, riverZ, divDist, parts, kind, sky, stars, water, fence, pal, volcano, biome: cfg.biome || 'island', map: P, ponds, hills, islets,
-    setGate(open) { if (!fence) return; fence.userData.segs.forEach(s => { const [x, z] = s.userData.p; s.visible = !(open && (x - gateC[0]) ** 2 + (z - gateC[1]) ** 2 < 22); }); },
-    setFence(f) { if (fence) fence.visible = f !== false; }
+    setGate(open) {
+      if (!fence) return;
+      if (doors) { doors.forEach(d => d.visible = !open); return; }   // tường thành / núi: chỉ mở cổng, dọn đá
+      fence.userData.segs.forEach(s => { const [x, z] = s.userData.p; s.visible = !(open && (x - gateC[0]) ** 2 + (z - gateC[1]) ** 2 < 22); });
+    },
+    // Cảnh "đoàn kết" ẩn ranh giới: hàng rào dỡ hẳn; tường thành và núi thì vẫn đứng, chỉ mở lối qua.
+    setFence(f) { if (!fence) return; if (doors) { if (f === false) doors.forEach(d => d.visible = false); return; } fence.visible = f !== false; }
   };
 }
