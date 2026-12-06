@@ -9,6 +9,7 @@ import { simulate, pct100 } from './simulate.js';
 import { varietyReport, recentHint } from './variety.js';
 import { newMapSeed } from './mapgen.js';
 import { setupAutopost, tiktokButton } from './autopost.js';
+import { setupAgent, syncAgent } from './agentui.js';
 import { MODELS, DEFAULT_MODEL, prefs, apiKey, maskKey, apiSampler, testKey, browserVoices, onVoicesChanged, browserTTS, claudeTTS, CLAUDE_VOICES, claudeStore, localStore, browserDownloads, local, parsePastedJson, ApiError } from './ai.js';
 import vieneuVoices from '../vieneu/giong.json';
 import nuiLua from '../stories/nui-lua-4phe.json';
@@ -192,6 +193,7 @@ async function saveStory(story) {
   saved.unshift(entry);
   try { await store.putStory(entry); }
   catch (e) { if (store.kind !== 'local') try { await localStore().putStory(entry); } catch (e2) { } }
+  if (localSrv) syncAgent();
   renderList(); return entry;
 }
 async function loadSaved() {
@@ -439,7 +441,7 @@ async function learn() {
     const rows = metrics.map(m => { const e = allEntries().find(x => x.id === m.id); const s = e?.story; return { ...m, teaser: s?.teaser?.text, hook: s?.hook?.vo?.map(v => v[1]), sim: !!s?.sim, teams: s ? Object.keys(s.teams).length : 2, biome: s?.biome, events: s?.scenes?.flatMap(x => x.events || []), ending: s?.ending?.question }; });
     const r = await ask(sample, lessonsRequest(rows), '🧠 Claude đang phân tích số liệu');
     lessons = (r.lessons || []).map(x => cut(x, 200)).slice(0, 8);
-    await store.setLessons(lessons);
+    await store.setLessons(lessons); if (localSrv) syncAgent();
     renderMetrics(); status('🧠 Đã rút bài học — các kịch bản sau sẽ tự áp dụng.', 'ok');
   } catch (e) { status('Không phân tích được: ' + errText(e), 'err'); } finally { busy(false); }
 }
@@ -659,6 +661,11 @@ function heartbeat() {
 function setupMachine() {
   $('pc-card').hidden = false; heartbeat(); pollJob(true); loadVideos(); loadServerStories(); renderBatchList();
   setupAutopost();
+  setupAgent({
+    sync: () => ({ titles: saved.map(s => s.title).filter(Boolean), bible: prefs.get().bible || '', lessons }),
+    browserKey: () => apiKey.get(),
+    useIdea: text => { $('idea').value = text; $('idea').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('idea').focus(); },
+  });
   $('q-clear').onclick = async () => { await local.call('queue-clear', { method: 'POST', body: '{}' }).catch(() => { }); pollJob(); };
   $('b-all').onclick = () => $('batch-list').querySelectorAll('input').forEach(i => i.checked = true);
   $('b-none').onclick = () => $('batch-list').querySelectorAll('input').forEach(i => i.checked = false);
@@ -710,6 +717,7 @@ async function bootStudio() {
   $('sb-csv').onclick = () => { try { downloads.save({ filename: `${fileBase()} - phan canh.csv`, data: new Blob([storyboardCSV(curScn)], { type: 'text/csv' }) }); } catch (e) { status('Không tải được.', 'err'); } };
   const p0 = prefs.get(); $('bible').value = p0.bible || ''; $('review').checked = p0.review !== false; $('bible-badge').hidden = !(p0.bible || '').trim();
   $('bible').oninput = () => { prefs.set({ bible: $('bible').value }); $('bible-badge').hidden = !$('bible').value.trim(); };
+  $('bible').onchange = () => { if (localSrv) syncAgent(); };
   $('review').onchange = () => prefs.set({ review: $('review').checked });
   $('p-sim-cancel').onclick = () => { pendingSim.set(null); pnote('Đã huỷ mô phỏng đang chờ. Bấm 📋 để bắt đầu lại.', ''); };
   $('simulate').addEventListener('change', renderFreeSteps); renderFreeSteps();

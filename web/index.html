@@ -63,7 +63,13 @@ details.more textarea{min-height:80px;margin-top:6px}
 .linkbtn{display:inline-flex;align-items:center;text-decoration:none}
 .note{font-size:14px;color:var(--muted);margin:6px 0 0}.note[data-kind=ok]{color:#7dff9e}.note[data-kind=err]{color:#ffb3b3}
 #vn-audio{width:100%;margin-top:8px}
-#pc-card h3,#tt-card h3{margin:16px 0 6px;font-size:18px}
+#pc-card h3,#tt-card h3,#ag-card h3{margin:16px 0 6px;font-size:18px}
+#ag-card[data-on="1"]{border-color:var(--shell)}
+.agtime{min-height:40px;border:3px solid var(--ink);border-radius:12px;padding:0 8px;font:inherit;font-weight:700;background:#fff;color:var(--ink);max-width:120px}
+.agi{border:2px solid rgba(255,255,255,.15);border-radius:14px;padding:8px 10px;margin:8px 0}.agi[data-state=dropped]{opacity:.55}.agi[data-state=done]{border-color:rgba(125,255,158,.5)}
+.agi-h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;overflow-wrap:anywhere}.agi-st{font-size:13px;font-weight:800;color:var(--shell)}
+.agi-score{font-size:13px;font-weight:800;background:rgba(255,93,93,.25);border-radius:8px;padding:0 6px}.agi-g{font-size:13px;color:var(--muted)}
+.agi-idea{margin:4px 0 0;font-size:15px}.agi-meta{display:block;margin:4px 0 0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .ttwrap{overflow:auto;margin-top:6px}.ttslots{border-collapse:collapse;font-size:14px;width:100%}
 .ttslots th,.ttslots td{padding:3px 4px;text-align:left;border-bottom:1px dashed rgba(255,255,255,.15);white-space:nowrap}.ttslots td.why{white-space:normal;color:var(--muted);font-size:13px;min-width:180px}
 .ttslots input{min-height:38px;border:2px solid var(--ink);border-radius:10px;padding:2px 6px;font:inherit;font-size:15px;background:#fff;color:var(--ink)}
@@ -238,6 +244,43 @@ h2{font-size:22px;margin:0 0 8px;line-height:1.15}
       <div class="row" style="margin-top:0"><button id="pc-open" class="btn">📂 Mở thư mục video</button><button id="pc-update" class="btn">⬆️ Cập nhật từ GitHub</button><button id="pc-setup" class="btn">🔧 Kiểm tra / cài lại</button><button id="pc-quit" class="btn">⏻ Tắt phần mềm</button><a id="pc-logpage" class="btn" href="/web/nhat-ky.html" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">📜 Xem nhật ký</a></div>
       <p class="note" id="pc-note" role="status" aria-live="polite"></p>
       <details class="more" id="pc-logbox"><summary>📜 Nhật ký</summary><p class="muted"><a href="/web/nhat-ky.html" target="_blank" rel="noopener" style="color:var(--shell);font-weight:700">↗ Mở trang nhật ký đầy đủ</a> — theo dõi trực tiếp, lọc lỗi, tìm kiếm, tải về.</p><pre id="pc-log"></pre></details>
+    </div>
+    <div class="card" id="ag-card" style="margin-top:18px" hidden>
+      <h2>🤖 Agent tự làm video</h2>
+      <p class="muted">Một "biên tập viên" có bộ não Claude: mỗi ngày tự tra xem khán giả Việt đang quan tâm gì, nghĩ ra ý tưởng so sánh dễ viral nhất, <b>loại mọi ý tưởng trùng</b> với những gì kênh đã làm, viết kịch bản như đạo diễn 3D, rồi tự xuất MP4 giọng VieNeu và đưa vào hàng chờ 📤 đăng TikTok. Bạn không phải làm gì — chỉ cần để phần mềm chạy.</p>
+      <div class="row" style="margin-top:0"><span id="ag-key" class="badge">…</span><button id="ag-key-clear" class="btn sm" type="button" hidden>Xoá key</button></div>
+      <div class="keyrow field" style="margin-top:8px"><input id="ag-key-in" type="password" autocomplete="off" placeholder="Dán API key Claude (sk-ant-…) — để trống = dùng key ở ⚙️ Cài đặt" aria-label="API key Claude cho agent"><button id="ag-key-save" class="btn" type="button">💾 Lưu key</button></div>
+      <details class="how"><summary>Vì sao agent cần API key, tốn bao nhiêu?</summary>
+        <p class="muted">Agent chạy cả khi bạn không mở trang (lúc 1–2 giờ sáng), nên nó gọi thẳng Claude API bằng key lưu trên máy này (thư mục <code>.runtime/agent</code>, không gửi đi đâu ngoài api.anthropic.com). Ước tính với Claude Sonnet 5.5: tìm ý tưởng có tra mạng ≈ $0,05–0,07/ngày; mỗi kịch bản ≈ $0,13, thêm bước đạo diễn duyệt ≈ $0,25. Làm 2 video/ngày ≈ $0,55/ngày ≈ $17/tháng (Haiku rẻ hơn ~20 lần nhưng kịch bản đơn giản hơn). Phần "System prompt" dài được Claude nhớ đệm 1 giờ nên các kịch bản sau trong cùng lượt rẻ hơn. Có giới hạn chi tiêu theo tháng — chạm giới hạn thì agent tự dừng.</p>
+      </details>
+      <p id="ag-state" class="note" role="status" aria-live="polite" hidden></p>
+      <div class="row"><label class="tog"><input type="checkbox" id="ag-on"> <span>Bật agent tự động mỗi ngày</span></label>
+        <label class="divpick">Mỗi ngày <select id="ag-per"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option></select></label>
+        <label class="divpick">lúc <input type="time" id="ag-at" class="agtime" aria-label="Giờ agent chạy mỗi ngày"></label></div>
+      <div id="ag-plan"></div>
+      <div class="row"><button id="ag-run" class="btn primary" type="button">▶ Làm video ngay</button><button id="ag-propose" class="btn" type="button">💡 Chỉ đề xuất ý tưởng</button></div>
+      <p class="note" id="ag-note" role="status" aria-live="polite"></p>
+      <p class="muted" id="ag-spent" style="font-size:14px"></p>
+      <details class="more"><summary>🧭 Định hướng nội dung</summary>
+        <label class="muted" for="ag-dir">Chủ đề bạn muốn agent ưu tiên (để trống = tự do theo xu hướng):</label>
+        <textarea id="ag-dir" placeholder="vd: ưu tiên chủ đề học sinh, tiền bạc, nghề nghiệp; thỉnh thoảng làm series Toán vs Lý; dịp Tết làm chủ đề Tết"></textarea>
+        <label class="muted" for="ag-avoid">Không muốn làm:</label>
+        <textarea id="ag-avoid" placeholder="vd: không làm chủ đề yêu đương, không quá nhiều thảm họa"></textarea>
+        <p class="muted" style="font-size:14px">Agent cũng tự dùng 🎨 Nhân vật cố định của kênh và 🧠 Bài học từ số liệu bạn đã nhập trên trang.</p>
+      </details>
+      <details class="more"><summary>⚙️ Tuỳ chọn</summary>
+        <label class="divpick">Bộ não <select id="ag-model"></select></label><br>
+        <label class="divpick">Giọng đọc <select id="ag-voice"></select></label><br>
+        <label class="tog"><input type="checkbox" id="ag-research"> Tra xu hướng trên mạng trước khi nghĩ ý tưởng (~$0,05/lần)</label><br>
+        <label class="tog"><input type="checkbox" id="ag-review"> 🎬 Đạo diễn duyệt &amp; nâng cấp từng kịch bản (hay hơn, tốn gấp đôi)</label><br>
+        <label class="tog"><input type="checkbox" id="ag-post"> Video làm xong tự vào hàng chờ 📤 đăng TikTok</label><br>
+        <label class="divpick">Giới hạn chi tiêu mỗi tháng (USD) <input type="number" id="ag-budget" class="agtime" min="0" max="1000" step="1"></label>
+      </details>
+      <h3>💡 Ý tưởng của agent</h3>
+      <p class="muted">Ý tưởng 🔥 điểm cao nhất được làm video; các ý tưởng còn lại giữ ở đây — bấm 🎬 để làm, hoặc ✖ để bỏ. Ý tưởng trùng với video cũ bị loại tự động.</p>
+      <div id="ag-ideas"></div>
+      <h3>🕘 Các lượt chạy</h3>
+      <div id="ag-runs"></div>
     </div>
     <div class="card" id="tt-card" style="margin-top:18px" hidden>
       <h2>📤 Tự động đăng TikTok</h2>

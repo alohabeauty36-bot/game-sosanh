@@ -11,6 +11,7 @@ Bấm đúp CHAY_GAME.bat (Windows) / CHAY_GAME.command (Mac) → file này:
 Từ lần thứ 2 trên Windows, phần mềm chạy ngầm (không hiện cửa sổ đen); nhật ký ở .runtime/nhat-ky.txt và
 xem được trên trang /web/nhat-ky.html (🖥 Máy của bạn → 📜 Xem nhật ký). Tự tắt sau 20 phút không mở trang (nếu không có video đang xuất
 và không bật 📤 tự động đăng TikTok — khi bật, phần mềm chạy ngầm chờ tới giờ vàng rồi đăng video đầu hàng chờ, xem tools/lich_dang.py).
+🤖 Agent (tools/agent.py): mỗi ngày tự tìm ý tưởng mới bằng Claude, viết kịch bản, đưa vào hàng đợi xuất video → hàng chờ đăng TikTok.
 
 Lệnh cho người rành máy tính (không bắt buộc):
     python tools/gss.py              # = app: như trên
@@ -382,10 +383,13 @@ def worker():
             res.update(state='done', outs=[os.path.basename(p) for p in outs])
             if it['kind'] == 'vieneu':   # video giọng VieNeu = bản xuất bản → tự vào hàng chờ đăng TikTok (nếu bật)
                 try:
-                    if tt_load().get('auto_add'):
+                    if tt_load().get('auto_add') or it.get('tiktok'):
                         for p in outs: tt_add(os.path.basename(p))
                 except Exception as ex: bad(f'Không thêm được vào hàng chờ TikTok: {ex}')
         except Exception as ex: res.update(state='error', error=str(ex)[:400]); bad(str(ex))
+        if it.get('agent_id'):   # video do 🤖 agent đặt làm → ghi kết quả vào sổ ý tưởng
+            try: agent.mark_video(it['agent_id'], res['state'] == 'done', res.get('outs'), res.get('error'))
+            except Exception as ex: bad(f'Agent: không ghi được kết quả video: {ex}')
         res.update(ended=time.time(), secs=round(time.time() - CUR.get('started', time.time())))
         with QCOND: HIST.insert(0, res); del HIST[12:]; CUR.clear()
 
@@ -704,6 +708,53 @@ def tt_view():
         'defaults': lich_dang.DEFAULT_SLOTS, 'why': lich_dang.WHY, 'days': lich_dang.DAYS, 'win': IS_WIN,
         'autostart': IS_WIN and os.path.exists(STARTUP_VBS), 'now': f'{lich_dang.DAYS[now.weekday()]} {now:%d/%m %H:%M}'}
 
+# ---------------------------------------------------------------- 🤖 agent tự tìm ý tưởng + tự làm video (tools/agent.py)
+import agent
+AG_MAX_BACKLOG = 6          # đã có ≥ 6 video chờ đăng/chờ xuất thì lượt hẹn giờ không làm thêm (đỡ tốn tiền API)
+
+def node_json(mode, payload):
+    """Gọi tools/agent_prompt.mjs (prompt, kiểm tra kịch bản, bảng phân cảnh — dùng chung code với trang web)."""
+    exe = tool('node') or 'node'
+    r = subprocess.run([exe, os.path.join(ROOT, 'tools', 'agent_prompt.mjs'), mode], cwd=ROOT, env=env(), input=json.dumps(payload, ensure_ascii=False),
+                       capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120, creationflags=NO_WINDOW)
+    if r.returncode: raise RuntimeError(f'agent_prompt.mjs {mode}: ' + ((r.stderr or '').strip().splitlines() or ['lỗi'])[-1][:220])
+    return json.loads(r.stdout or '{}')
+
+def agent_enqueue(sid, story, voice, board, agent_id, tiktok):
+    it = {'kind': 'vieneu', 'sid': sid, 'title': '🤖 ' + str(story.get('title', sid))[:78], 'voice': voice, 'name': video_name(story, 'vieneu', voice),
+          'storyboard': str(board or '')[:200_000], 'agent_id': agent_id, 'tiktok': bool(tiktok)}
+    enqueue(it); return it['name']
+
+def agent_backlog():
+    with TT_LOCK: q = len(tt_load()['queue'])
+    with QCOND: return q + len(QUEUE) + (1 if CUR else 0)
+
+agent.setup(root=ROOT, say=say, node=node_json, stories=lambda: stories(), save_story=lambda d: save_story(d), enqueue=agent_enqueue,
+            default_voice=default_voice, voices=lambda: VOICE_NAMES)
+
+def agent_active():
+    return agent.STATE['state'] == 'running' or bool(agent.load().get('enabled'))
+
+def agent_start(target, *args, **kw):
+    if agent.STATE['state'] == 'running': raise RuntimeError('Agent đang chạy — đợi xong lượt hiện tại.')
+    threading.Thread(target=target, args=args, kwargs=kw, daemon=True, name='agent').start()
+
+def agent_scheduler():
+    """Mỗi 30 giây: tới giờ hẹn (hoặc máy bật trễ trong ngày) → chạy một lượt agent. Lỗi thì thử lại sau 1 giờ, tối đa 3 lần/ngày."""
+    awake = False
+    while not QUIT.wait(30):
+        try:
+            d = agent.load()
+            want = bool(d['enabled'] and tt_load().get('keep_awake'))
+            if want != awake: keep_awake(want); awake = want
+            if SETUP.get('state') not in ('ready', 'partial') or agent.STATE['state'] == 'running' or not agent.due(d): continue
+            if agent_backlog() >= AG_MAX_BACKLOG:
+                say(f'🤖 Agent: đã có {agent_backlog()} video chờ đăng/chờ xuất — hôm nay không làm thêm (đỡ tốn tiền API).')
+                agent.update(lambda dd: dd.__setitem__('last_auto', time.strftime('%Y-%m-%d'))); continue
+            agent.run(reason='hẹn giờ')
+        except Exception as ex: bad(f'Lịch agent lỗi: {ex}')
+    if awake: keep_awake(False)
+
 # ---------------------------------------------------------------- máy chủ nội bộ + API cho trang web
 def no_lone_surrogates(x):
     """Bỏ "nửa emoji" lẻ (\\ud83c…) trong dữ liệu trang web gửi lên: chúng không ghi được ra file UTF-8
@@ -831,6 +882,7 @@ def start_server(wait_port=None):
         def post_update(self, body):
             if busy(): return self.send_json(409, {'error': 'Đang xuất video — đợi xong (hoặc xoá hàng đợi) rồi cập nhật.'})
             if TT_BUSY.locked(): return self.send_json(409, {'error': 'Đang đăng TikTok — đợi xong rồi cập nhật.'})
+            if agent.STATE['state'] == 'running': return self.send_json(409, {'error': '🤖 Agent đang viết kịch bản — đợi xong rồi cập nhật.'})
             if UPDATE.get('state') == 'running': return self.send_json(409, {'error': 'Đang cập nhật'})
             threading.Thread(target=do_update, daemon=True, name='update').start()
             return self.send_json(200, {'ok': True})
@@ -886,6 +938,56 @@ def start_server(wait_port=None):
             threading.Thread(target=tt_check, daemon=True, name='tiktok').start()
             return self.send_json(200, {'ok': True})
 
+        # ---- 🤖 agent
+        def get_agent(self, q):
+            with TT_LOCK: tt = tt_load()
+            return self.send_json(200, agent.view() | {'backlog': agent_backlog(), 'max_backlog': AG_MAX_BACKLOG, 'tt_per_day': tt['per_day'],
+                                                       'tt_enabled': bool(tt['enabled']), 'voices': VOICE_NAMES, 'default_voice': default_voice()})
+        def post_agent_settings(self, body):
+            def f(d):
+                for k in ('enabled', 'review', 'research', 'auto_post'):
+                    if k in body: d[k] = bool(body[k])
+                if 'per_day' in body: d['per_day'] = max(1, min(3, int(body['per_day'] or 2)))
+                if 'run_at' in body and re.fullmatch(r'\d{1,2}:\d{2}', str(body['run_at'])): d['run_at'] = str(body['run_at'])
+                if body.get('model') in agent.MODELS: d['model'] = body['model']
+                if 'voice' in body: d['voice'] = body['voice'] if body['voice'] in VOICE_NAMES else ''
+                for k in ('direction', 'avoid'):
+                    if k in body: d[k] = str(body[k] or '')[:2000]
+                if 'budget' in body: d['budget'] = max(0.0, min(1000.0, float(body['budget'] or 0)))
+                return d['enabled']
+            was = agent.load()['enabled']; on = agent.update(f)
+            if 'enabled' in body and on != was: say('🤖 Agent tự làm video: ' + ('BẬT' if on else 'TẮT'))
+            return self.get_agent({})
+        def post_agent_key(self, body):
+            if body.get('clear'):
+                agent.update(lambda d: d.__setitem__('key', '')); return self.get_agent({})
+            key = str(body.get('key') or '').strip(); model = agent.load()['model']
+            try: agent.test_key(key, model)
+            except agent.AgentError as ex: return self.send_json(400, {'error': str(ex)})
+            agent.update(lambda d: d.__setitem__('key', key)); say('🤖 Agent: đã lưu API key Claude.')
+            return self.get_agent({})
+        def post_agent_sync(self, body):
+            """Trang web gửi: tiêu đề kịch bản đã viết trong trình duyệt (chống trùng), nhân vật cố định, bài học kênh."""
+            def f(d):
+                if isinstance(body.get('titles'), list):
+                    have = set(d['known'])
+                    d['known'] += [t for t in (str(x)[:120] for x in body['titles'][:300]) if t and t not in have]
+                if 'bible' in body: d['bible'] = str(body.get('bible') or '')[:3000]
+                if isinstance(body.get('lessons'), list): d['lessons'] = [str(x)[:200] for x in body['lessons'][:8]]
+            agent.update(f); return self.send_json(200, {'ok': True})
+        def post_agent_run(self, body):
+            agent_start(agent.run, n=int(body.get('n') or 0) or None, propose_only=bool(body.get('propose')), reason='bấm trên trang')
+            return self.send_json(200, {'ok': True})
+        def post_agent_make(self, body):
+            agent_start(agent.make_one, str(body.get('id') or '')); return self.send_json(200, {'ok': True})
+        def post_agent_idea(self, body):
+            """{id, action: drop|restore}"""
+            iid, act_ = str(body.get('id') or ''), body.get('action')
+            def f(d):
+                for x in d['ideas']:
+                    if x['id'] == iid and x.get('state') in ('proposed', 'dropped', 'error'): x['state'] = 'dropped' if act_ == 'drop' else 'proposed'
+            agent.update(f); return self.get_agent({})
+
     srv = None
     for attempt in range(40 if wait_port else 1):
         for port in ([wait_port] if wait_port else range(8123, 8160)):
@@ -899,6 +1001,7 @@ def start_server(wait_port=None):
     SERVER[0] = srv; PORT = port; os.environ['GSS_PORT'] = str(port)
     threading.Thread(target=worker, daemon=True, name='worker').start()
     threading.Thread(target=tt_scheduler, daemon=True, name='tiktok-lich').start()
+    threading.Thread(target=agent_scheduler, daemon=True, name='agent-lich').start()
     return port
 
 def find_running():
@@ -938,7 +1041,7 @@ def app(restarting=False, port=None, nobrowser=False):
         while not QUIT.wait(5):
             # chạy ngầm: tự tắt khi không mở trang lâu và không có việc
             # (đang bật tự động đăng TikTok thì không tự tắt: phải chờ tới giờ vàng)
-            if HIDDEN and not busy() and SETUP.get('state') != 'running' and UPDATE.get('state') != 'running' and time.time() - LAST_SEEN[0] > IDLE_MIN * 60 and not tt_active():
+            if HIDDEN and not busy() and SETUP.get('state') != 'running' and UPDATE.get('state') != 'running' and time.time() - LAST_SEEN[0] > IDLE_MIN * 60 and not tt_active() and not agent_active():
                 say(f'Không mở trang trong {IDLE_MIN} phút — tự tắt.'); break
     except KeyboardInterrupt: pass
     QUIT.set()
