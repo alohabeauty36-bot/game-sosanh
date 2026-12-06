@@ -28,7 +28,8 @@ HEADLESS = os.environ.get('CG_HEADLESS') == '1'      # chỉ để thử nghiệ
 BUSY = 'Cửa sổ Chrome của ChatGPT đang mở (cửa sổ đăng nhập?). Đóng nó rồi thử lại.'
 SEL = {
     'composer': ['#prompt-textarea', 'div[contenteditable="true"][id*="prompt"]', 'div.ProseMirror[contenteditable="true"]', 'textarea'],
-    'send': ['[data-testid="send-button"]', '#composer-submit-button', 'button[aria-label*="Send" i]', 'button[aria-label*="Gửi" i]'],
+    'send': ['[data-testid="send-button"]', '#composer-submit-button', 'button[data-testid*="send" i]', 'button[aria-label*="Send prompt" i]',
+             'button[aria-label*="Send message" i]', 'button[aria-label*="Gửi lời nhắc" i]', 'button[aria-label*="Gửi tin nhắn" i]', 'form button[type="submit"]'],
     'stop': ['[data-testid="stop-button"]', 'button[aria-label*="Stop" i]', 'button[aria-label*="Dừng" i]'],
     'assistant': ['[data-message-author-role="assistant"]'],
     'login': ['[data-testid="login-button"]', 'button:has-text("Log in")', 'button:has-text("Đăng nhập")'],
@@ -183,6 +184,109 @@ async def last_answer(page):
         except Exception: continue
     return 0, '', '', None
 
+POPUP_BTN = re.compile(r'^\s*(Stay logged out|Maybe later|Not now|No thanks|Dismiss|Close|Got it|Okay|OK|Accept all|Reject non-essential|Để sau|Không, cảm ơn|Bỏ qua|Đóng|Đã hiểu|Chấp nhận tất cả|Từ chối)\s*$', re.I)
+
+async def dismiss_popups(page):
+    """Đóng hộp thoại / thông báo che ô chat (cookie, gợi ý gói, tính năng mới…)."""
+    try:
+        for _ in range(2):
+            dlg = page.locator('[role="dialog"]:visible, [data-testid="modal"]:visible')
+            if not await dlg.count(): break
+            b = dlg.first.get_by_role('button', name=POPUP_BTN)
+            if await b.count(): step('Đóng hộp thoại đang che ô chat…'); await b.first.click(timeout=3000)
+            else: await page.keyboard.press('Escape')
+            await asyncio.sleep(0.8)
+        b = page.get_by_role('button', name=re.compile(r'^\s*(Accept all|Chấp nhận tất cả)\s*$', re.I))
+        if await b.count() and await b.first.is_visible(): await b.first.click(timeout=3000)
+    except Exception: pass
+
+async def composer(page, wait=0):
+    """Ô nhập tin nhắn đang hiện (tìm lại mỗi lần — ChatGPT hay vẽ lại ô này)."""
+    t0 = time.time()
+    while True:
+        c = await first(page, 'composer')
+        if c or time.time() - t0 >= wait: return c
+        await asyncio.sleep(1)
+
+async def composer_text(page):
+    c = await composer(page)
+    if not c: return -1
+    try: return len((await c.inner_text(timeout=3000)) or await c.input_value(timeout=1000))
+    except Exception:
+        try: return len(await c.input_value(timeout=1000))
+        except Exception: return -1
+
+async def focus_composer(page):
+    c = await composer(page, wait=10)
+    if not c: return False
+    try: await c.click(timeout=5000)
+    except Exception:
+        try: await c.focus(timeout=3000)
+        except Exception: await c.evaluate('e => e.focus()')
+    return True
+
+async def type_prompt(page, prompt):
+    """Gõ prompt vào ô chat; ô không nhận đủ chữ thì thử dán qua clipboard."""
+    if not await focus_composer(page): raise Fail('before', 'Không bấm được vào ô nhập tin nhắn của ChatGPT.')
+    await page.keyboard.insert_text(prompt); await asyncio.sleep(1.5)
+    got = await composer_text(page)
+    attach = await page.locator('[data-testid*="attachment"], [data-testid*="file-tile"], [aria-label*="Pasted" i]').count()
+    step(f'🔎 Ô chat nhận {got:,} / {len(prompt):,} ký tự'.replace(',', '.') + (' (+ tệp đính kèm)' if attach else ''))
+    if got >= 0 and got < len(prompt) * 0.5 and not attach:
+        step('Ô chat chưa nhận đủ — thử dán bằng clipboard…')
+        try:
+            await page.context.grant_permissions(['clipboard-read', 'clipboard-write'], origin=page.url.split('/c/')[0].rstrip('/') or None)
+            await page.evaluate('t => navigator.clipboard.writeText(t)', prompt)
+            await focus_composer(page)
+            await page.keyboard.press(('Meta' if sys.platform == 'darwin' else 'Control') + '+A'); await page.keyboard.press('Delete')
+            await page.keyboard.press(('Meta' if sys.platform == 'darwin' else 'Control') + '+V'); await asyncio.sleep(2.5)
+            step(f'🔎 Sau khi dán: ô chat có {await composer_text(page):,} ký tự'.replace(',', '.'))
+        except Exception as ex: step(f'⚠️ Dán bằng clipboard không được: {str(ex).splitlines()[0][:120]}')
+
+async def sent_ok(page, u0, url0):
+    """Tin nhắn đã đi chưa: có tin nhắn của bạn, có nút Dừng, hoặc trang đã chuyển sang cuộc trò chuyện /c/…"""
+    u, _ = await count_of(page, USER_SEL)
+    return u > u0 or bool(await first(page, 'stop')) or ('/c/' in page.url and '/c/' not in url0)
+
+async def send_message(page, prompt, u0, url0):
+    """Gửi tin nhắn, thử lần lượt nhiều cách; cách nào xong thì dừng. Không cách nào được → lưu ảnh + báo lỗi."""
+    async def wait_sent(sec):
+        for _ in range(int(sec * 2)):
+            if await sent_ok(page, u0, url0): return True
+            await asyncio.sleep(0.5)
+        return False
+    async def click_send():
+        t0, seen = time.time(), False
+        while time.time() - t0 < 45:            # prompt dài / tệp đính kèm: nút Gửi bật sau vài giây
+            if not seen and time.time() - t0 > 8: return None      # 8 giây không thấy nút Gửi nào → thử cách khác ngay
+            for sel in SEL['send']:
+                loc = page.locator(sel)
+                try:
+                    vis = await loc.count() and await loc.first.is_visible(); seen = seen or bool(vis)
+                    if vis and await loc.first.is_enabled():
+                        try: await loc.first.click(timeout=5000)
+                        except Exception: await loc.first.evaluate('e => e.click()')
+                        return sel
+                except Exception: pass
+            await asyncio.sleep(1)
+        return None
+    async def key_enter():
+        await focus_composer(page); await page.keyboard.press('End'); await page.keyboard.press('Enter'); return 'phím Enter'
+    async def ctrl_enter():
+        await focus_composer(page); await page.keyboard.press(('Meta' if sys.platform == 'darwin' else 'Control') + '+Enter'); return 'Ctrl+Enter'
+    async def form_submit():
+        ok = await page.evaluate("""() => { const e = document.querySelector('#prompt-textarea, [contenteditable=true]'); const f = e && e.closest('form');
+                                            if (f && f.requestSubmit) { f.requestSubmit(); return true } return false }""")
+        return 'gửi form' if ok else None
+    for name, fn in (('nút Gửi', click_send), ('phím Enter', key_enter), ('Ctrl+Enter', ctrl_enter), ('gửi form', form_submit)):
+        try: how = await fn()
+        except Exception as ex: step(f'⚠️ Gửi bằng {name} lỗi: {str(ex).splitlines()[0][:120]}'); continue
+        if not how: step(f'🔎 Không gửi được bằng {name} (không thấy / chưa bật)'); continue
+        if await wait_sent(12): step(f'Đã gửi bằng {how}.'); return
+        step(f'🔎 Đã thử {how} nhưng chưa thấy tin nhắn đi — thử cách khác…')
+    await snap(page)
+    raise Fail('send', 'Không gửi được tin nhắn cho ChatGPT (đã thử nút Gửi, Enter, Ctrl+Enter, gửi form) — xem ảnh chụp gỡ rối để biết trang đang hiện gì.')
+
 async def do_ask(p, res, prompt, out, show, timeout):
     """Gửi prompt, chờ ChatGPT viết xong. Chống treo:
       - xong khi: hết nút Dừng + chữ đứng yên 6 giây; HOẶC khối JSON đã đủ ngoặc + đứng yên 10 giây (kể cả còn nút Dừng);
@@ -200,30 +304,12 @@ async def do_ask(p, res, prompt, out, show, timeout):
         await page.goto(CHAT_URL, wait_until='domcontentloaded', timeout=90000)
         if await wait_ready(page) != 'in': raise Fail('login', 'Chưa đăng nhập ChatGPT (hoặc phiên đã hết hạn) — bấm 🔑 Đăng nhập ChatGPT ở ⚙️ Cài đặt.')
         await snap(page)
-        box = None
-        for _ in range(30):
-            box = await first(page, 'composer')
-            if box: break
-            await asyncio.sleep(1)
-        if not box: raise Fail('before', 'Không thấy ô nhập tin nhắn của ChatGPT (giao diện có thể đã đổi).')
-        n0, _, _, _ = await last_answer(page); u0, _ = await count_of(page, USER_SEL)
+        await dismiss_popups(page)
+        if not await composer(page, wait=30): raise Fail('before', 'Không thấy ô nhập tin nhắn của ChatGPT (giao diện có thể đã đổi) — xem ảnh chụp gỡ rối.')
+        n0, _, _, _ = await last_answer(page); u0, _ = await count_of(page, USER_SEL); url0 = page.url
         step(f'Dán prompt ({len(prompt):,} ký tự)…'.replace(',', '.'))
-        await box.click()
-        await page.keyboard.insert_text(prompt)
-        await asyncio.sleep(1.5)
-        sent = False; t0 = time.time()
-        while time.time() - t0 < 90:          # nút Gửi bật sau khi ChatGPT nhận xong (prompt dài có thể thành tệp đính kèm)
-            b = await first(page, 'send')
-            if b and await b.is_enabled(): await b.click(); sent = True; break
-            await asyncio.sleep(1)
-        if not sent: step('Không thấy nút Gửi bật — thử phím Enter…'); await box.press('Enter')
-        # xác nhận tin nhắn đã gửi đi (thấy tin nhắn của bạn hoặc nút Dừng)
-        for i in range(20):
-            await asyncio.sleep(1)
-            u, _ = await count_of(page, USER_SEL)
-            if u > u0 or await first(page, 'stop'): break
-            if i == 8: step('Chưa thấy tin nhắn gửi đi — bấm Gửi lại…'); b = await first(page, 'send'); await (b.click() if b else box.press('Enter'))
-        else: await snap(page); step('⚠️ Không chắc tin nhắn đã gửi (không thấy tin nhắn của bạn trên trang) — vẫn chờ câu trả lời.')
+        await type_prompt(page, prompt)
+        await send_message(page, prompt, u0, url0)
         step('Đã gửi — chờ ChatGPT viết…')
         t0 = time.time(); last, t_change, stable, shown, t_diag, t_snap, sel_used, why = '', time.time(), 0, 0, 0, 0, None, ''
         while True:
