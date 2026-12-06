@@ -392,6 +392,7 @@ def worker():
             except Exception as ex: bad(f'Agent: không ghi được kết quả video: {ex}')
         res.update(ended=time.time(), secs=round(time.time() - CUR.get('started', time.time())))
         with QCOND: HIST.insert(0, res); del HIST[12:]; CUR.clear()
+        if it.get('evt'): it['res'] = res; it['evt'].set()
 
 def job_view():
     with QCOND:
@@ -646,6 +647,7 @@ def tt_post(item_id, dry=False, slot=None):
             if state == 'login': d['account'] = {'ok': False, 'user': None, 'checked': time.time(), 'msg': res.get('msg')}
             d['history'].insert(0, h); tt_save(d)
         (ok if state in ('done', 'dry') else bad)(f'TikTok: {h["msg"]}')
+        return h
     finally: TT.update(state='idle', msg='', video=None); TT_BUSY.release()
 
 _AWAKE = [None]
@@ -764,9 +766,12 @@ def cg_ask(prompt, label='ChatGPT'):
         return open(of, encoding='utf-8').read()
     finally: CG.update(state='idle', msg=''); CG_BUSY.release()
 
-def agent_enqueue(sid, story, voice, board, agent_id, tiktok):
-    it = {'kind': 'vieneu', 'sid': sid, 'title': '🤖 ' + str(story.get('title', sid))[:78], 'voice': voice, 'name': video_name(story, 'vieneu', voice),
-          'storyboard': str(board or '')[:200_000], 'agent_id': agent_id, 'tiktok': bool(tiktok)}
+def agent_enqueue(sid, story, voice, board, agent_id, tiktok, kind='vieneu', ref=None):
+    kind = kind if kind in ('vieneu', 'tam') else 'vieneu'
+    it = {'kind': kind, 'sid': sid, 'title': '🤖 ' + str(story.get('title', sid))[:78], 'voice': voice if kind == 'vieneu' else None,
+          'name': video_name(story, kind, voice), 'storyboard': str(board or '')[:200_000], 'agent_id': agent_id, 'tiktok': bool(tiktok),
+          'evt': threading.Event()}   # worker báo xong (🧪 Chạy thử chờ cái này)
+    if ref is not None: ref['item'] = it
     enqueue(it); return it['name']
 
 def agent_backlog():
@@ -798,6 +803,80 @@ def agent_scheduler():
             agent.run(reason='hẹn giờ')
         except Exception as ex: bad(f'Lịch agent lỗi: {ex}')
     if awake: keep_awake(False)
+
+# ---------------------------------------------------------------- 🧪 chạy thử trọn quy trình (1 video, từ ý tưởng tới TikTok)
+PIPE_STAGES = [('idea', '💡 Tìm ý tưởng'), ('brief', '📝 Lập prompt kịch bản'), ('write', '✍️ Viết kịch bản'), ('review', '🎬 Đạo diễn duyệt'),
+               ('export', '🎞 Dựng game & xuất video'), ('post', '📤 Đăng TikTok')]
+PIPE = {'state': 'idle'}
+PIPE_STOP = threading.Event()
+
+def pipe_stage(key, state, msg=''):
+    st = next((x for x in PIPE.get('stages', []) if x['key'] == key), None)
+    if not st: return
+    if state == 'run' and st['state'] != 'run': st['t0'] = time.time()
+    if state != 'run' and st.get('t0'): st['secs'] = round(time.time() - st['t0'])
+    st.update(state=state, msg=str(msg)[:400])
+    if state != 'run' or msg:
+        icon = {'run': '⏳', 'ok': '✅', 'warn': '⚠️', 'error': '❌', 'skip': '⏭'}.get(state, '•')
+        say(f'🧪 [{st["label"]}] {icon} {msg}')
+
+def pipeline_run(opts):
+    PIPE_STOP.clear()
+    PIPE.clear(); PIPE.update(state='running', started=time.time(), log_from=LOG_SEQ[0], opts=opts, video=None, error=None, shot=None,
+                              stages=[{'key': k, 'label': l, 'state': 'wait', 'msg': ''} for k, l in PIPE_STAGES])
+    say('\n' + '═' * 60 + f'\n🧪 CHẠY THỬ TRỌN QUY TRÌNH — {time.strftime("%H:%M:%S %d/%m/%Y")}\n' + '═' * 60)
+    try:
+        if SETUP.get('state') not in ('ready', 'partial'): raise RuntimeError('Phần mềm chưa cài xong — đợi trang khởi động báo sẵn sàng.')
+        ref = {}
+        it = agent.pipeline(pipe_stage, idea=opts.get('idea') or None, cancel=PIPE_STOP.is_set, kind=opts['voice'], ref=ref, tiktok=False)
+        PIPE['title'] = it.get('title') or it.get('idea', '')[:60]
+        job = ref.get('item')
+        if not job: raise RuntimeError('Không đưa được kịch bản vào hàng đợi xuất video.')
+        # ---- xuất video: chờ worker làm xong (máy có thể đang xuất video khác trước đó)
+        pipe_stage('export', 'run', f'Chờ tới lượt trong hàng đợi ({len(QUEUE)} việc phía trước)…' if QUEUE and QUEUE[0] is not job else 'Bắt đầu…')
+        last = ''
+        while not job['evt'].wait(2):
+            if PIPE_STOP.is_set():
+                with QCOND:
+                    if job in QUEUE: QUEUE.remove(job); raise RuntimeError('Đã dừng — bỏ video khỏi hàng đợi.')
+            with QCOND: gone = job not in QUEUE and CUR.get('name') != job['name']
+            if gone and not job['evt'].wait(3): raise RuntimeError('Video đã bị xoá khỏi hàng đợi xuất.')
+            if CUR.get('name') == job['name']:
+                m = f'{CUR.get("step") or "…"} · {int(time.time() - CUR.get("started", time.time())) // 60} phút'
+                if m != last: pipe_stage('export', 'run', m); last = m
+        res = job.get('res') or {}
+        if res.get('state') != 'done': raise RuntimeError('Xuất video lỗi: ' + str(res.get('error') or 'không rõ'))
+        video = (res.get('outs') or [job['name']])[0]; PIPE['video'] = video
+        pipe_stage('export', 'ok', f'{video} · {res.get("secs", 0) // 60} phút {res.get("secs", 0) % 60} giây')
+        # ---- đăng TikTok ngay (không chờ giờ vàng)
+        mode = opts['post']
+        if mode == 'none': pipe_stage('post', 'skip', 'Bạn chọn không đăng — video nằm trong 🎞 Video & xuất')
+        else:
+            if PIPE_STOP.is_set(): raise RuntimeError('Đã dừng theo yêu cầu.')
+            pipe_stage('post', 'run', 'Mở Chrome, tải video lên TikTok Studio…' + (' (CHẠY THỬ: không bấm Đăng)' if mode == 'dry' else ''))
+            q = tt_add(video)
+            t0 = time.time()
+            while TT_BUSY.locked() and time.time() - t0 < 1800: pipe_stage('post', 'run', 'Chrome TikTok đang bận việc khác — chờ…'); time.sleep(5)
+            h = tt_post(q['id'], dry=mode == 'dry', slot='chạy thử')
+            if not h: raise RuntimeError('Không chạy được trình đăng TikTok (Chrome đang bận?).')
+            PIPE['shot'] = h.get('shot')
+            if h['state'] in ('done', 'dry'): pipe_stage('post', 'ok', h['msg'])
+            else: pipe_stage('post', 'error', h['msg']); raise RuntimeError('Đăng TikTok: ' + h['msg'])
+        PIPE['state'] = 'done'; say(f'🧪 ✅ XONG TRỌN QUY TRÌNH sau {int(time.time() - PIPE["started"]) // 60} phút.')
+    except Exception as ex:
+        cur = (next((x for x in PIPE['stages'] if x['state'] == 'run'), None) or next((x for x in PIPE['stages'] if x['state'] == 'error'), None)
+               or next((x for x in PIPE['stages'] if x['state'] == 'wait'), None))
+        if cur and cur['state'] != 'error': pipe_stage(cur['key'], 'error', str(ex))
+        PIPE.update(state='error', error=str(ex)[:400]); bad(f'🧪 Chạy thử dừng ở bước "{cur["label"] if cur else "?"}": {ex}')
+    finally:
+        for x in PIPE['stages']:
+            if x['state'] == 'wait': x['state'] = 'cancel'
+        PIPE['ended'] = time.time()
+
+def pipe_view():
+    v = {k: PIPE.get(k) for k in ('state', 'started', 'ended', 'log_from', 'opts', 'video', 'error', 'shot', 'title', 'stages')}
+    v['now'] = time.time(); v['job'] = job_view(); v['agent'] = agent.STATE.get('msg'); v['chatgpt'] = CG.get('msg'); v['tiktok'] = TT.get('msg')
+    return v
 
 # ---------------------------------------------------------------- máy chủ nội bộ + API cho trang web
 def no_lone_surrogates(x):
@@ -1047,6 +1126,18 @@ def start_server(wait_port=None):
             return self.send_json(200, {'ok': True})
         def post_agent_make(self, body):
             agent_start(agent.make_one, str(body.get('id') or '')); return self.send_json(200, {'ok': True})
+        def get_pipeline(self, q): return self.send_json(200, pipe_view())
+        def post_pipeline(self, body):
+            """{idea?, voice: vieneu|tam, post: real|dry|none} → chạy thử 1 video từ ý tưởng tới TikTok."""
+            if PIPE.get('state') == 'running': return self.send_json(409, {'error': 'Đang chạy thử rồi — xem tiến độ bên dưới.'})
+            if agent.STATE['state'] == 'running': return self.send_json(409, {'error': 'Agent đang chạy một lượt khác — đợi xong rồi thử lại.'})
+            opts = {'idea': str(body.get('idea') or '').strip()[:400], 'voice': 'tam' if body.get('voice') == 'tam' else 'vieneu',
+                    'post': body.get('post') if body.get('post') in ('real', 'dry', 'none') else 'dry'}
+            PIPE.update(state='running', stages=[])
+            threading.Thread(target=pipeline_run, args=(opts,), daemon=True, name='pipeline').start()
+            return self.send_json(200, {'ok': True})
+        def post_pipeline_stop(self, body):
+            PIPE_STOP.set(); say('🧪 Bạn bấm Dừng — dừng sau bước đang chạy.'); return self.send_json(200, {'ok': True})
         def post_chatgpt_login(self, body):
             if CG_BUSY.locked(): return self.send_json(409, {'error': 'Cửa sổ ChatGPT đang bận — đợi xong việc hiện tại.'})
             threading.Thread(target=cg_login_or_check, args=('check' if body.get('check') else 'login',), daemon=True, name='chatgpt').start()

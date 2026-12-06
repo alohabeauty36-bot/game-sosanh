@@ -78,6 +78,10 @@ Mỗi lượt: Claude tra mạng xem khán giả Việt đang quan tâm gì (tre
 
 Chi phí (Claude Sonnet 5.5): ≈ $0,05–0,07 tìm ý tưởng/ngày + ≈ $0,25 mỗi kịch bản có đạo diễn duyệt (≈ $0,13 nếu tắt duyệt) → 2 video/ngày ≈ $17/tháng. Có **giới hạn chi tiêu mỗi tháng** (mặc định $20), chạm là agent dừng; đã có ≥ 6 video chờ đăng thì lượt hẹn giờ tự nghỉ. Key và sổ ý tưởng nằm ở `.runtime/agent/agent.json` trên máy bạn.
 
+## 🧪 Chạy thử trọn quy trình (tìm lỗi)
+
+Thanh bên → **🧪 Chạy thử A→Z**: một nút chạy hết các bước cho 1 video — 💡 tìm ý tưởng (hoặc dùng ý tưởng của bạn) → 📝 ChatGPT lập prompt kịch bản → ✍️ ChatGPT viết kịch bản → 🎬 đạo diễn duyệt → 🎞 dựng game & xuất MP4 (giọng VieNeu hoặc giọng tạm cho nhanh) → 📤 đăng TikTok ngay (đăng thật / chạy thử không bấm Đăng / không đăng). Mỗi bước hiện ⏳/✅/⚠️/❌ kèm thời gian và lời nhắn; bên cạnh là **nhật ký trực tiếp** (tự cuộn, lọc chỉ lỗi/cảnh báo, tìm kiếm, chép / tải .txt để gửi cho Claude). Bước nào lỗi thì lượt chạy dừng ở đó và tô đỏ bước đó. Nút ⏹ Dừng: dừng sau bước đang chạy.
+
 ## Cài đặt thủ công (cho lập trình viên)
 
 Cần **Node.js 18+**, **Python 3.10+**, **ffmpeg**.

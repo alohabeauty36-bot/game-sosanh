@@ -11,6 +11,7 @@ import { newMapSeed } from './mapgen.js';
 import { setupAutopost, tiktokButton, markManual } from './autopost.js';
 import { setupAgent, syncAgent } from './agentui.js';
 import { setupTabs, showTab, showSub, revealLocal, setBadge, setSubCount } from './tabs.js';
+import { setupPipeline } from './pipelineui.js';
 import { MODELS, DEFAULT_MODEL, prefs, apiKey, maskKey, apiSampler, testKey, browserVoices, onVoicesChanged, browserTTS, claudeTTS, CLAUDE_VOICES, claudeStore, localStore, browserDownloads, local, parsePastedJson, ApiError } from './ai.js';
 import vieneuVoices from '../vieneu/giong.json';
 import nuiLua from '../stories/nui-lua-4phe.json';
@@ -666,7 +667,8 @@ function heartbeat() {
 }
 function setupMachine() {
   $('pc-card').hidden = false; revealLocal(); $('pc-badge').hidden = false; $('pc-badge').textContent = '🖥 Máy: đã kết nối'; heartbeat(); pollJob(true); loadVideos(); loadServerStories(); renderBatchList();
-  setupAutopost();
+  setupAutopost(); setupPipeline();
+  $('ag-pipe').onclick = () => showTab('pipeline');
   setupAgent({
     sync: () => ({ titles: saved.map(s => s.title).filter(Boolean), bible: prefs.get().bible || '', lessons }),
     browserKey: () => apiKey.get(),

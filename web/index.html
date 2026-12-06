@@ -203,6 +203,25 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
 #play{width:56px;background:var(--accent);color:#fff}
 #seek{flex:1 1 120px;accent-color:var(--accent);height:44px}
 #time{color:var(--ink);font-weight:800;font-size:14px;white-space:nowrap;min-width:72px;text-align:right}
+
+/* 🧪 Chạy thử trọn quy trình */
+.plgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:20px;align-items:start}
+.plterm{position:sticky;top:16px}
+.btn.big{min-height:52px;font-size:18px;padding:6px 22px}
+.plsteps{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;counter-reset:s}
+.plstep{border:1px solid var(--line);background:var(--raise);border-radius:14px;padding:8px 12px}
+.plstep[data-state=run]{border-color:#3d7dd8;background:rgba(61,125,216,.15)}.plstep[data-state=ok]{border-color:rgba(125,255,158,.45)}
+.plstep[data-state=error]{border-color:var(--accent);background:rgba(255,93,93,.14)}.plstep[data-state=warn]{border-color:#ffd9a8}
+.plstep[data-state=wait],.plstep[data-state=cancel],.plstep[data-state=skip]{opacity:.6}
+.plh{display:flex;gap:10px;align-items:center}.pli{width:24px;text-align:center;font-weight:800}.plt{margin-left:auto;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.plstep[data-state=run] .pli{animation:plb 1.2s ease-in-out infinite}@keyframes plb{50%{opacity:.35}}
+.plm{margin:4px 0 0 34px;font-size:14px;color:var(--muted);overflow-wrap:anywhere;white-space:pre-wrap}
+#pl-sum{font-size:15px}#pl-sum .row{margin-top:6px}
+.plog{background:#070a1f;border:1px solid var(--line);border-radius:12px;padding:10px 12px;height:min(68vh,640px);overflow:auto;font:12.5px/1.5 ui-monospace,Consolas,"Cascadia Mono",monospace;color:#cfd8ff;margin-top:10px}
+.plog div{white-space:pre-wrap;overflow-wrap:anywhere}.plog [data-k=e]{color:#ff9b9b}.plog [data-k=w]{color:#ffd9a8}.plog [data-k=o]{color:#8dffb0}.plog [data-k=p]{color:var(--shell);font-weight:700}
+.plfind{min-height:40px;border:2px solid var(--ink);border-radius:10px;padding:2px 10px;flex:1 1 160px;background:#fff;color:var(--ink)}
+.linkbtn{text-decoration:none;display:inline-flex;align-items:center}
+@media(max-width:1100px){.plgrid{grid-template-columns:minmax(0,1fr)}.plterm{position:static}.plog{height:55vh}}
 </style>
 <div id="offline" role="alert" hidden>⚠️ Phần mềm trên máy đã tắt — bấm đúp file CHAY_GAME để mở lại (xem game vẫn được).</div>
 <div class="app" id="studio" hidden>
@@ -211,6 +230,7 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
   <nav class="nav" role="tablist" aria-label="Các màn hình" aria-orientation="vertical">
     <button class="navbtn" role="tab" id="tab-studio" data-tab="studio" aria-controls="view-studio" aria-selected="false"><span class="ni" aria-hidden="true">🎬</span><span class="nl">Xưởng phim</span><span class="nb" id="badge-studio" hidden></span></button>
     <button class="navbtn" role="tab" id="tab-agent" data-tab="agent" aria-controls="view-agent" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">🤖</span><span class="nl">Agent tự động</span><span class="nb" id="badge-agent" hidden></span></button>
+    <button class="navbtn" role="tab" id="tab-pipeline" data-tab="pipeline" aria-controls="view-pipeline" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">🧪</span><span class="nl">Chạy thử A→Z</span><span class="nb" id="badge-pipeline" hidden></span></button>
     <button class="navbtn" role="tab" id="tab-videos" data-tab="videos" aria-controls="view-videos" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">🎞</span><span class="nl">Video &amp; xuất</span><span class="nb" id="badge-videos" hidden></span></button>
     <button class="navbtn" role="tab" id="tab-tiktok" data-tab="tiktok" aria-controls="view-tiktok" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">📤</span><span class="nl">Đăng TikTok</span><span class="nb" id="badge-tiktok" hidden></span></button>
     <button class="navbtn" role="tab" id="tab-metrics" data-tab="metrics" aria-controls="view-metrics" aria-selected="false"><span class="ni" aria-hidden="true">📈</span><span class="nl">Số liệu kênh</span><span class="nb" id="badge-metrics" hidden></span></button>
@@ -304,7 +324,7 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
         <label class="divpick">Mỗi ngày <select id="ag-per"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option></select></label>
         <label class="divpick">lúc <input type="time" id="ag-at" class="agtime" aria-label="Giờ agent chạy mỗi ngày"></label></div>
       <div id="ag-plan"></div>
-      <div class="row"><button id="ag-run" class="btn primary" type="button">▶ Làm video ngay</button><button id="ag-propose" class="btn" type="button">💡 Chỉ đề xuất ý tưởng</button></div>
+      <div class="row"><button id="ag-run" class="btn primary" type="button">▶ Làm video ngay</button><button id="ag-propose" class="btn" type="button">💡 Chỉ đề xuất ý tưởng</button><button id="ag-pipe" class="btn" type="button">🧪 Chạy thử trọn quy trình</button></div>
       <p class="note" id="ag-note" role="status" aria-live="polite"></p>
       <p class="muted" id="ag-spent" style="font-size:14px"></p>
     </div>
@@ -426,6 +446,43 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
         <span id="tt-boot-row"><label class="tog"><input type="checkbox" id="tt-boot"> Tự chạy ngầm khi bật Windows (để không lỡ giờ vàng)</label></span>
         <label class="tog"><input type="checkbox" id="tt-show"> Hiện cửa sổ Chrome khi đăng (mặc định chạy khuất)</label>
         <label class="divpick">Lệch giờ ngẫu nhiên <select id="tt-jit"><option value="0">0 phút</option><option value="5">±5 phút</option><option value="8">±8 phút</option><option value="15">±15 phút</option></select></label>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="view-pipeline" role="tabpanel" aria-labelledby="tab-pipeline" data-view="pipeline" data-local hidden>
+  <header class="pagehead"><div><h1>🧪 Chạy thử trọn quy trình</h1><p class="lede">Một nút chạy hết các bước cho 1 video: tìm ý tưởng → ChatGPT lập prompt kịch bản → ChatGPT viết kịch bản → đạo diễn duyệt → dựng game &amp; xuất MP4 → đăng TikTok. Theo dõi từng bước và nhật ký trực tiếp để biết lỗi nằm ở đâu.</p></div></header>
+  <div class="plgrid">
+    <div class="col">
+      <div class="card">
+        <h2>⚙️ Tuỳ chọn lượt chạy</h2>
+        <fieldset class="aimode"><legend>Ý tưởng</legend>
+          <label class="tog"><input type="radio" name="pl-src" value="agent" checked> 🤖 Agent tự tìm (Claude tra xu hướng, chọn ý tưởng điểm cao nhất)</label>
+          <label class="tog"><input type="radio" name="pl-src" value="mine"> ✍️ Dùng ý tưởng của tôi (bỏ qua bước tìm)</label>
+        </fieldset>
+        <div id="pl-idea-box" hidden><textarea id="pl-idea" placeholder="vd: 100 người tiết kiệm vs 100 người tiêu hoang, 1 năm sau ai giàu hơn?" aria-label="Ý tưởng để chạy thử"></textarea></div>
+        <div class="row"><label class="divpick">Giọng video <select id="pl-voice"><option value="vieneu">🎙 VieNeu (bản đăng thật)</option><option value="tam">⚡ Giọng tạm (nhanh hơn, để thử)</option></select></label></div>
+        <div class="row"><label class="divpick">Bước cuối <select id="pl-post"><option value="real">📤 Đăng thật lên TikTok ngay</option><option value="dry">🧪 Mở TikTok, điền hết nhưng KHÔNG bấm Đăng</option><option value="none">⏹ Không đăng (dừng sau khi xuất video)</option></select></label></div>
+        <div class="row"><button id="pl-go" class="btn primary big" type="button">▶ Chạy từ đầu đến cuối</button><button id="pl-stop" class="btn" type="button" hidden>⏹ Dừng</button></div>
+        <p class="note" id="pl-note" role="status" aria-live="polite"></p>
+        <p class="muted" style="font-size:13px">Cần trước: API key Claude (🤖 Agent → 🧠 Bộ não), đăng nhập ChatGPT (⚙️ Cài đặt → 💬 ChatGPT) và TikTok (📤 Đăng TikTok). Một lượt mất khoảng 10–30 phút, phần lâu nhất là quay video.</p>
+      </div>
+      <div class="card">
+        <h2>🧭 Các bước</h2>
+        <div id="pl-sum" role="status" aria-live="polite"></div>
+        <ol id="pl-steps" class="plsteps"></ol>
+      </div>
+    </div>
+    <div class="card plterm">
+      <div class="cardhead"><h2>📜 Nhật ký trực tiếp</h2><span id="pl-count" class="muted" style="margin:0"></span></div>
+      <div class="row" style="margin-top:0">
+        <label class="divpick">Hiện <select id="pl-scope"><option value="run">Từ lượt chạy thử</option><option value="all">Gần đây (mọi việc)</option></select></label>
+        <label class="tog"><input type="checkbox" id="pl-follow" checked> Tự cuộn</label>
+        <label class="tog"><input type="checkbox" id="pl-errs"> Chỉ lỗi / cảnh báo</label>
+        <input id="pl-find" type="search" class="plfind" placeholder="Tìm trong nhật ký…" aria-label="Tìm trong nhật ký">
+      </div>
+      <div id="pl-log" class="plog" role="log" aria-live="off" tabindex="0"></div>
+      <div class="row"><button id="pl-copy" class="btn sm" type="button">📋 Chép nhật ký</button><button id="pl-dl" class="btn sm" type="button">⬇ Tải .txt</button><button id="pl-clear" class="btn sm" type="button">🧹 Xoá màn hình</button><a class="btn sm linkbtn" href="/web/nhat-ky.html" target="_blank" rel="noopener">↗ Trang nhật ký đầy đủ</a></div>
     </div>
   </div>
 </section>
