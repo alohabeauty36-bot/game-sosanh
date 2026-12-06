@@ -372,52 +372,99 @@ def make_brief(d, it):
     if len(brief) < 80: raise AgentError('ChatGPT trả về prompt kịch bản quá ngắn.')
     return brief[:6000]
 
-def write_story(d, it):
+def write_story(d, it, stage=None):
+    """→ (story, bảng phân cảnh, chi phí). stage(key, state, msg): báo tiến độ từng bước cho màn hình 🧪 Chạy thử."""
+    S = stage or (lambda *a: None)
+    brain = 'ChatGPT' if d['script_brain'] == 'chatgpt' else 'Claude'
     idea = it['idea'] if isinstance(it, dict) else str(it)
     if d['script_brain'] == 'chatgpt' and d.get('brief') and isinstance(it, dict):
-        step('📝 ChatGPT lập prompt kịch bản chi tiết…')
+        step('📝 ChatGPT lập prompt kịch bản chi tiết…'); S('brief', 'run', 'ChatGPT đang lập prompt kịch bản…')
         try:
-            idea = f"{it['idea']}\n\nPROMPT KỊCH BẢN CHI TIẾT (biên kịch đã lập — bám theo, chỉ sửa khi trái với cấu trúc JSON / giá trị cho phép):\n{make_brief(d, it)}"
-        except Exception as ex: say(f'  ⚠️ Bước lập prompt kịch bản lỗi ({ex}) — viết thẳng từ ý tưởng.')
+            brief = make_brief(d, it)
+            idea = f"{it['idea']}\n\nPROMPT KỊCH BẢN CHI TIẾT (biên kịch đã lập — bám theo, chỉ sửa khi trái với cấu trúc JSON / giá trị cho phép):\n{brief}"
+            say('  📝 Prompt kịch bản ChatGPT lập:\n' + '\n'.join('     │ ' + l for l in brief.splitlines()[:40]))
+            S('brief', 'ok', f'{len(brief):,} ký tự — {brief[:160]}…'.replace(',', '.'))
+        except Exception as ex:
+            say(f'  ⚠️ Bước lập prompt kịch bản lỗi ({ex}) — viết thẳng từ ý tưởng.'); S('brief', 'warn', f'Lỗi: {ex} — viết thẳng từ ý tưởng')
+    else: S('brief', 'skip', 'Đang tắt' if d['script_brain'] == 'chatgpt' else 'Chỉ dùng khi viết kịch bản bằng ChatGPT')
+    S('write', 'run', f'{brain} đang viết kịch bản JSON…')
     usd = 0; story = None
     for attempt in range(2):
         req = H['node']('external' if d['script_brain'] == 'chatgpt' else 'write', {'idea': idea, 'recent': recent_stories(5), 'bible': d['bible'], 'lessons': d['lessons']})
         story, c = _story_call(d, req, 'Viết kịch bản'); usd += c
         chk = H['node']('check', {'story': story})
         if chk.get('ok'): break
-        step(f'Kịch bản lỗi ({chk.get("error")}) — viết lại…'); story = None
-    if not story: raise AgentError(('ChatGPT' if d['script_brain'] == 'chatgpt' else 'Claude') + ' viết kịch bản lỗi 2 lần liền.')
+        step(f'Kịch bản lỗi ({chk.get("error")}) — viết lại…'); S('write', 'run', f'Kịch bản lỗi ({chk.get("error")}) — nhờ {brain} viết lại…'); story = None
+    if not story: S('write', 'error', f'{brain} viết kịch bản lỗi 2 lần liền.'); raise AgentError(f'{brain} viết kịch bản lỗi 2 lần liền.')
+    S('write', 'ok', f'«{story.get("title", "")}» · {len(story.get("scenes") or [])} cảnh · engine đọc được')
     if d['review']:
-        step('🎬 Đạo diễn duyệt & nâng cấp kịch bản…')
+        step('🎬 Đạo diễn duyệt & nâng cấp kịch bản…'); S('review', 'run', f'{brain} đang duyệt & nâng cấp…')
         try:
             better, c = _story_call(d, H['node']('external_review' if d['script_brain'] == 'chatgpt' else 'review', {'story': story, 'bible': d['bible']}), 'Đạo diễn duyệt'); usd += c
-            if H['node']('check', {'story': better}).get('ok'): story = better
-            else: say('  ⚠️ Bản duyệt bị lỗi — giữ bản viết đầu.')
-        except AgentError as ex: say(f'  ⚠️ Bước đạo diễn duyệt lỗi ({ex}) — giữ bản viết đầu.')
+            if H['node']('check', {'story': better}).get('ok'):
+                story = better; rv = better.get('review') or {}
+                S('review', 'ok', ('Điểm sau khi sửa: ' + ', '.join(f'{k} {v}' for k, v in rv.items())) if isinstance(rv, dict) and rv else 'Đã nâng cấp')
+            else: say('  ⚠️ Bản duyệt bị lỗi — giữ bản viết đầu.'); S('review', 'warn', 'Bản duyệt lỗi — giữ bản viết đầu')
+        except AgentError as ex: say(f'  ⚠️ Bước đạo diễn duyệt lỗi ({ex}) — giữ bản viết đầu.'); S('review', 'warn', f'Lỗi: {ex} — giữ bản viết đầu')
+    else: S('review', 'skip', 'Đang tắt')
     return story, H['node']('check', {'story': story}).get('storyboard', ''), usd
 
 # ---------------------------------------------------------------- điều phối
 def new_id(text): return hashlib.sha1(f'{text}{time.time()}'.encode()).hexdigest()[:10]
 
-def make_video(d, it):
-    """Viết kịch bản cho mục `it` (trong d['ideas']) rồi đưa vào hàng đợi xuất video. Cập nhật sổ ý tưởng."""
+def make_video(d, it, stage=None, **enq):
+    """Viết kịch bản cho mục `it` (trong d['ideas']) rồi đưa vào hàng đợi xuất video. Cập nhật sổ ý tưởng.
+    enq: tuỳ chọn thêm cho việc xuất (kind='tam', ref={} nhận mục hàng đợi, tiktok=…) — dùng bởi 🧪 Chạy thử."""
     iid = it['id']
     def setf(**kw): update(lambda dd: next((x.update(kw) for x in dd['ideas'] if x['id'] == iid), None))
     setf(state='writing', error=None)
     step(f'✍️ Viết kịch bản bằng {"ChatGPT" if d["script_brain"] == "chatgpt" else "Claude"}: {it.get("title") or it["idea"][:60]}')
     try:
-        story, board, usd = write_story(d, it)
+        story, board, usd = write_story(d, it, stage)
         voice = d['voice'] if d['voice'] in H['voices']() else H['default_voice']()
         story['voice'] = voice
         if not (isinstance(story.get('map'), dict) and story['map'].get('seed')): story['map'] = {'seed': int.from_bytes(os.urandom(4), 'big') or 1}   # bản đồ riêng (như trang web)
         story['agent'] = {'idea': it['idea'], 'at': time.strftime('%Y-%m-%d %H:%M'), 'score': it.get('score')}
         sid = H['save_story'](story)
-        name = H['enqueue'](sid, story, voice, board, iid, d['auto_post'])
+        name = H['enqueue'](sid, story, voice, board, iid, enq.pop('tiktok', d['auto_post']), **enq)
         setf(state='queued', story=sid, title=str(story.get('title') or it.get('title') or '')[:80], video=name, cost=round(it.get('cost', 0) + usd, 4))
         say(f'  🎬 Đã đưa vào hàng đợi xuất video: {name} (kịch bản ~${usd:.3f})')
         return True
     except Exception as ex:
-        setf(state='error', error=str(ex)[:300]); say(f'  ❌ Agent: {ex}'); return False
+        setf(state='error', error=str(ex)[:300]); say(f'  ❌ Agent: {ex}')
+        if stage: raise
+        return False
+
+def pipeline(stage, idea=None, cancel=lambda: False, **enq):
+    """🧪 Chạy thử trọn quy trình cho MỘT video: tìm ý tưởng (hoặc dùng ý tưởng bạn nhập) → lập prompt → viết → duyệt
+    → lưu kịch bản + đưa vào hàng đợi xuất. Báo từng bước qua stage(key, state, msg). Trả về mục ý tưởng trong sổ."""
+    with LOCK:
+        if STATE['state'] == 'running': raise AgentError('Agent đang chạy một lượt khác — đợi xong rồi thử lại.')
+        STATE.update(state='running', msg='🧪 Chạy thử trọn quy trình…', started=time.time())
+    try:
+        d = load(); check_can_run(d); now = time.time()
+        if idea:
+            it = {'idea': idea.strip()[:400], 'title': '', 'genre': '', 'score': None, 'id': new_id(idea), 'at': now, 'state': 'proposed', 'source': 'chạy thử'}
+            update(lambda dd: dd['ideas'].append(dict(it))); stage('idea', 'skip', 'Dùng ý tưởng bạn nhập: ' + it['idea'][:160])
+        else:
+            stage('idea', 'run', f'{"ChatGPT" if d["idea_brain"] == "chatgpt" else "Claude"} đang tìm ý tưởng{" (tra xu hướng trên mạng)" if d["research"] else ""}…')
+            cands, dups, again, trends, usd = find_ideas(d, 1)
+            rows = [dict(c, id=new_id(c['idea']), at=now, state='proposed') for c in cands] + [dict(c, id=new_id(c['idea']), at=now, state='dup') for c in dups]
+            def add(dd):
+                dd['ideas'].extend(rows)
+                pool = [x for x in dd['ideas'] if x.get('state') == 'proposed' and now - (x.get('at') or 0) < 21 * 86400]
+                ch = pick(pool, 1)
+                for x in ch: x['state'] = 'queued_pending'
+                return ch
+            chosen = update(add)
+            if not chosen: raise AgentError('Không còn ý tưởng nào mới sau khi lọc trùng.')
+            it = chosen[0]
+            stage('idea', 'ok', f'«{it.get("title") or it["idea"][:50]}» 🔥 {it.get("score")}/10 · {it.get("genre") or ""} — {it["idea"][:200]}'
+                  + (f' · {len(cands)} ý tưởng mới, loại {len(dups)} trùng' if cands or dups else '') + (f' · ~${usd:.3f}' if usd else ''))
+        if cancel(): raise AgentError('Đã dừng theo yêu cầu.')
+        make_video(load(), it, stage, **enq)
+        return next((x for x in load()['ideas'] if x['id'] == it['id']), it)
+    finally: STATE.update(state='idle', msg='', started=None)
 
 def run(n=None, propose_only=False, reason='hẹn giờ'):
     """Một lượt agent. Gọi trong luồng riêng; trả về số video đã đưa vào hàng đợi."""

@@ -1,0 +1,108 @@
+// Màn hình "🧪 Chạy thử trọn quy trình": 1 nút chạy từ ý tưởng tới TikTok + các bước + nhật ký trực tiếp.
+// Máy chủ: GET /api/pipeline, POST /api/pipeline {idea?, voice, post} | pipeline-stop; nhật ký: GET /api/log?since=…
+import { local } from './ai.js';
+import { setBadge, onTab, currentTab } from './tabs.js';
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const errText = e => e?.message || e?.code || 'lỗi';
+const post = (path, body = {}) => local.call(path, { method: 'POST', body: JSON.stringify(body) });
+const ICON = { wait: '○', run: '⏳', ok: '✅', warn: '⚠️', error: '❌', skip: '⏭', cancel: '–' };
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+let view = null, timer = null, logSeq = null, logBoot = null, logTimer = null, lines = [];
+const note = (m, kind = '') => { const n = $('pl-note'); n.textContent = m; n.dataset.kind = kind; };
+
+async function refresh() {
+  clearTimeout(timer);
+  try { view = await local.call('pipeline'); render(); } catch (e) { }
+  timer = setTimeout(refresh, view?.state === 'running' ? 1500 : 6000);
+}
+
+function render() {
+  const v = view, running = v.state === 'running';
+  $('pl-go').disabled = running; $('pl-stop').hidden = !running;
+  for (const id of ['pl-idea', 'pl-voice', 'pl-post']) $(id).disabled = running;
+  document.querySelectorAll('[name=pl-src]').forEach(r => r.disabled = running);
+  setBadge('pipeline', running ? '⏳' : v.state === 'error' ? '!' : v.state === 'done' ? '✓' : '', running ? 'busy' : v.state === 'done' ? 'on' : '');
+  // tổng kết
+  const sum = $('pl-sum'); sum.textContent = '';
+  if (v.state && v.state !== 'idle' && v.started) {
+    const secs = (v.ended || v.now) - v.started;
+    sum.append(el('b', null, running ? `⏳ Đang chạy… ${mmss(secs)}` : v.state === 'done' ? `✅ Xong trọn quy trình sau ${mmss(secs)}` : `❌ Dừng sau ${mmss(secs)}`));
+    if (v.title) sum.append(document.createTextNode(' · ' + v.title));
+    if (v.error) { const e = el('p', 'note', '❌ ' + v.error); e.dataset.kind = 'err'; sum.append(e); }
+    const links = el('div', 'row');
+    if (v.video) { const a = el('a', 'btn sm linkbtn', '▶ Xem video'); a.href = '/out/' + encodeURIComponent(v.video); a.target = '_blank'; a.rel = 'noopener'; links.append(a); }
+    if (v.shot) { const a = el('a', 'btn sm linkbtn', '🖼 Ảnh chụp TikTok'); a.href = v.shot; a.target = '_blank'; a.rel = 'noopener'; links.append(a); }
+    if (links.childElementCount) sum.append(links);
+  } else sum.append(el('p', 'muted', 'Chưa chạy lần nào. Chọn tuỳ chọn rồi bấm ▶ Chạy từ đầu đến cuối.'));
+  // các bước
+  const ol = $('pl-steps'); ol.textContent = '';
+  for (const s of v.stages || []) {
+    const li = el('li', 'plstep'); li.dataset.state = s.state;
+    const t = s.state === 'run' && s.t0 ? mmss(v.now - s.t0) : s.secs != null ? mmss(s.secs) : '';
+    const h = el('div', 'plh'); h.append(el('span', 'pli', ICON[s.state] || '○'), el('b', null, s.label), el('span', 'plt', t));
+    li.append(h); if (s.msg) li.append(el('p', 'plm', s.msg));
+    ol.append(li);
+  }
+  if (!(v.stages || []).length) for (const [i, l] of ['💡 Tìm ý tưởng', '📝 Lập prompt kịch bản', '✍️ Viết kịch bản', '🎬 Đạo diễn duyệt', '🎞 Dựng game & xuất video', '📤 Đăng TikTok'].entries()) {
+    const li = el('li', 'plstep'); li.dataset.state = 'wait'; const h = el('div', 'plh'); h.append(el('span', 'pli', String(i + 1)), el('b', null, l)); li.append(h); ol.append(li);
+  }
+  if (running && $('pl-scope').value === 'run' && logSeq == null) startLog();
+}
+
+// ---------------------------------------------------------------- nhật ký trực tiếp
+function classify(t) { return /❌|lỗi|error|Traceback|Exception/i.test(t) ? 'e' : /⚠️|cảnh báo|warn/i.test(t) ? 'w' : /✅|xong/i.test(t) ? 'o' : /^\d\d:\d\d:\d\d 🧪|═══/.test(t) ? 'p' : ''; }
+function paint(append) {
+  const pre = $('pl-log'), only = $('pl-errs').checked, q = $('pl-find').value.trim().toLowerCase();
+  const show = lines.filter(t => (!only || /e|w/.test(classify(t))) && (!q || t.toLowerCase().includes(q)));
+  const atEnd = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+  if (!append) pre.textContent = '';
+  const frag = document.createDocumentFragment();
+  for (const t of append ? append.filter(t => (!only || /e|w/.test(classify(t))) && (!q || t.toLowerCase().includes(q))) : show) { const d = el('div', null, t); const c = classify(t); if (c) d.dataset.k = c; frag.append(d); }
+  pre.append(frag);
+  while (pre.childElementCount > 4000) pre.firstChild.remove();
+  if ($('pl-follow').checked && (atEnd || !append)) pre.scrollTop = pre.scrollHeight;
+  $('pl-count').textContent = `${lines.length.toLocaleString('vi-VN')} dòng`;
+}
+async function pollLog() {
+  clearTimeout(logTimer);
+  try {
+    const fromRun = $('pl-scope').value === 'run' && view?.log_from != null;
+    const url = logSeq != null ? `log?n=3000&since=${logSeq}` : fromRun ? `log?n=3000&since=${view.log_from}` : 'log?n=800';
+    const r = await local.call(url);
+    if (logBoot && r.boot !== logBoot) { lines = []; logSeq = null; $('pl-log').textContent = ''; }   // phần mềm vừa khởi động lại
+    logBoot = r.boot; logSeq = r.seq;
+    if (r.lines.length) { lines.push(...r.lines); if (lines.length > 6000) lines.splice(0, lines.length - 6000); paint(r.lines); }
+    else if (!lines.length) $('pl-count').textContent = '0 dòng';
+  } catch (e) { }
+  logTimer = setTimeout(pollLog, currentTab() === 'pipeline' ? (view?.state === 'running' ? 1000 : 2500) : 8000);
+}
+function startLog() { lines = []; logSeq = null; $('pl-log').textContent = ''; pollLog(); }
+
+export function setupPipeline() {
+  const src = () => document.querySelector('[name=pl-src]:checked')?.value;
+  document.querySelectorAll('[name=pl-src]').forEach(r => r.onchange = () => { $('pl-idea-box').hidden = src() !== 'mine'; });
+  $('pl-go').onclick = async () => {
+    const idea = src() === 'mine' ? $('pl-idea').value.trim() : '';
+    if (src() === 'mine' && idea.length < 8) { note('Nhập ý tưởng (ít nhất vài chữ) hoặc chọn "Agent tự tìm".', 'err'); return; }
+    const mode = $('pl-post').value;
+    const what = { real: 'ĐĂNG THẬT lên TikTok ngay khi xuất xong (không chờ giờ vàng)', dry: 'mở TikTok Studio, tải video + điền chú thích nhưng KHÔNG bấm Đăng', none: 'dừng sau khi xuất video (không đăng)' }[mode];
+    if (!confirm(`Chạy thử trọn quy trình cho 1 video:\n• ${idea ? 'Dùng ý tưởng bạn nhập' : 'Agent tự tìm ý tưởng'}\n• ChatGPT lập prompt, viết & duyệt kịch bản (máy tự mở Chrome)\n• Dựng game & xuất MP4 (${$('pl-voice').value === 'tam' ? 'giọng tạm — nhanh' : 'giọng VieNeu'})\n• Cuối cùng: ${what}.\n\nBắt đầu?`)) return;
+    try {
+      await post('pipeline', { idea, voice: $('pl-voice').value, post: mode });
+      note('🧪 Bắt đầu — theo dõi từng bước và nhật ký bên cạnh.', 'ok');
+      $('pl-scope').value = 'run'; logSeq = null; lines = []; $('pl-log').textContent = '';
+      setTimeout(() => { refresh().then(() => startLog()); }, 400);
+    } catch (e) { note('❌ ' + errText(e), 'err'); }
+  };
+  $('pl-stop').onclick = async () => { if (!confirm('Dừng lượt chạy thử? Bước đang chạy (vd ChatGPT đang viết, đang quay video) sẽ làm nốt rồi mới dừng.')) return; try { await post('pipeline-stop'); note('⏹ Sẽ dừng sau bước đang chạy.', ''); } catch (e) { note('❌ ' + errText(e), 'err'); } };
+  $('pl-scope').onchange = startLog;
+  $('pl-errs').onchange = () => paint(); $('pl-find').oninput = () => paint();
+  $('pl-copy').onclick = async () => { try { await navigator.clipboard.writeText(lines.join('\n')); note('📋 Đã chép nhật ký — dán vào chat để Claude xem lỗi.', 'ok'); } catch (e) { note('Không chép được.', 'err'); } };
+  $('pl-dl').onclick = () => { const a = el('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain' })); a.download = `nhat-ky-chay-thu-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  $('pl-clear').onclick = () => { lines = []; $('pl-log').textContent = ''; $('pl-count').textContent = '0 dòng'; };
+  onTab(t => { if (t === 'pipeline') { refresh(); pollLog(); } });
+  refresh().then(() => startLog());
+}

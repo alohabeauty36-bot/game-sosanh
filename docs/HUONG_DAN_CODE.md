@@ -164,6 +164,11 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 - API: `setupTabs()`, `showTab(name)`, `showSub(group, key)`, `revealLocal()`, `setBadge(name, text, kind)` (số/chấm trên thanh bên: `agent` ⏳/BẬT/!, `tiktok` số video chờ, `videos` ⏳ đang xuất, `settings` ! chưa kết nối AI), `setSubCount(group, key, n)`. Màn hình và tab con đang mở được nhớ trong `localStorage` (`gss.tab`, `gss.sub.<nhóm>`).
 - Kịch bản / Bảng phân cảnh là nút chuyển `#sb-seg` (`#sb-off` / `#sb-toggle`). Thanh xuất video `.exportbar` dính đáy thẻ khi cuộn.
 
+### 🧪 Chạy thử trọn quy trình (`src/pipelineui.js`, `gss.py` → `pipeline_run`, `agent.pipeline`)
+- `agent.pipeline(stage, idea, cancel, **enq)`: tìm 1 ý tưởng (hoặc dùng `idea`) → `make_video(d, it, stage, kind=…, ref=…, tiktok=False)`; `write_story(d, it, stage)` gọi `stage(key, state, msg)` cho `brief` / `write` / `review` (state: run, ok, warn, error, skip).
+- `gss.pipeline_run(opts)` (luồng riêng): `PIPE = {state, started, log_from (LOG_SEQ lúc bắt đầu), stages[{key,label,state,msg,t0,secs}], video, shot, error}`; chờ việc xuất video bằng `item['evt']` (worker đặt `item['res']` rồi `evt.set()`), cập nhật lời nhắn theo `CUR['step']`; rồi `tt_add` + `tt_post(dry=…)` (nay trả về mục lịch sử). Lỗi → tô đỏ bước đang chạy, các bước sau = `cancel`. API: GET `pipeline`, POST `pipeline {idea?, voice: vieneu|tam, post: real|dry|none}`, `pipeline-stop` (cờ `PIPE_STOP`, kiểm tra giữa các bước).
+- Giao diện: màn hình `pipeline` (thanh bên 🧪 Chạy thử A→Z, `data-local`); nhật ký trực tiếp đọc `/api/log?since=<seq>` mỗi giây khi đang chạy (từ `log_from` nếu chọn "Từ lượt chạy thử"), tô màu lỗi/cảnh báo/xong.
+
 ### `src/main.js` — khởi động trang
 - `bootCapture()`: nạp kịch bản (`toan-ly`, `gioi-kho`, `example` hoặc `stories/<id>.json`) + `timing/<id>.json`, mở `window.renderFrame`, `window.sfx`, `window.lines` cho tools/.
 - `bootStudio()`: giao diện xưởng phim — danh sách kịch bản (mẫu + đã lưu), phát/tua, giọng đọc trực tiếp, quay video (`MediaRecorder`), viết kịch bản, mô phỏng, hàng loạt, bình luận, số liệu kênh và bài học, đổi hook, bản tiếng Anh. Trong Claude dùng `claude.use('sample'|'tts'|'db'|'downloads')`; ngoài Claude dùng các bản thay thế trong `src/ai.js`.
