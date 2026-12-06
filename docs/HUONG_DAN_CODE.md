@@ -158,6 +158,12 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 - `local.call()`: gọi API nội bộ của `tools/gss.py` (header `X-GSS: 1`).
 - `MODELS`: danh sách model trong ô chọn — sửa ở đây khi có model mới.
 
+### `src/tabs.js` — điều hướng dạng tab (giao diện kiểu phần mềm thương mại)
+- `web/index.html`: thanh bên `.side` (logo, `.nav` các màn hình, chân có `#ai-badge` + `#pc-badge`) + `.content` chứa các `<section class="view" data-view=…>`: `studio` (🎬 Xưởng phim: thẻ ✍️ Tạo kịch bản + thẻ 🎬 Kịch bản + màn hình game), `agent`, `videos`, `tiktok` (3 màn hình này mang `data-local`, chỉ hiện khi chạy bằng CHAY_GAME — `revealLocal()` trong `setupMachine`), `metrics`, `settings`. Dưới 860px thanh bên thành thanh tab ngang.
+- Tab con: trong thẻ `.tabhost`, `<div class="subtabs" data-group=G>` có nút `[data-sub=K]` ↔ `.pane[data-pane=K]`. Pane có thuộc tính `hidden` (vd `#cg-set`, `#live-box`) thì nút tab con tự ẩn (MutationObserver — chỉ gán `hidden` khi khác giá trị để không lặp vô tận). Nhóm: `create`, `agent`, `videos`, `tiktok`, `set`.
+- API: `setupTabs()`, `showTab(name)`, `showSub(group, key)`, `revealLocal()`, `setBadge(name, text, kind)` (số/chấm trên thanh bên: `agent` ⏳/BẬT/!, `tiktok` số video chờ, `videos` ⏳ đang xuất, `settings` ! chưa kết nối AI), `setSubCount(group, key, n)`. Màn hình và tab con đang mở được nhớ trong `localStorage` (`gss.tab`, `gss.sub.<nhóm>`).
+- Kịch bản / Bảng phân cảnh là nút chuyển `#sb-seg` (`#sb-off` / `#sb-toggle`). Thanh xuất video `.exportbar` dính đáy thẻ khi cuộn.
+
 ### `src/main.js` — khởi động trang
 - `bootCapture()`: nạp kịch bản (`toan-ly`, `gioi-kho`, `example` hoặc `stories/<id>.json`) + `timing/<id>.json`, mở `window.renderFrame`, `window.sfx`, `window.lines` cho tools/.
 - `bootStudio()`: giao diện xưởng phim — danh sách kịch bản (mẫu + đã lưu), phát/tua, giọng đọc trực tiếp, quay video (`MediaRecorder`), viết kịch bản, mô phỏng, hàng loạt, bình luận, số liệu kênh và bài học, đổi hook, bản tiếng Anh. Trong Claude dùng `claude.use('sample'|'tts'|'db'|'downloads')`; ngoài Claude dùng các bản thay thế trong `src/ai.js`.
