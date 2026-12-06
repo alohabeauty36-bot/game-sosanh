@@ -9,7 +9,8 @@ Bấm đúp CHAY_GAME.bat (Windows) / CHAY_GAME.command (Mac) → file này:
      ghép bản YouTube, mở thư mục video, cập nhật, cài lại, tắt phần mềm) đều bấm trên trang (xem /api/... ở dưới).
 
 Từ lần thứ 2 trên Windows, phần mềm chạy ngầm (không hiện cửa sổ đen); nhật ký ở .runtime/nhat-ky.txt và
-xem được trên trang /web/nhat-ky.html (🖥 Máy của bạn → 📜 Xem nhật ký). Tự tắt sau 20 phút không mở trang (nếu không có video đang xuất).
+xem được trên trang /web/nhat-ky.html (🖥 Máy của bạn → 📜 Xem nhật ký). Tự tắt sau 20 phút không mở trang (nếu không có video đang xuất
+và không bật 📤 tự động đăng TikTok — khi bật, phần mềm chạy ngầm chờ tới giờ vàng rồi đăng video đầu hàng chờ, xem tools/lich_dang.py).
 
 Lệnh cho người rành máy tính (không bắt buộc):
     python tools/gss.py              # = app: như trên
@@ -379,6 +380,11 @@ def worker():
             for p in outs:   # bảng phân cảnh (trang web gửi kèm) nằm cạnh video
                 if it.get('storyboard'): open(os.path.splitext(p)[0] + ' - phan canh.md', 'w', encoding='utf-8').write(it['storyboard'])
             res.update(state='done', outs=[os.path.basename(p) for p in outs])
+            if it['kind'] == 'vieneu':   # video giọng VieNeu = bản xuất bản → tự vào hàng chờ đăng TikTok (nếu bật)
+                try:
+                    if tt_load().get('auto_add'):
+                        for p in outs: tt_add(os.path.basename(p))
+                except Exception as ex: bad(f'Không thêm được vào hàng chờ TikTok: {ex}')
         except Exception as ex: res.update(state='error', error=str(ex)[:400]); bad(str(ex))
         res.update(ended=time.time(), secs=round(time.time() - CUR.get('started', time.time())))
         with QCOND: HIST.insert(0, res); del HIST[12:]; CUR.clear()
@@ -507,6 +513,197 @@ def restart():
     if not HIDDEN: say('\nPhần mềm đã chạy lại ở chế độ ngầm — có thể đóng cửa sổ này.')
     QUIT.set()
 
+# ---------------------------------------------------------------- tự động đăng TikTok theo giờ vàng
+# tools/lich_dang.py = lịch giờ vàng (thuần tính toán); tools/tiktok.py = mở Chrome (hồ sơ riêng .runtime/tiktok-chrome)
+# và đăng qua TikTok Studio. Dữ liệu: .runtime/dang-tiktok.json (cài đặt, hàng chờ, lịch sử, khung giờ đã đăng).
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import lich_dang
+import datetime as dt
+TT_FILE = os.path.join(RT, 'dang-tiktok.json')
+TT_SHOTS = os.path.join(RT, 'tiktok-anh')
+TT_LOCK = threading.RLock()                    # đọc/ghi dang-tiktok.json
+TT_BUSY = threading.Lock()                     # mỗi lúc chỉ một cửa sổ Chrome đăng TikTok (hồ sơ Chrome bị khoá khi mở)
+TT = {'state': 'idle', 'msg': '', 'video': None}
+STARTUP_VBS = os.path.join(os.environ.get('APPDATA', ''), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Game So Sanh - tu dang TikTok.vbs')
+
+def tt_load():
+    try: d = json.load(open(TT_FILE, encoding='utf-8'))
+    except Exception: d = {}
+    for k, v in lich_dang.DEFAULT_CFG.items(): d.setdefault(k, json.loads(json.dumps(v)))
+    d['slots'] = lich_dang.clean_slots(d.get('slots'))
+    for k in ('queue', 'history', 'done'): d.setdefault(k, [])
+    d.setdefault('account', {})
+    return d
+
+def tt_save(d):
+    with TT_LOCK:
+        os.makedirs(RT, exist_ok=True); d['done'] = d['done'][-300:]; d['history'] = d['history'][:80]
+        tmp = TT_FILE + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, TT_FILE)
+
+def tt_caption(video):
+    base = os.path.splitext(os.path.join(ROOT, 'out', video))[0]
+    title = re.sub(r'\s*(\(giong tam\)|\([^)]*\)|- hook \d+)\s*', ' ', os.path.splitext(video)[0]).strip()
+    try: txt = open(base + ' - caption.txt', encoding='utf-8').read()
+    except OSError: txt = ''
+    return lich_dang.tiktok_caption(txt, f'{title} — bạn chọn phe nào? 👇\n#gamesosanh #chibi #sosanh #xuhuong #fyp')
+
+def tt_add(video, caption=None, quiet=False):
+    """Thêm video trong out/ vào cuối hàng chờ đăng. Trả về mục mới (hoặc mục đã có)."""
+    if not video or os.path.basename(video) != video or not os.path.isfile(os.path.join(ROOT, 'out', video)): raise RuntimeError(f'Không có video "{video}" trong out/')
+    with TT_LOCK:
+        d = tt_load()
+        for it in d['queue']:
+            if it['video'] == video: return it
+        it = {'id': hashlib.sha1(f'{video}{time.time()}'.encode()).hexdigest()[:10], 'video': video,
+              'caption': (caption or tt_caption(video)).strip()[:2200], 'added': time.time(), 'tries': 0}
+        if any(h.get('video') == video and h.get('state') == 'done' for h in d['history']): it['posted_before'] = True
+        d['queue'].append(it); tt_save(d)
+    if not quiet: say(f'📤 Thêm vào hàng chờ đăng TikTok: {video}')
+    return it
+
+def tt_run(cmd, *args, timeout=1800):
+    """Chạy tools/tiktok.py, chép đầu ra vào nhật ký, dòng "» …" hiện lên trang; trả về JSON kết quả."""
+    os.makedirs(RT, exist_ok=True); res_path = os.path.join(RT, f'tiktok-ket-qua-{cmd}.json')
+    try: os.remove(res_path)
+    except OSError: pass
+    p = subprocess.Popen([VPY, os.path.join(ROOT, 'tools', 'tiktok.py'), cmd, '--result', res_path, *args], cwd=ROOT, env=env(),
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', creationflags=NO_WINDOW)
+    killer = threading.Timer(timeout, p.kill); killer.start()
+    for line in p.stdout:
+        line = line.rstrip()
+        if not line: continue
+        say('     ' + line)
+        if line.startswith('» '): TT['msg'] = line[2:]
+    p.wait(); killer.cancel()
+    try: return json.load(open(res_path, encoding='utf-8'))
+    except Exception: return {'ok': False, 'stage': 'before', 'msg': f'Trình đăng TikTok dừng bất thường (mã {p.returncode}) — xem 📜 nhật ký.'}
+
+def tt_account(res):
+    with TT_LOCK:
+        d = tt_load(); d['account'] = {'ok': bool(res.get('ok')), 'user': res.get('user') or (d['account'].get('user') if res.get('ok') else None),
+                                       'checked': time.time(), 'msg': res.get('msg')}
+        tt_save(d)
+
+def tt_login():
+    if not TT_BUSY.acquire(blocking=False): return
+    try:
+        TT.update(state='login', msg='Đang mở Chrome để đăng nhập TikTok…', video=None); say('\n🔑 Mở Chrome để đăng nhập TikTok…')
+        try: res = tt_run('login', timeout=1000)
+        except Exception as ex: res = {'ok': False, 'msg': f'Không chạy được trình đăng TikTok: {ex}'}
+        tt_account(res)
+    finally: TT.update(state='idle', msg=''); TT_BUSY.release()
+
+def tt_check():
+    if not TT_BUSY.acquire(blocking=False): return
+    try:
+        TT.update(state='check', msg='Kiểm tra đăng nhập TikTok…', video=None)
+        try: res = tt_run('check', timeout=120)
+        except Exception as ex: res = {'ok': False, 'msg': f'Không chạy được trình đăng TikTok: {ex}'}
+        tt_account(res)
+    finally: TT.update(state='idle', msg=''); TT_BUSY.release()
+
+def tt_post(item_id, dry=False, slot=None):
+    """Đăng (hoặc chạy thử) một mục trong hàng chờ. Gọi trong luồng riêng."""
+    if not TT_BUSY.acquire(blocking=False): return
+    try:
+        with TT_LOCK:
+            d = tt_load(); it = next((x for x in d['queue'] if x['id'] == item_id), None)
+        if not it: return
+        video = os.path.join(ROOT, 'out', it['video'])
+        os.makedirs(TT_SHOTS, exist_ok=True)
+        capf = os.path.join(RT, 'tiktok-chu-thich.txt'); open(capf, 'w', encoding='utf-8').write(it['caption'])
+        shot = os.path.join(TT_SHOTS, time.strftime('%Y%m%d-%H%M%S') + ('-chay-thu' if dry else '') + '.png')
+        TT.update(state='posting', video=it['video'], dry=dry, msg='Mở Chrome…')
+        say(f'\n{"🧪 Chạy thử đăng" if dry else "📤 Đăng TikTok"}: {it["video"]}')
+        res = tt_run('post', '--video', video, '--caption-file', capf, '--shot', shot, *(['--dry'] if dry else []), *(['--show'] if dry or d['show'] else []))
+        stage = res.get('stage')
+        state = 'dry' if dry and res.get('ok') else 'done' if res.get('ok') else 'login' if stage == 'login' else 'check' if stage == 'after' else 'error'
+        h = {'video': it['video'], 'caption': it['caption'], 'at': time.time(), 'state': state, 'msg': res.get('msg', ''), 'slot': slot,
+             'shot': ('/.runtime/tiktok-anh/' + os.path.basename(shot)) if os.path.exists(shot) else None}
+        with TT_LOCK:
+            d = tt_load(); q = d['queue']; cur = next((x for x in q if x['id'] == item_id), None)
+            if state in ('done', 'check') and cur: q.remove(cur)
+            if state == 'done': d['last_post'] = time.time()
+            if state == 'error' and cur and not dry:
+                cur['tries'] = cur.get('tries', 0) + 1
+                if cur['tries'] >= 3: q.remove(cur); h['msg'] += ' — đã thử 3 lần, bỏ khỏi hàng chờ (thêm lại nếu muốn).'
+            if state == 'login': d['account'] = {'ok': False, 'user': None, 'checked': time.time(), 'msg': res.get('msg')}
+            d['history'].insert(0, h); tt_save(d)
+        (ok if state in ('done', 'dry') else bad)(f'TikTok: {h["msg"]}')
+    finally: TT.update(state='idle', msg='', video=None); TT_BUSY.release()
+
+_AWAKE = [None]
+def keep_awake(on):
+    """Không cho máy ngủ khi đang bật tự động đăng (Windows: SetThreadExecutionState trong luồng lập lịch; Mac: caffeinate)."""
+    try:
+        if IS_WIN:
+            import ctypes
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (0x00000001 if on else 0))
+        elif IS_MAC:
+            if on and not _AWAKE[0]: _AWAKE[0] = subprocess.Popen(['caffeinate', '-i', '-w', str(os.getpid())])
+            if not on and _AWAKE[0]: _AWAKE[0].terminate(); _AWAKE[0] = None
+    except Exception as ex: say(f'  ⚠️ Không giữ máy thức được: {ex}')
+
+def tt_autostart(on):
+    """Windows: tạo/xoá lối tắt trong thư mục Startup để phần mềm tự chạy ngầm khi bật máy (không mở trình duyệt)."""
+    if not IS_WIN: raise RuntimeError('Tự bật cùng máy hiện chỉ làm được trên Windows.')
+    if not on:
+        try: os.remove(STARTUP_VBS)
+        except OSError: pass
+        return
+    pyw = os.path.join(VBIN, 'pythonw.exe')
+    q = lambda s: '""' + s + '""'
+    vbs = ('Set sh = CreateObject("WScript.Shell")\r\n'
+           f'sh.CurrentDirectory = "{ROOT}"\r\n'
+           'sh.Environment("Process")("PYTHONUTF8") = "1"\r\n'
+           f'sh.Run "{q(pyw)} {q(os.path.join(ROOT, "tools", "gss.py"))} app --nobrowser", 0, False\r\n')
+    os.makedirs(os.path.dirname(STARTUP_VBS), exist_ok=True)
+    with open(STARTUP_VBS, 'w', encoding='utf-16') as f: f.write(vbs)
+
+def tt_active():
+    with TT_LOCK: return bool(tt_load().get('enabled')) or TT_BUSY.locked()
+
+def tt_scheduler():
+    """Mỗi 20 giây: tới giờ vàng (trễ tối đa `grace` phút, vd máy vừa bật) và hàng chờ có video → đăng video đầu hàng."""
+    awake, warned = False, None
+    while not QUIT.wait(20):
+        try:
+            with TT_LOCK: d = tt_load()
+            want = bool(d['enabled'] and d['keep_awake'])
+            if want != awake: keep_awake(want); awake = want
+            if not d['enabled'] or TT_BUSY.locked(): continue
+            acc = d.get('account') or {}
+            if time.time() - (acc.get('checked') or 0) > 12 * 3600: tt_check(); continue
+            due = lich_dang.due_slot(d, dt.datetime.now(), set(d['done']))
+            if not due: continue
+            key = due[0]
+            if not d['queue']:
+                if warned != key: say(f'📭 Tới giờ vàng {key} nhưng hàng chờ đăng TikTok đang trống.'); warned = key
+                continue                                   # chưa đánh dấu: thêm video trong lúc còn hạn thì vẫn đăng
+            with TT_LOCK:
+                d = tt_load(); d['done'].append(key)
+                gap = time.time() - (d.get('last_post') or 0) < int(d['min_gap']) * 60
+                tt_save(d)
+            if gap: say(f'⏭ Bỏ giờ {key}: vừa đăng video khác chưa tới {d["min_gap"]} phút.'); continue
+            say(f'\n⏰ Giờ vàng {key} → đăng "{d["queue"][0]["video"]}"')
+            tt_post(d['queue'][0]['id'], slot=key)
+        except Exception as ex: bad(f'Lịch đăng TikTok lỗi: {ex}')
+    if awake: keep_awake(False)
+
+def tt_view():
+    with TT_LOCK: d = tt_load()
+    now = dt.datetime.now(); q = d['queue']
+    have = {v['name'] for v in list_videos()}
+    nxt = []
+    for i, (k, t) in enumerate(lich_dang.upcoming(d, now, set(d['done']), 8)):
+        nxt.append({'key': k, 'label': f'{lich_dang.DAYS[t.weekday()]} {t:%d/%m} lúc {t:%H:%M}', 'video': q[i]['video'] if i < len(q) else None})
+    return {k: d[k] for k in ('enabled', 'per_day', 'slots', 'jitter', 'grace', 'min_gap', 'keep_awake', 'show', 'auto_add', 'account')} | {
+        'queue': [dict(x, missing=x['video'] not in have) for x in q], 'history': d['history'][:20], 'next': nxt, 'state': dict(TT),
+        'defaults': lich_dang.DEFAULT_SLOTS, 'why': lich_dang.WHY, 'days': lich_dang.DAYS, 'win': IS_WIN,
+        'autostart': IS_WIN and os.path.exists(STARTUP_VBS), 'now': f'{lich_dang.DAYS[now.weekday()]} {now:%d/%m %H:%M}'}
+
 # ---------------------------------------------------------------- máy chủ nội bộ + API cho trang web
 def no_lone_surrogates(x):
     """Bỏ "nửa emoji" lẻ (\\ud83c…) trong dữ liệu trang web gửi lên: chúng không ghi được ra file UTF-8
@@ -633,12 +830,61 @@ def start_server(wait_port=None):
             os.makedirs(os.path.join(ROOT, 'out'), exist_ok=True); open_path(os.path.join(ROOT, 'out')); return self.send_json(200, {'ok': True})
         def post_update(self, body):
             if busy(): return self.send_json(409, {'error': 'Đang xuất video — đợi xong (hoặc xoá hàng đợi) rồi cập nhật.'})
+            if TT_BUSY.locked(): return self.send_json(409, {'error': 'Đang đăng TikTok — đợi xong rồi cập nhật.'})
             if UPDATE.get('state') == 'running': return self.send_json(409, {'error': 'Đang cập nhật'})
             threading.Thread(target=do_update, daemon=True, name='update').start()
             return self.send_json(200, {'ok': True})
         def post_quit(self, body):
             self.send_json(200, {'ok': True}); say('\n⏻ Trang web yêu cầu tắt phần mềm.')
             threading.Timer(.5, QUIT.set).start()
+
+        # ---- tự động đăng TikTok
+        def get_tiktok(self, q): return self.send_json(200, tt_view())
+        def post_tiktok_settings(self, body):
+            """{enabled?, per_day?, slots?, jitter?, keep_awake?, show?, auto_add?, autostart?, reset_slots?}"""
+            if 'autostart' in body: tt_autostart(bool(body['autostart']))
+            with TT_LOCK:
+                d = tt_load()
+                for k in ('enabled', 'keep_awake', 'show', 'auto_add'):
+                    if k in body: d[k] = bool(body[k])
+                if 'per_day' in body: d['per_day'] = max(1, min(3, int(body['per_day'] or 2)))
+                if 'jitter' in body: d['jitter'] = max(0, min(30, int(body['jitter'] or 0)))
+                if 'slots' in body: d['slots'] = lich_dang.clean_slots(body['slots'])
+                if body.get('reset_slots'): d['slots'] = lich_dang.clean_slots(lich_dang.DEFAULT_SLOTS)
+                was = tt_load().get('enabled'); tt_save(d)
+            if 'enabled' in body and bool(body['enabled']) != bool(was): say('📤 Tự động đăng TikTok: ' + ('BẬT' if d['enabled'] else 'TẮT'))
+            return self.send_json(200, tt_view())
+        def post_tiktok_add(self, body):
+            it = tt_add(str(body.get('video') or ''), body.get('caption'))
+            return self.send_json(200, {'ok': True, 'item': it, 'view': tt_view()})
+        def post_tiktok_queue(self, body):
+            """{id, action: remove|up|down|top|caption, caption?}"""
+            act, iid = body.get('action'), body.get('id')
+            with TT_LOCK:
+                d = tt_load(); q = d['queue']; i = next((n for n, x in enumerate(q) if x['id'] == iid), None)
+                if i is None: return self.send_json(404, {'error': 'Không còn video này trong hàng chờ'})
+                if TT.get('state') == 'posting' and TT.get('video') == q[i]['video'] and act in ('remove', 'caption'):
+                    return self.send_json(409, {'error': 'Video này đang được đăng'})
+                if act == 'remove': q.pop(i)
+                elif act == 'up' and i > 0: q[i - 1], q[i] = q[i], q[i - 1]
+                elif act == 'down' and i < len(q) - 1: q[i + 1], q[i] = q[i], q[i + 1]
+                elif act == 'top': q.insert(0, q.pop(i))
+                elif act == 'caption': q[i]['caption'] = str(body.get('caption') or '').strip()[:2200] or q[i]['caption']
+                tt_save(d)
+            return self.send_json(200, tt_view())
+        def post_tiktok_post(self, body):
+            """{id, dry?} → đăng ngay (hoặc chạy thử: điền hết nhưng không bấm Đăng)."""
+            if TT_BUSY.locked(): return self.send_json(409, {'error': 'Chrome đăng TikTok đang bận — đợi xong việc hiện tại.'})
+            threading.Thread(target=tt_post, args=(str(body.get('id')), bool(body.get('dry'))), daemon=True, name='tiktok').start()
+            return self.send_json(200, {'ok': True})
+        def post_tiktok_login(self, body):
+            if TT_BUSY.locked(): return self.send_json(409, {'error': 'Chrome đăng TikTok đang bận — đợi xong việc hiện tại.'})
+            threading.Thread(target=tt_login, daemon=True, name='tiktok').start()
+            return self.send_json(200, {'ok': True})
+        def post_tiktok_check(self, body):
+            if TT_BUSY.locked(): return self.send_json(409, {'error': 'Chrome đăng TikTok đang bận.'})
+            threading.Thread(target=tt_check, daemon=True, name='tiktok').start()
+            return self.send_json(200, {'ok': True})
 
     srv = None
     for attempt in range(40 if wait_port else 1):
@@ -652,6 +898,7 @@ def start_server(wait_port=None):
     threading.Thread(target=srv.serve_forever, daemon=True, name='http').start()
     SERVER[0] = srv; PORT = port; os.environ['GSS_PORT'] = str(port)
     threading.Thread(target=worker, daemon=True, name='worker').start()
+    threading.Thread(target=tt_scheduler, daemon=True, name='tiktok-lich').start()
     return port
 
 def find_running():
@@ -667,16 +914,20 @@ def find_running():
     return None
 
 IDLE_MIN = 20
-def app(restarting=False, port=None):
+def app(restarting=False, port=None, nobrowser=False):
     rotate_log()
     if not restarting:
         p = find_running()
-        if p: say(f'Phần mềm đang chạy sẵn — mở lại trình duyệt: http://localhost:{p}/web/'); webbrowser.open(f'http://localhost:{p}/web/'); return
+        if p:
+            say(f'Phần mềm đang chạy sẵn — http://localhost:{p}/web/')
+            if not nobrowser: webbrowser.open(f'http://localhost:{p}/web/')
+            return
     port = start_server(wait_port=port if restarting else None)
     say(f'\n▶▶ Phiên mới {time.strftime("%d/%m/%Y %H:%M")} — {"khởi động lại" if restarting else "bật phần mềm"}, cổng {port}, {"chạy ngầm" if HIDDEN else "có cửa sổ"}')
     threading.Thread(target=setup, daemon=True, name='setup').start()
     url = f'http://localhost:{port}/web/khoi-dong.html'
-    if not restarting: webbrowser.open(url)
+    if not restarting and not nobrowser: webbrowser.open(url)
+    if nobrowser: say('  (tự bật cùng máy để đăng TikTok theo lịch — không mở trình duyệt)')
     say('\n' + '═' * 60)
     say('  🎮 GAME SO SÁNH đang chạy — MỌI THAO TÁC LÀM TRÊN TRÌNH DUYỆT')
     say(f'  {url}')
@@ -686,7 +937,8 @@ def app(restarting=False, port=None):
     try:
         while not QUIT.wait(5):
             # chạy ngầm: tự tắt khi không mở trang lâu và không có việc
-            if HIDDEN and not busy() and SETUP.get('state') != 'running' and UPDATE.get('state') != 'running' and time.time() - LAST_SEEN[0] > IDLE_MIN * 60:
+            # (đang bật tự động đăng TikTok thì không tự tắt: phải chờ tới giờ vàng)
+            if HIDDEN and not busy() and SETUP.get('state') != 'running' and UPDATE.get('state') != 'running' and time.time() - LAST_SEEN[0] > IDLE_MIN * 60 and not tt_active():
                 say(f'Không mở trang trong {IDLE_MIN} phút — tự tắt.'); break
     except KeyboardInterrupt: pass
     QUIT.set()
@@ -818,7 +1070,7 @@ def main():
     ensure_venv()
     if cmd in ('app', 'hien', 'web'):
         port = int(args[args.index('--port') + 1]) if '--port' in args else None
-        return app('--restart' in args, port)
+        return app('--restart' in args, port, '--nobrowser' in args)
     ready = setup()
     if cmd == 'setup': return
     if cmd == 'make': make_video(args[1], args[2] if len(args) > 2 else None)
