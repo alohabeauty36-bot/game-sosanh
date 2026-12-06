@@ -17,6 +17,13 @@ const sph = (r, c, x = 0, y = 0, z = 0) => mesh(new THREE.SphereGeometry(r, 12, 
 const cone = (r, h, c, x = 0, y = 0, z = 0, seg = 10) => mesh(new THREE.ConeGeometry(r, h, seg), toon(c), x, y, z);
 
 export const PROPS = {
+  // 🌿 bụi cây thấp — chỗ nấp của người đi do thám
+  bush(o) {
+    const g = new THREE.Group(); const c = o.color || '#3e9f45';
+    for (const [x, y, z, r] of [[0, .45, 0, .62], [-.5, .35, .12, .46], [.5, .36, -.08, .48], [.12, .78, -.1, .42]]) g.add(sph(r, c, x, y, z));
+    g.add(sph(.07, '#ff5a5a', .3, .78, .4), sph(.07, '#ff5a5a', -.35, .55, .42));
+    return { obj: g };
+  },
   // 🍲 bếp lửa nấu nồi: vòng đá, lửa bập bùng, nồi bốc hơi (người nấu khuấy, người ngồi ăn quanh)
   cookfire(o) {
     const g = new THREE.Group();

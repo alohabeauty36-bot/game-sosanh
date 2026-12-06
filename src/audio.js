@@ -60,6 +60,7 @@ export async function renderSoundtrack(duration, events, seed = 1) {
       case 'chirp': { let s2 = e.seed || 1; const r2 = () => { s2 = (s2 * 16807) % 2147483647; return s2 / 2147483647; }; for (let k = 0; k < 3; k++) { const f0 = 2600 + r2() * 900, o = note(f0, t + k * .11, .07, 'sine', .05, fxBus); o.frequency.exponentialRampToValueAtTime(f0 * 1.5, t + k * .11 + .06); } break; }
       case 'plop': { const o = note(650, t, .1, 'sine', .1, fxBus); o.frequency.exponentialRampToValueAtTime(1300, t + .08); noise(t + .03, .2, .05, 'lowpass', 2500, fxBus); break; }
       case 'moo': { const o = note(150, t, .95, 'sawtooth', .07, fxBus, .12); o.frequency.setValueCurveAtTime(new Float32Array([140, 165, 150, 120]), t, .9); break; }
+      case 'tick': { const g = .2 * (e.g ?? 1), f = e.hi ? 2400 : 1500; note(f, t, .035, 'square', g * .5, fxBus); noise(t, .025, g, 'highpass', 4000, fxBus); break; }
       case 'cart': for (let k = 0; k < 6; k++) noise(t + k * .08, .05, .06, 'bandpass', 1200 + (k % 2) * 500, fxBus, 2); break;
       case 'blip': { const o = note(900, t, .1, 'square', .08, fxBus); o.frequency.linearRampToValueAtTime(1500, t + .08); break; }
       case 'whoosh': { const n = noise(t, .45, .5, 'bandpass', 600, fxBus, 1.5); n.f.frequency.exponentialRampToValueAtTime(3000, t + .4); break; }

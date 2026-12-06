@@ -62,6 +62,8 @@ export function validateStory(raw) {
     stats: (Array.isArray(s.stats) ? s.stats : []).slice(0, 2).map((x, i) => ({ name: str(x?.name, 16, 'Chỉ số'), icon: str(x?.icon, 4, i ? '⚡' : '🍖') })),
     teaser: { text: str(s.teaser?.text, 30), vo: lines(s.teaser?.vo).slice(0, 1) },
     climax: s.climax == null ? null : Math.round(num(s.climax, 0, 7, 0)),
+    // ⏳ đồng hồ đếm ngược tới biến cố ở cảnh "scene" (0-based), vd {scene: 4, text: "BÃO TỚI"}
+    countdown: s.countdown && typeof s.countdown === 'object' && s.countdown.scene != null ? { scene: Math.round(num(s.countdown.scene, 0, 7, 0)), text: str(s.countdown.text, 22).toUpperCase() } : null,
     hook: { top: str(s.hook?.top, 28), bottom: str(s.hook?.bottom, 28), q1: str(s.hook?.q1, 24), q2: str(s.hook?.q2, 24), vo: lines(s.hook?.vo) },
     bible: s.bible && typeof s.bible === 'object' ? { style: str(s.bible.style, 400), setting: str(s.bible.setting, 300), characters: Object.fromEntries(keys.map(k => [k, str(s.bible.characters?.[k], 300)])) } : null,
     notes: (Array.isArray(s.notes) ? s.notes : []).slice(0, 6).map(n => str(n, 220)).filter(Boolean),
@@ -132,14 +134,28 @@ function autoMood(sc) {
   return 'happy';
 }
 
-const TXT = { vi: { guess: 'Đoán trước đi 👇', rewind: '⏪ QUAY LẠI TỪ ĐẦU', result: 'KẾT QUẢ', open: 'BẠN QUYẾT ĐỊNH', commentWhy: 'Chọn & nói VÌ SAO 👇', comment: 'Bình luận ngay 👇', sim: n => `🎲 MÔ PHỎNG ${n.toLocaleString('vi-VN')} LẦN`, simTitle: n => `🎲 KẾT QUẢ ${n.toLocaleString('vi-VN')} LẦN MÔ PHỎNG`, idea: 'Ý tưởng của', later: 'BAO LÂU SAU...', who: 'AI SẼ THẮNG?', what: 'CHUYỆN GÌ XẢY RA?!', pick: 'BẠN CHỌN PHE NÀO?' },
-  en: { guess: 'Guess now 👇', rewind: '⏪ REWIND', result: 'RESULT', open: 'YOU DECIDE', commentWhy: 'Pick one & say WHY 👇', comment: 'Comment below 👇', sim: n => `🎲 SIMULATED ${n.toLocaleString('en-US')} TIMES`, simTitle: n => `🎲 RESULT OF ${n.toLocaleString('en-US')} SIMULATIONS`, idea: 'Idea by', later: 'YEARS LATER...', who: 'WHO WINS?', what: 'WHAT HAPPENED?!', pick: 'WHICH SIDE ARE YOU?' } };
+const TXT = { vi: { guess: 'Đoán trước đi 👇', rewind: '⏪ QUAY LẠI TỪ ĐẦU', result: 'KẾT QUẢ', open: 'BẠN QUYẾT ĐỊNH', commentWhy: 'Chọn & nói VÌ SAO 👇', comment: 'Bình luận ngay 👇', sim: n => `🎲 MÔ PHỎNG ${n.toLocaleString('vi-VN')} LẦN`, simTitle: n => `🎲 KẾT QUẢ ${n.toLocaleString('vi-VN')} LẦN MÔ PHỎNG`, idea: 'Ý tưởng của', later: 'BAO LÂU SAU...', who: 'AI SẼ THẮNG?', what: 'CHUYỆN GÌ XẢY RA?!', pick: 'BẠN CHỌN PHE NÀO?',
+    cd: 'BIẾN CỐ', cdDays: (t, u) => `⏳ ${t}: CÒN {n} ${u}`, cdSec: t => `⏳ ${t}: {t}`, cdOver: '💥 HẾT GIỜ!' },
+  en: { guess: 'Guess now 👇', rewind: '⏪ REWIND', result: 'RESULT', open: 'YOU DECIDE', commentWhy: 'Pick one & say WHY 👇', comment: 'Comment below 👇', sim: n => `🎲 SIMULATED ${n.toLocaleString('en-US')} TIMES`, simTitle: n => `🎲 RESULT OF ${n.toLocaleString('en-US')} SIMULATIONS`, idea: 'Idea by', later: 'YEARS LATER...', who: 'WHO WINS?', what: 'WHAT HAPPENED?!', pick: 'WHICH SIDE ARE YOU?',
+    cd: 'DISASTER', cdDays: (t, u) => `⏳ ${t} IN {n} ${u}S`, cdSec: t => `⏳ ${t}: {t}`, cdOver: "⏰ TIME'S UP!" } };
 export function compileStory(raw) {
   const S = validateStory(raw); const L = TXT[S.lang];
   // Bản đồ riêng của kịch bản (src/mapgen.js): seed lưu trong kịch bản, chưa có thì tính từ nội dung.
   const MAP = mapParams(storySeed(S)); const { riverX: rx, riverZ: rzf } = riverFns(MAP);
   const keys = S.keys, nT = keys.length;
   const river = S.divider === 'river';
+  // cổng/đèo (khớp world.js gateC) và khoảng đứng sát ranh giới của từng kiểu ranh giới
+  const gateC = S.divider === 'fence' ? (nT >= 3 ? [0, rzf(0)] : [0, 0]) : (nT >= 3 ? [0, rzf(0)] : [S.divider === 'mountains' ? rx(-4) : 0, -4]);
+  const STAND = { river: 3.9, mountains: 5.7, wall: 3.0, fence: 2.1 }[S.divider] || 3;
+  const PAIRS = nT === 2 ? [['A', 'B']] : nT === 3 ? [['A', 'B'], ['A', 'C'], ['B', 'C']] : [['A', 'B'], ['C', 'D'], ['A', 'C'], ['B', 'D']];
+  // điểm giữa ranh giới của 2 phe láng giềng X, Y: m (trên ranh giới), n (hướng X → Y), t (dọc ranh giới)
+  function border(X, Y) {
+    const a = Z[X], b = Z[Y]; let n = [b.cx - a.cx, b.cz - a.cz]; const ln = Math.hypot(...n); n = [n[0] / ln, n[1] / ln];
+    let mx, mz;
+    if (Math.abs(n[0]) > Math.abs(n[1])) { mz = nT === 2 ? 3.5 : (a.cz + b.cz) / 2 - 3; mx = S.divider === 'wall' || S.divider === 'fence' ? 0 : rx(mz); }
+    else { mx = (a.cx + b.cx) / 2 * .75; mz = rzf(mx); }
+    return { m: [mx, mz], n, t: [-n[1], n[0]] };
+  }
   const Z = zonesFor(nT);
   const useEra = Object.values(S.teams).some(t => t.era != null) || S.scenes.some(sc => keys.some(k => sc.sides[k].era != null || sc.sides[k].build.some(b => b.type === 'home')));
   const maxPop = {}; keys.forEach(k => maxPop[k] = S.teams[k].count);
@@ -172,7 +188,12 @@ export function compileStory(raw) {
     return { ...sh, pos: [lx + rx_ * f + side, ly + dy * f, lz + rz_ * f], look: [lx + side, ly, lz] };
   }
   let tunCam = null;   // cảnh đào hầm: 'mid' quay chéo trước cửa hầm thay vì giữa đảo
+  let intCam = null;   // cảnh tương tác giữa các phe (do kịch bản yêu cầu): 'mid' quay vào chỗ đang tương tác
   function shot(f, k, hAt) {
+    // góc qua vai: đứng sau lưng phe X nhìn sang phe Y (khung dọc hẹp nên không quay ngang được cả hai bên)
+    if (f === 'mid' && !tunCam && intCam) { const [sx, sz, nx, nz, back, side, h] = intCam, L = (a, b) => a + (b - a) * k, bk = back * L(1.08, .92);
+      const la = back < 0 ? -2.5 : back < 1 ? 0 : 3;   // back < 0: máy đứng bên kia ranh giới nhìn ngược lại (người do thám ló mặt khỏi bụi)
+      return { pos: [sx - nx * bk - nz * side, h * L(1.08, .95), sz - nz * bk + nx * side], look: [sx + nx * la, 1, sz + nz * la] }; }
     if (f === 'mid' && tunCam) { const [ex, ez, fx, fz] = tunCam, L = (a, b) => a + (b - a) * k; return { pos: [ex + fx * 5.2, L(8, 7.2), ez + L(11.5, 10)], look: [ex + fx * 1.4, .9, ez - .3] }; }
     const L = (a, b) => a + (b - a) * k;
     if (f.startsWith('hero')) { const t = f.slice(4); const [hx, hz, hy = 0] = hAt[t]; const s = hx <= 0 ? 1 : -1; return { pos: [hx + s * .8, hy + L(2.1, 1.95), hz + L(5.6, 4.8)], look: [hx, hy + 1.5, hz], ground: hAt[t].length > 2 ? undefined : [hx, hz] }; }
@@ -197,15 +218,15 @@ export function compileStory(raw) {
   // ---- middle scenes
   const kept = {}, slotUsed = {}, pop = {}, era = {}, lights = {};
   keys.forEach(k => { kept[k] = []; slotUsed[k] = 0; pop[k] = teams[k].base; era[k] = S.teams[k].era ?? 1; lights[k] = false; });
-  let bridge = false, gate = false; const persist = []; const village = {}; keys.forEach(k => village[k] = null);   // village[k]: bếp, gốc củi, bò của làng (giữ qua các cảnh)   // công trình chung giữ lại các cảnh sau (cửa hầm)
+  let bridge = false, gate = false; const persist = [], tunnelsDone = []; const village = {}; keys.forEach(k => village[k] = null);   // village[k]: bếp, gốc củi, bò của làng (giữ qua các cảnh)   // công trình chung giữ lại các cảnh sau (cửa hầm)
   const prev = () => keys.flatMap(k => kept[k]).map(p => ({ ...p, at: 0, build: undefined, collapseAt: undefined, upgrade: undefined }));
   const climaxInfo = [], mids = [];
   const compactSlots = k => { const sl = Z[k].slots; let i = 0; kept[k].forEach(p => { if (p.type !== 'waterwheel' && p.type !== 'campfire') p.pos = sl[i++]; }); slotUsed[k] = i; };
   S.scenes.forEach((sc, si) => {
     const d = sc.dur; const ev = new Set(sc.events);
     let focus = sc.focus.length ? [...sc.focus] : ['both'];
-    if ((ev.has('bridgeCollapse') || [...ev].some(e => /^plane|^tunnel/.test(e)) || ev.has('bridgeBuild')) && !focus.includes('mid') && !focus.includes('both')) focus = ['mid', ...focus].slice(0, 3);
-    tunCam = null;
+    if ((ev.has('bridgeCollapse') || [...ev].some(e => /^plane|^tunnel|^(trade|spy|taunt|greet)/.test(e)) || ev.has('bridgeBuild')) && !focus.includes('mid') && !focus.includes('both')) focus = ['mid', ...focus].slice(0, 3);
+    tunCam = null; intCam = null; const hadBridge = bridge, hadGate = gate, hadTun = tunnelsDone.slice();   // lối qua đã có từ các cảnh trước
     const nShow = {}; keys.forEach(k => nShow[k] = Math.min(teams[k].count, Math.max(0, sc.pop[k] != null ? Math.round(sc.pop[k]) : pop[k])));
     const hAt = {}; keys.forEach(k => hAt[k] = heroAt(k, nShow[k]));
     const seg = []; const per = d / focus.length;
@@ -324,6 +345,7 @@ export function compileStory(raw) {
         const side = [Math.cos(rot), -Math.sin(rot)], PX = -3.2, pile = [ex + side[0] * PX + f[0] * 1.2, ez + side[1] * PX + f[1] * 1.2];   // đống đất phía sau (không che cửa hầm)
         const spec = { type: 'tunnel', pos: [ex, ez], rot, opts: { kind, pileX: PX }, silent: true };
         if (!tunCam) tunCam = [ex, ez, f[0], f[1]];
+        tunnelsDone.push({ X, Y, k, ex, ez, f });
         props.push({ ...spec, opts: { ...spec.opts, digFrom: d0 + ti * .2, digTo: d1 }, at: 0 }); persist.push({ ...spec, opts: { ...spec.opts, digFrom: -1, digTo: -.5 } });
         jobs[k].push({ n: 2, action: 'mine', layout: { type: 'points', pts: [[ex + f[0] * 1.3 + side[0] * .75, ez + f[1] * 1.3 + side[1] * .75], [ex + f[0] * 1.3 - side[0] * .75, ez + f[1] * 1.3 - side[1] * .75]] }, face: [ex, ez] });
         jobs[k].push({ n: 2, action: 'carry', layout: { type: 'points', pts: [[ex + f[0] * 1.6, ez + f[1] * 1.6]] }, carry: { to: [pile[0] + f[0] * .6, pile[1] + f[1] * .6] }, load: 'sack', loadColor: '#7a5233' });
@@ -336,6 +358,66 @@ export function compileStory(raw) {
       props.push({ type: 'paperplane', opts: { from, to, flyAt: m0 + .2, dur: Math.max(1.2, Math.min(2.2, (m1 - m0) - .4)), arc: 2.2 }, at: 0 }); }
     if (ev.has('fireworks')) props.push({ type: 'fireworks', opts: { bursts: [0, 1, 2, 3, 4].map(i => ({ t: .3 + i * (d - 1.2) / 5, pos: [(i % 2 ? 6 : -6) * (i % 3 ? 1 : .2), 15 + (i % 3) * 2, -11], color: ['#ff4d6d', '#4dd2ff', '#ffd23f', '#7dff7a', '#ff8cff'][i] })) } });
     if (ev.has('rocket')) { props.push({ type: 'rocket', pos: nT === 2 ? [-6, -19] : [0, -30], opts: { launchAt: d * .45 } }); climaxT = climaxT ?? d * .45; }
+    // 🤝 Tương tác giữa các phe qua ranh giới. Kịch bản gọi bằng sự kiện "trade", "spyXY", "tauntXY", "greet";
+    // không gọi thì tự chọn theo tình huống: phe ăn mừng trêu phe đang buồn, có cầu/cổng/hầm thì buôn bán qua lại,
+    // phe kia đang xây thì cử người nấp bụi nhìn trộm, còn lại thỉnh thoảng vẫy chào nhau.
+    const crossOf = (X, Y) => {
+      if (river && hadBridge) for (const [x, z, r] of crossings(nT, rx, rzf)) {
+        const ax = [Math.cos(r), -Math.sin(r)], ends = [-1, 1].map(sg => [x + ax[0] * sg * 6.8, z + ax[1] * sg * 6.8]);
+        const near = e => keys.reduce((b, q) => Math.hypot(Z[q].cx - e[0], Z[q].cz - e[1]) < Math.hypot(Z[b].cx - e[0], Z[b].cz - e[1]) ? q : b, keys[0]);
+        const [k0, k1] = ends.map(near), deck = { c: [x, z], ax, L: 9.5, y0: -.45 };
+        if (k0 === X && k1 === Y) return { kind: 'bridge', a: ends[0], b: ends[1], ax, deck, m: [x, z] };
+        if (k0 === Y && k1 === X) return { kind: 'bridge', a: ends[1], b: ends[0], ax: [-ax[0], -ax[1]], deck, m: [x, z] };
+      }
+      if (!river && hadGate) { const n = border(X, Y).n; return { kind: 'gate', a: [gateC[0] - n[0] * 7, gateC[1] - n[1] * 7], b: [gateC[0] + n[0] * 7, gateC[1] + n[1] * 7], ax: n, m: gateC }; }
+      const tn = hadTun.filter(q => (q.X === X && q.Y === Y) || (q.X === Y && q.Y === X));
+      return tn.length ? { kind: 'tunnel', mouths: tn, m: [(tn[0].ex + tn.at(-1).ex) / 2, (tn[0].ez + tn.at(-1).ez) / 2] } : null;
+    };
+    let inter = null;
+    for (const e of ev) { const m = /^(trade|spy|taunt|greet)([A-D])?([A-D])?$/.exec(e); if (!m) continue;
+      const X = m[2] || 'A', Y = m[3] || (X === 'B' ? 'A' : 'B'); if (Z[X] && Z[Y] && X !== Y) { inter = { type: m[1], X, Y, explicit: true }; break; } }
+    if (!inter && !ev.has('merge') && !ev.has('bridgeBuild') && !ev.has('bridgeCollapse') && !tunnelPairs.length && !sc.events.some(e => DISASTER.test(e) || /^plane/.test(e))) {
+      const [X, Y] = PAIRS[si % PAIRS.length], aX = sc.sides[X].action, aY = sc.sides[Y].action, calm = CALM.has(aX) && CALM.has(aY);
+      const GLOAT = new Set(['cheer', 'dance', 'clap']), LOW = new Set(['cry', 'tired', 'sleep', 'angry']);
+      if (GLOAT.has(aX) && LOW.has(aY)) inter = { type: 'taunt', X, Y };
+      else if (GLOAT.has(aY) && LOW.has(aX)) inter = { type: 'taunt', X: Y, Y: X };
+      else if (calm && crossOf(X, Y)) inter = { type: 'trade', X, Y };
+      else if (calm && si % 2 === 0 && (sc.sides[Y].build.length || sc.sides[X].build.length)) inter = sc.sides[Y].build.length ? { type: 'spy', X, Y } : { type: 'spy', X: Y, Y: X };
+      else if (calm && si % 2 === 1) inter = { type: 'greet', X, Y };
+    }
+    if (inter) {
+      const { type, X, Y } = inter, B = border(X, Y), cr = type === 'trade' ? crossOf(X, Y) : null;
+      const spots = (k, cnt, extra = 0) => { const sg = k === X ? -1 : 1; return Array.from({ length: cnt }, (_, i) => [B.m[0] + B.n[0] * sg * (STAND + extra) + B.t[0] * (i - (cnt - 1) / 2) * 1.15, B.m[1] + B.n[1] * sg * (STAND + extra) + B.t[1] * (i - (cnt - 1) / 2) * 1.15]); };
+      const across = k => (k === X ? [B.m[0] + B.n[0] * 6, B.m[1] + B.n[1] * 6] : [B.m[0] - B.n[0] * 6, B.m[1] - B.n[1] * 6]);
+      let spot = B.m, dir = B.n, back = STAND + 6, side = 1.6, h = 4.4;
+      if (type === 'trade' && cr && cr.kind !== 'tunnel') {   // buôn bán qua cầu / cổng: hai chiều người gánh hàng
+        for (const [k, a, b, load] of [[X, cr.a, cr.b, 'sack'], [Y, cr.b, cr.a, 'plank']]) {
+          const p = [-cr.ax[1] * .45, cr.ax[0] * .45];
+          jobs[k].push({ n: 3, action: 'carry', layout: { type: 'points', pts: [[a[0] + p[0], a[1] + p[1]], [a[0] - p[0], a[1] - p[1]]] }, carry: { to: b }, load, loadColor: load === 'sack' ? teams[k].color : undefined, deck: cr.deck, sym: ['🤝', '💰', '🎁'], rate: 1 });
+        }
+        spot = cr.m; dir = cr.ax; back = .5; side = 12.5; h = 6.5;
+      } else if (type === 'trade' && cr) {   // qua hầm: hàng của phe bên kia được khuân ra từ cửa hầm
+        for (const q of cr.mouths) { const o = q.k === X ? Y : X;
+          jobs[q.k].push({ n: 2, action: 'carry', layout: { type: 'points', pts: [[q.ex + q.f[0] * .9, q.ez + q.f[1] * .9]] }, carry: { to: [q.ex + q.f[0] * 6.5, q.ez + q.f[1] * 6.5] }, load: 'sack', loadColor: teams[o].color, sym: ['🤝', '💰'], rate: 1 }); }
+        spot = cr.m; const q = cr.mouths.find(q => q.k === X) || cr.mouths[0]; tunCam = [q.ex, q.ez, q.f[0], q.f[1]];   // máy trước cửa hầm
+      } else if (type === 'trade') {   // chưa có lối qua: họp chợ hai bên bờ, chìa hàng sang nhau
+        for (const k of [X, Y]) { const sp = spots(k, 2); jobs[k].push({ n: 2, action: 'wave', layout: { type: 'points', pts: sp }, face: across(k), sym: ['🤝', '🍎', '🐟'], rate: 1 });
+          props.push({ type: 'crate', pos: [sp[1][0] + B.t[0] * 1.2, sp[1][1] + B.t[1] * 1.2], rot: .4, at: 0, silent: true }); }
+      } else if (type === 'spy') {   // nấp bụi cây sát ranh giới, nhổm lên nhìn trộm
+        const [p] = spots(X, 1, 1.6);
+        props.push({ type: 'bush', pos: [p[0] + B.n[0] * .95, p[1] + B.n[1] * .95], at: 0, silent: true });
+        jobs[X].push({ n: 1, action: 'peek', layout: { type: 'points', pts: [p] }, face: across(X), sym: ['👀', '🤫'], rate: 1.2 });
+        spot = p;
+        if (S.divider === 'wall' || S.divider === 'mountains') { back = 6; side = .8; h = 7; }   // tường/núi che mất nếu quay ngược lại → quay cao sau lưng
+        else { back = -7.5; side = 2.2; h = 2.6; }   // sông/rào: máy bên kia nhìn ngược lại, thấy mặt người ló khỏi bụi
+      } else if (type === 'taunt') {   // phe đang thắng ra bờ chỉ trỏ trêu, phe kia tức tối
+        jobs[X].push({ n: 3, action: 'point', layout: { type: 'points', pts: spots(X, 3) }, face: across(X), expr: 'smug', sym: ['😝', '😂', '👎'], rate: 1.4 });
+        jobs[Y].push({ n: 2, action: 'angry', layout: { type: 'points', pts: spots(Y, 2) }, face: across(Y), sym: ['💢'], rate: 1.2 });
+      } else {   // vẫy chào nhau qua ranh giới
+        for (const k of [X, Y]) jobs[k].push({ n: 2, action: 'wave', layout: { type: 'points', pts: spots(k, 2) }, face: across(k), sym: ['👋'], rate: .8 });
+      }
+      intCam = [spot[0], spot[1], dir[0], dir[1], back, side, h];   // focus "mid" của cảnh quay vào chỗ tương tác
+    }
     for (const k of keys) {
       const onBridge = groups.find(g => g._bridge && g.team === k);
       const s = segOf(k); const side = sc.sides[k];
@@ -347,7 +429,7 @@ export function compileStory(raw) {
       if (!ev.has('merge') && side.action === 'work') gs.forEach(g => g.face = [Z[k].cx, Z[k].cz - 12]);
       if (['carry'].includes(side.action) || side.then === 'carry') gs.forEach(g => { g.carry = { to: [Z[k].cx, Z[k].cz - 6] }; g.load = era[k] >= 2 ? 'sack' : 'plank'; g.loadColor = era[k] >= 2 ? '#b04a33' : undefined; });
       // 🏘 Làng sống động: cảnh bình thường thì ~1/3 dân làng tách ra làm việc thường ngày ở đúng chỗ
-      if (CALM.has(side.action) && !ev.has('merge') && nShow[k] >= 14) {
+      if (CALM.has(side.action) && !ev.has('merge') && !sc.events.some(e => DISASTER.test(e)) && nShow[k] >= 14) {
         const { cx, cz } = Z[k], sx = cx <= 0 ? -1 : 1, night = sc.tod === 'night';
         if (!village[k]) {
           const fire = [cx + sx * 6.8, cz + 4.6], block = [cx + sx * 9.2, cz - 1.5];
@@ -374,7 +456,11 @@ export function compileStory(raw) {
       const W = jobs[k].reduce((a, j) => a + j.n, 0), ag = gs.find(g => !g.scale && !g.noHero) || gs.find(g => !g.scale);
       if (W && ag && ag.to - ag.from >= W + 3) {
         let at = ag.to - W; ag.to = at;
-        for (const j of jobs[k]) { groups.push({ team: k, from: at, to: at + j.n, noHero: true, layout: j.layout, action: j.action, face: j.face, carry: j.carry, load: j.load, loadColor: j.loadColor, r: j.r, speed: j.speed, scale: j.scale, life: j.life, action2: extra.action2 === 'panic' ? 'panic' : undefined, switchAt: extra.switchAt }); at += j.n; }
+        for (const j of jobs[k]) {
+          groups.push({ team: k, from: at, to: at + j.n, noHero: true, layout: j.layout, action: j.action, face: j.face, carry: j.carry, load: j.load, loadColor: j.loadColor, r: j.r, speed: j.speed, scale: j.scale, life: j.life, deck: j.deck, expr: j.expr, action2: extra.action2 === 'panic' ? 'panic' : undefined, switchAt: extra.switchAt });
+          if (j.sym) fx.push({ type: 'symbols', team: k, from: at, to: at + j.n, chars: j.sym, at: [.5, d - .2], rate: j.rate || 1.2 });
+          at += j.n;
+        }
       }
       groups.push(...gs);
       pop[k] = nShow[k];
@@ -397,6 +483,29 @@ export function compileStory(raw) {
   let ci = S.climax != null && S.climax < mids.length ? S.climax : climaxInfo.findIndex(c => c != null);
   if (ci < 0) ci = Math.min(mids.length - 1, Math.floor(mids.length * .7));
   const cT = climaxInfo[ci] ?? mids[ci].dur * .5;
+  // ⏳ Đồng hồ đếm ngược tới biến cố: kịch bản đặt "countdown" {scene, text}, không thì tự đặt vào cảnh cao trào có biến cố.
+  // Nhãn cảnh có số (NGÀY 40 → NGÀY 60) thì đếm theo ngày ở các cảnh trước; cảnh biến cố đếm giây tới khoảnh khắc ập đến.
+  {
+    const cdi = S.countdown && S.countdown.scene < mids.length ? S.countdown.scene : (climaxInfo[ci] != null && ci >= 1 ? ci : -1);
+    if (cdi >= 0) {
+      const toReal = (m, tv) => { const f = x => { for (const [a, b, r] of m.slowmo || []) { if (x > b) x -= (b - a) * (1 - r); else if (x > a) x = a + (x - a) * r; } return x; };
+        let lo = 0, hi = m.dur * 3; for (let i = 0; i < 40; i++) { const md = (lo + hi) / 2; if (f(md) < tv) lo = md; else hi = md; } return lo; };
+      const hit = Math.min(mids[cdi].dur - .4, Math.max(1, toReal(mids[cdi], climaxInfo[cdi] ?? mids[cdi].dur * .5)));
+      const dayN = i => { const m = /(\d+)/.exec(S.scenes[i].label || ''); return m ? +m[1] : null; };
+      const unit = (S.scenes[cdi].label || '').replace(/\d+/g, '').replace(/[^\p{L} ]/gu, '').trim(), D = dayN(cdi), s0 = Math.max(0, cdi - 2);
+      let days = D != null && unit.length > 0 && unit.length <= 8;
+      for (let i = s0; i < cdi && days; i++) if (dayN(i) == null || dayN(i) >= D) days = false;
+      const text = S.countdown?.text || L.cd, rem = [];
+      rem[cdi] = hit; for (let i = cdi - 1; i >= s0; i--) rem[i] = rem[i + 1] + mids[i].dur;   // số giây còn lại lúc đầu mỗi cảnh
+      for (let i = s0; i <= cdi; i++) {
+        const m = mids[i], r0 = rem[i];
+        m.countdown = { r0, hit: i === cdi ? hit : null, sec: L.cdSec(text), over: L.cdOver, days: days && i < cdi ? { tpl: L.cdDays(text, unit), v0: D - dayN(i), v1: Math.max(1, D - dayN(i + 1)) } : null };
+        const ticks = [];
+        for (let n = Math.min(10, Math.floor(r0)); n >= 1; n--) { const x = r0 - n; if (x < .3 || x > m.dur - .05) continue; ticks.push([x, .35 + .65 * (1 - Math.min(1, n / 10)), n <= 3 ? 1 : 0]); if (n <= 3 && x + .5 < Math.min(m.dur, r0)) ticks.push([x + .5, .8, 1]); }
+        m.ticks = ticks;
+      }
+    }
+  }
   const teaser = {
     dur: TEASER, panels: false, noFlash: true, mood: 'tense', label: '',
     mirror: { scene: ci + 2, from: Math.max(0, cT - .7), rate: 1 }, rewind: 1.15, rewindText: L.rewind,
