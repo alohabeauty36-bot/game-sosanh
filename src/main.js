@@ -6,6 +6,7 @@ import { EXAMPLE, buildRequest, simSetupRequest, commentsRequest, lessonsRequest
 import { storyboard, storyboardMarkdown, storyboardCSV, COLUMNS } from './storyboard.js';
 import { renderSoundtrack } from './audio.js';
 import { simulate, pct100 } from './simulate.js';
+import { varietyReport, recentHint } from './variety.js';
 import { MODELS, DEFAULT_MODEL, prefs, apiKey, maskKey, apiSampler, testKey, browserVoices, onVoicesChanged, browserTTS, claudeTTS, CLAUDE_VOICES, claudeStore, localStore, browserDownloads, local, parsePastedJson } from './ai.js';
 import vieneuVoices from '../vieneu/giong.json';
 import nuiLua from '../stories/nui-lua-4phe.json';
@@ -75,7 +76,7 @@ async function load(entry, keepVariant = false) {
   $('variant').hidden = !nv; $('variant').textContent = `🔀 Hook ${variant + 1}/${nv + 1}`;
   $('copy').hidden = !entry.story; $('english').hidden = !entry.story || entry.story.lang === 'en';
   $('direct').hidden = !entry.story; $('sb-toggle').hidden = false; curScn = scn; if (!$('sb-wrap').hidden) renderStoryboard();
-  updateExportButtons();
+  updateExportButtons(); renderVariety(entry);
   status(entry.story ? 'Sẵn sàng. Bấm ▶ để xem game diễn kịch bản.' : 'Sẵn sàng.', 'ok');
 }
 
@@ -159,6 +160,21 @@ function simCard(sim, teams) {
   return c;
 }
 
+// Kịch bản gần nhất của người dùng (mới nhất trước), không gồm mẫu có sẵn — để so độ đa dạng.
+function recentEntries(exceptId) {
+  const mine = [...saved].sort((a, b) => (b.created || 0) - (a.created || 0)).map(s => ({ id: s.id, title: s.title, story: s.story }));
+  return [...mine, ...serverStories].filter(e => e.story && e.id !== exceptId);
+}
+function renderVariety(entry) {
+  const box = $('variety'); box.textContent = ''; box.hidden = true;
+  if (!entry?.story || entry.builtin || entry.story.lang === 'en') return false;
+  const r = varietyReport(entry.story, recentEntries(entry.id)); if (!r.warnings.length) return false;
+  box.append(el('b', null, '🔁 Kịch bản này khá giống các video gần đây'));
+  const ul = el('ul'); r.warnings.forEach(w => ul.append(el('li', null, w))); box.append(ul);
+  if (r.tips.length) box.append(el('p', null, '💡 Để kênh đa dạng (tránh bị hạn chế kiếm tiền vì nội dung lặp lại), thử: ' + r.tips.join(' · ') + '.'));
+  box.hidden = false; return true;
+}
+
 function allEntries() { return [...saved.map(s => ({ id: s.id, title: s.title, story: s.story })), ...serverStories, ...BUILTIN]; }
 function renderList() {
   const list = $('list'); list.textContent = '';
@@ -203,13 +219,13 @@ async function generateOne(idea, opts = {}) {
   const sample = await getSample(); if (!sample) return null;
   let sim = null;
   if (opts.simulate) {
-    const setup = await ask(sample, simSetupRequest(idea), '🎲 Claude đang chấm đặc điểm các phe');
+    const setup = await ask(sample, simSetupRequest(idea, { recent: recentHint(recentEntries()) }), '🎲 Claude đang chấm đặc điểm các phe');
     sim = simulate({ teams: setup.teams, steps: setup.steps, hazards: setup.hazards, runs: 1000, seed: Math.floor(Math.random() * 1e6) });
     status(`🎲 Mô phỏng xong: ${Object.entries(sim.winRate).map(([k, v]) => `${setup.teams[k]?.label || k} ${Math.round(v * 100)}%`).join(' · ')} — Claude đang viết kịch bản…`);
     sim.biome = setup.biome;
   }
   const bible = prefs.get().bible || '';
-  let story = await ask(sample, buildRequest(idea, { sim, lessons, credit: opts.credit, bible }), opts.simulate ? '🎲 Claude đang viết kịch bản theo kết quả mô phỏng' : '🎬 Đạo diễn đang viết kịch bản');
+  let story = await ask(sample, buildRequest(idea, { sim, lessons, credit: opts.credit, bible, recent: recentHint(recentEntries()) }), opts.simulate ? '🎲 Claude đang viết kịch bản theo kết quả mô phỏng' : '🎬 Đạo diễn đang viết kịch bản');
   if (sim) { story.sim = { runs: sim.runs, winRate: sim.winRate, timeline: sim.timeline }; if (!story.biome) story.biome = sim.biome; }
   if (opts.credit && !story.credit) story.credit = opts.credit;
   compileStory(story); // validates
@@ -231,7 +247,7 @@ async function generate() {
   if (claudeInit) await claudeInit;
   if (!aiReady()) { await getSample(); return; }
   busy(true);
-  try { const e = await generateOne(idea, { simulate: $('simulate').checked, review: $('review').checked, credit: pendingCredit }); if (e) { pendingCredit = ''; await load(e); status('Xong! Bấm ▶ để xem game diễn kịch bản mới.', 'ok'); } }
+  try { const e = await generateOne(idea, { simulate: $('simulate').checked, review: $('review').checked, credit: pendingCredit }); if (e) { pendingCredit = ''; await load(e); status('Xong! Bấm ▶ để xem game diễn kịch bản mới.' + ($('variety').hidden ? '' : ' ⚠️ Kịch bản khá giống video gần đây — xem ghi chú 🔁 dưới kịch bản.'), 'ok'); } }
   catch (e) { status(e?.code === 'rate_limited' ? 'Claude đang bận, thử lại sau ít phút.' : 'Không tạo được kịch bản: ' + errText(e), 'err'); if (e?.code === 'bad_key' || e?.code === 'billing') openSettings(true); }
   finally { busy(false); }
 }
@@ -293,14 +309,14 @@ async function copyPrompt(text, what) {
   try { await navigator.clipboard.writeText(text); $('p-text').hidden = true; pnote(`📋 Đã chép ${what} (${text.length.toLocaleString('vi-VN')} ký tự). Dán vào ChatGPT rồi gửi.`, 'ok'); }
   catch (e) { const t = $('p-text'); t.value = text; t.hidden = false; t.focus(); t.select(); pnote('Trình duyệt không cho chép tự động — prompt đang được bôi đen ở ô trên, bấm Ctrl+C (Mac: ⌘C) để chép.', ''); }
 }
-const storyPromptFor = (idea, sim) => externalRequest(idea, { sim, lessons, credit: pendingCredit, bible: prefs.get().bible || '' });
+const storyPromptFor = (idea, sim) => externalRequest(idea, { sim, lessons, credit: pendingCredit, bible: prefs.get().bible || '', recent: recentHint(recentEntries()) });
 function copyStoryPrompt() {
   const ps = pendingSim.get();
   if (ps) { reviewBase = null; copyPrompt(storyPromptFor(ps.idea, ps.sim), 'prompt bước 2/2 — viết kịch bản theo kết quả mô phỏng'); return; }
   const idea = $('idea').value.trim();
   if (idea.length < 8) { pnote('Nhập ý tưởng (ở ô phía trên) cụ thể hơn một chút rồi bấm lại.', 'err'); $('idea').focus(); return; }
   reviewBase = null;
-  if ($('simulate').checked) { pendingSim.set(null); freeSimIdea = idea; copyPrompt(externalSimSetupRequest(idea), 'prompt bước 1/2 — ChatGPT chấm điểm các phe'); return; }
+  if ($('simulate').checked) { pendingSim.set(null); freeSimIdea = idea; copyPrompt(externalSimSetupRequest(idea, { recent: recentHint(recentEntries()) }), 'prompt bước 1/2 — ChatGPT chấm điểm các phe'); return; }
   copyPrompt(storyPromptFor(idea, null), 'prompt viết kịch bản');
 }
 let freeSimIdea = '';
@@ -340,7 +356,7 @@ async function importPasted() {
   await load(e);
   const sc = story.scenes.length;
   pnote(`✅ Đã nhập "${e.title}" (${sc} cảnh) vào danh sách. Bấm ▶ để xem${localSrv ? ', rồi 🎬 Xuất MP4' : ''}. Muốn hay hơn: bấm 🎬 Chép prompt đạo diễn duyệt.`, 'ok');
-  status('Đã nhập kịch bản từ ChatGPT — bấm ▶ để xem game diễn.', 'ok');
+  status('Đã nhập kịch bản từ ChatGPT — bấm ▶ để xem game diễn.' + ($('variety').hidden ? '' : ' ⚠️ Kịch bản khá giống video gần đây — xem ghi chú 🔁 dưới kịch bản.'), 'ok');
 }
 
 // ---- channel metrics & lessons
