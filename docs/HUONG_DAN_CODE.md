@@ -30,7 +30,13 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
   - `divider`: `river|fence` (2 phe, đường dọc), `river3|fence3` (chữ T: ngang + nửa dưới dọc), `river4|fence4` (chữ thập).
   - Cây/đá/hoa dùng `InstancedMesh` (vài draw call cho hàng trăm cây); `clear` = các vòng tròn không trồng cây (chỗ đứng của các phe).
   - Núi lửa phía sau đảo, sông dung nham (dải phát sáng theo đường sông), biển tối khi biome `volcano`.
+- Có `cfg.map` (từ `mapParams`): `landMask()` = elip méo theo bờ biển riêng + đảo nhỏ, nhưng vùng chơi (|x| ≤ ~23, z từ ~-31 tới ~24 — chỗ các phe, ô xây, cầu) luôn được giữ là đất (`protect`); đồi/hồ chỉ đặt ngoài các vòng `clear` và xa ranh giới; vùng các phe đứng phẳng hơn (`clearW`). Không có `cfg.map` → địa hình y như cũ.
 - **Thêm bối cảnh mới**: thêm một mục vào `BIOMES` (màu + `trees`), nếu cần kiểu cây mới thì thêm nhánh `else if (T === '...')` trong phần vegetation; thêm tên vào `BIOMES` trong `src/story.js` và vào prompt.
+
+### `src/mapgen.js` — bản đồ riêng cho từng kịch bản
+- Mỗi kịch bản mang `map: {seed}`: `saveStory()` (`main.js`) gán `newMapSeed()` khi lưu kịch bản mới; bản tiếng Anh, bản "đạo diễn nâng cấp" giữ seed của bản gốc; các bản hook A/B (`gss.py make_variants`) chép nguyên kịch bản nên cùng bản đồ. Chưa có seed (kịch bản cũ, mẫu) → `fallbackSeed()` tính từ tên, các phe, bối cảnh — xem trước và quay MP4 vẫn khớp. Nút **🗺 Bản đồ khác** đổi seed.
+- `mapParams(seed)`: kích thước đảo, bờ biển (sóng hài + bán đảo/vịnh), 0–3 đảo nhỏ, độ gồ ghề + vị trí nhiễu, 1–3 đồi, 0–3 hồ, độ uốn/pha của sông, rừng theo cụm (ngưỡng, mật độ, tỉ lệ cây kim), số đá, sắc màu, vị trí/kích thước núi lửa.
+- `riverFns(p)`: đường sông — `story.js` dùng để đặt cầu/bánh xe nước đúng trên sông, `world.js` để khoét lòng sông. Không có `p` → công thức cũ (2 kịch bản viết tay trong `src/scenarios/` đặt cầu bằng tay).
 
 ### `src/chibi.js` — đám đông chibi (`class Crowd`)
 - Mỗi **bộ phận** (thân, đầu, tóc, mắt, lông mày, má hồng, miệng, tay, chân, nước mắt, mồ hôi, phụ kiện…) là **một `InstancedMesh`** cho mọi nhân vật → 200 nhân vật vẫn chỉ ~35 draw call.

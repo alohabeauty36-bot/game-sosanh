@@ -14,7 +14,7 @@ Phần mềm làm video short **63 giây** (hơn 1 phút — đủ điều kiệ
 | Đạo diễn 3D | Claude viết như một 3D Animation Director theo 5 nguyên tắc (hook 3 giây, kể bằng hình ảnh, nhất quán tạo hình, chuẩn sản xuất, nhịp phim) → **bước đạo diễn duyệt** chấm 6 tiêu chí rồi viết lại bản tốt hơn → **bảng phân cảnh 5 cột** (góc máy, hình ảnh 3D, âm thanh, prompt AI tiếng Anh) xem trên trang / chép Markdown / tải CSV / xuất kèm video. 8 chuyển động máy thật trong game (dolly, pan, orbit, crane, góc thấp, từ trên xuống). Ô "🎨 Nhân vật & bối cảnh cố định" để giữ nhân vật của kênh qua mọi video |
 | Công thức giữ chân | Mở đầu bằng cảnh cao trào + tua ngược, hook "Đoán trước đi 👇", 6–8 cảnh 5–7 giây, câu mở vòng, cú lật ~70%, kết bằng câu hỏi tranh cãi |
 | Nhân vật | Chibi instanced (tới 200 nhân vật), nhân vật chính có tên, 7 biểu cảm (vui, khóc, sốc, mắt tim, giận, ngủ, đắc ý), 10 phụ kiện, 17 hành động |
-| Thế giới | 6 bối cảnh (đảo, sa mạc, băng tuyết, rừng rậm, núi lửa, sao Hỏa), 2–4 phe chia bằng sông hoặc hàng rào, ngày/hoàng hôn/đêm/bão |
+| Thế giới | 6 bối cảnh (đảo, sa mạc, băng tuyết, rừng rậm, núi lửa, sao Hỏa), 2–4 phe chia bằng sông hoặc hàng rào, ngày/hoàng hôn/đêm/bão. **Mỗi kịch bản một bản đồ mới** (bờ biển, đảo nhỏ, đồi, hồ, sông uốn, rừng theo cụm, sắc màu riêng — lưu trong kịch bản nên xem trước và MP4 giống nhau); nút 🗺 Bản đồ khác |
 | Tiến hóa | Nhà theo 5 thời đại: đồ đá → gỗ → gạch → cao tầng → tương lai, có hiệu ứng "lột xác" |
 | Thảm họa | Bão, thiên thạch, núi lửa phun, động đất, lũ, dịch slime, mất điện, sập nhà, sập cầu — tự quay chậm, zoom giật, rung máy |
 | Âm thanh | Nhạc đổi theo không khí (vui/căng/buồn/hoành tráng), ~25 SFX tổng hợp, tiếng líu ríu cho bong bóng thoại, giọng đọc tạm offline hoặc VieNeu-TTS |
