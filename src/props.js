@@ -17,6 +17,47 @@ const sph = (r, c, x = 0, y = 0, z = 0) => mesh(new THREE.SphereGeometry(r, 12, 
 const cone = (r, h, c, x = 0, y = 0, z = 0, seg = 10) => mesh(new THREE.ConeGeometry(r, h, seg), toon(c), x, y, z);
 
 export const PROPS = {
+  // đống ván gỗ / gạch chờ xây (thợ khuân từ đây tới công trình)
+  lumber(o) {
+    const g = new THREE.Group(), brick = o.kind === 'brick';
+    for (let l = 0; l < 3; l++) for (let j = 0; j < (brick ? 3 : 4) - l; j++) {
+      if (brick) g.add(box(.5, .28, .32, j % 2 ? '#c0583c' : '#b04a33', (j - (2 - l) / 2) * .52, .14 + l * .29, 0));
+      else g.add(box(1.6, .12, .3, j % 2 ? '#c08a4b' : '#a87538', 0, .06 + l * .13, (j - (3 - l) / 2) * .32));
+    }
+    return { obj: g };
+  },
+  // ⛏ Cửa hầm: khung gỗ chống, lòng hầm tối khoét dần (digFrom → digTo), đống đất đào ra lớn dần, xe goòng chở đất
+  // chạy tới lui; đào thông (digTo) thì loé sáng. kind 'mountain' (hầm xuyên núi) | 'ground' (hầm dốc xuống, chui dưới sông/tường).
+  tunnel(o) {
+    const g = new THREE.Group(), d0 = o.digFrom ?? -1, d1 = o.digTo ?? 0, ground = o.kind === 'ground';
+    const hole = new THREE.Group(); g.add(hole);
+    const dark = mesh(new THREE.CircleGeometry(1, 20, 0, Math.PI), new THREE.MeshBasicMaterial({ color: '#16110d', side: THREE.DoubleSide }));
+    if (ground) { dark.rotation.x = -Math.PI / 2 + .35; dark.scale.set(1.25, 1.6, 1); dark.position.set(0, .04, -.2); }
+    else { dark.scale.set(1.1, 1.35, 1); dark.position.set(0, 0, .02); }
+    hole.add(dark);
+    const wood = '#7a4f2a', beam = (w, h, d, x, y, z) => hole.add(box(w, h, d, wood, x, y, z));
+    if (ground) { beam(.22, .9, .22, -1.15, .45, .1); beam(.22, .9, .22, 1.15, .45, .1); beam(2.6, .2, .26, 0, .95, .1); for (let i = 0; i < 4; i++) hole.add(box(2.1, .06, .18, '#5c3b20', 0, .05 + i * .02, -.5 - i * .45)); }
+    else { beam(.24, 1.55, .26, -1.05, .78, .15); beam(.24, 1.55, .26, 1.05, .78, .15); beam(2.5, .24, .3, 0, 1.6, .15); hole.add(box(2.9, .5, .4, '#8d867c', 0, 1.9, -.05)); }
+    const lamp = glow('#ffcf6b', 1.6); lamp.position.set(.85, ground ? 1.25 : 1.45, .45); hole.add(lamp);
+    const dirt = new THREE.Group(); dirt.position.set(o.pileX ?? 3.1, 0, 1.2); g.add(dirt);
+    dirt.add(mesh(new THREE.SphereGeometry(1.1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), toon('#7a5233')));
+    dirt.add(sph(.35, '#8a6040', .5, .55, .3), sph(.28, '#6e4a2c', -.45, .5, -.2));
+    const cart = new THREE.Group(); cart.add(box(.8, .42, .55, '#6d6f73', 0, .38, 0), box(.7, .16, .45, '#7a5233', 0, .62, 0));
+    for (const [x, z] of [[-.28, -.3], [.28, -.3], [-.28, .3], [.28, .3]]) { const w = cyl(.13, .13, .08, '#333', x, .13, z, 10); w.rotation.x = Math.PI / 2; cart.add(w); }
+    g.add(cart);
+    const burst = glow('#fff1b8', 6); burst.position.set(0, 1, .6); g.add(burst);
+    return {
+      obj: g, update(tau) {
+        const u = clamp((tau - d0) / Math.max(.1, d1 - d0));
+        const s = .25 + .75 * easeInOut(u); hole.scale.set(s, s, s);
+        dirt.scale.set(.25 + .85 * u, .2 + .9 * u, .25 + .85 * u);
+        const c = ((tau - d0) / 1.6) % 2, k = c < 1 ? c : 2 - c;
+        cart.visible = u > 0 && u < 1; cart.position.set(lerp(.4, (o.pileX ?? 3.1) - 1.1, easeInOut(k)), 0, 1.5);
+        const b = clamp((tau - d1) / .9); burst.material.opacity = tau >= d1 && b < 1 ? (1 - b) * .95 : 0; burst.scale.setScalar(4 + b * 6);
+        lamp.material.opacity = u > .15 ? .55 + Math.sin(tau * 9) * .08 : 0;
+      }
+    };
+  },
   campfire(o) {
     const g = new THREE.Group();
     const l1 = cyl(.09, .09, 1.1, '#7a4a25', 0, .1, 0, 6); l1.rotation.z = Math.PI / 2; l1.rotation.y = .5;
@@ -337,6 +378,17 @@ export function makeProp(spec, world) {
   root.rotation.y = spec.rot || 0;
   const S = spec.scale || 1;
   root.add(inst.obj); if (inst.extra) root.add(inst.extra);
+  // giàn giáo tre/gỗ quanh công trình đang xây (spec.construct = số giây xây)
+  let scaffold = null;
+  if (spec.construct && (spec.at || 0) > 0) {
+    const bb = new THREE.Box3().setFromObject(inst.obj), sz = bb.getSize(new THREE.Vector3()), cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
+    const hw = sz.x * S / 2 + .25, hd = sz.z * S / 2 + .25, h = Math.max(1.6, bb.max.y * S + .25);
+    scaffold = new THREE.Group(); scaffold.position.set(cx * S, 0, cz * S);
+    for (const [x, z] of [[-hw, -hd], [hw, -hd], [-hw, hd], [hw, hd]]) scaffold.add(cyl(.06, .06, h, '#c9a25a', x, h / 2, z, 6));
+    for (const y of [h * .38, h * .72]) scaffold.add(box(hw * 2, .07, .07, '#b88d45', 0, y, hd), box(hw * 2, .07, .07, '#b88d45', 0, y, -hd), box(.07, .07, hd * 2, '#b88d45', hw, y, 0), box(.07, .07, hd * 2, '#b88d45', -hw, y, 0));
+    scaffold.add(box(hw * 2 + .2, .06, .5, '#a87538', 0, h * .38, hd + .25));
+    root.add(scaffold);
+  }
   // dust puffs
   const puffs = [];
   if ((spec.at || 0) > 0 && !inst.absolute && spec.puff !== false) {
@@ -351,7 +403,12 @@ export function makeProp(spec, world) {
       const age = tau - at;
       let s = S;
       if (at > 0) {
-        if (spec.build) { const u = clamp(age / spec.build); inst.obj.scale.set(S * Math.min(1, .3 + u), S * Math.max(.02, easeInOut(u)), S * Math.min(1, .3 + u)); s = null; }
+        if (spec.construct) {   // 3 nấc: móng → tường → mái, mỗi nấc nhún nhẹ
+          const u = clamp(age / spec.construct), st = Math.min(2, Math.floor(u * 3)), f = u >= 1 ? 1 : easeOutBack(clamp((u * 3 - st) / .55));
+          const hy = u >= 1 ? 1 : [0, .34, .7][st] + ([.34, .36, .3][st]) * f;
+          inst.obj.scale.set(S, S * Math.max(.04, hy), S); s = null;
+        }
+        else if (spec.build) { const u = clamp(age / spec.build); inst.obj.scale.set(S * Math.min(1, .3 + u), S * Math.max(.02, easeInOut(u)), S * Math.min(1, .3 + u)); s = null; }
         else s = S * easeOutBack(clamp(age / .45));
       }
       if (s != null) inst.obj.scale.setScalar(Math.max(.0001, s));
@@ -359,6 +416,7 @@ export function makeProp(spec, world) {
         const u = clamp((tau - spec.collapseAt) / .7);
         inst.obj.rotation.z = u * u * (spec.collapseDir || 1) * 1.35; inst.obj.position.y = -u * .4; inst.obj.position.x = u * .3 * (spec.collapseDir || 1);
       }
+      if (scaffold) { const v = spec.construct - age; scaffold.visible = age >= 0 && v > -.5; scaffold.scale.setScalar(v > 0 ? 1 : Math.max(.001, 1 + v * 2)); }
       puffs.forEach((p, i) => { const a = age; const vis2 = a < .8; p.visible = vis2; if (!vis2) return; const th = i / puffs.length * 6.28; const r = .8 + a * 3; p.position.set(Math.cos(th) * r * S, .2 + a * (spec.upgrade ? 5 : .6), Math.sin(th) * r * S); p.scale.setScalar((1 - a / .8) * S * 1.3); p.material.opacity = .9 * (1 - a / .8); });
       inst.update && inst.update(tau, age, env);
     }

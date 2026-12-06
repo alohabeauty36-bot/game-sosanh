@@ -67,6 +67,14 @@ export class Crowd {
     add('headband', new THREE.TorusGeometry(.47, .05, 6, 24), toon('#e63946'));
     const toolGeo = mergeTool();
     add('tool', toolGeo, toon('#8b5a2b'));
+    // dụng cụ lao động (gốc toạ độ = chỗ tay cầm; cán chạy theo +y) và vật khuân vác
+    const vc = toon('#ffffff', { vertexColors: true });
+    add('shovel', colored([[cyl(.032, .95), '#9a6a3a', 0, -.2, 0], [new THREE.BoxGeometry(.28, .32, .045), '#a9b3bd', 0, -.78, 0], [new THREE.BoxGeometry(.2, .05, .05), '#9a6a3a', 0, .29, 0]]), vc);
+    add('pick', colored([[cyl(.035, .85), '#9a6a3a', 0, .35, 0], [new THREE.BoxGeometry(.07, .08, .78), '#8d969f', 0, .76, 0], [new THREE.ConeGeometry(.045, .16, 6).rotateX(Math.PI / 2), '#8d969f', 0, .76, .47], [new THREE.ConeGeometry(.045, .16, 6).rotateX(-Math.PI / 2), '#8d969f', 0, .76, -.47]]), vc);
+    add('axe', colored([[cyl(.033, .72), '#9a6a3a', 0, .3, 0], [new THREE.BoxGeometry(.06, .24, .26), '#a9b3bd', 0, .6, .14]]), vc);
+    add('saw', colored([[new THREE.BoxGeometry(.1, .18, .14), '#c0392b', 0, 0, 0], [new THREE.BoxGeometry(.03, .16, .72), '#c9d1d9', 0, -.02, .43]]), vc);
+    add('plank', new THREE.BoxGeometry(1.5, .1, .3), toon('#c08a4b'));
+    add('sack', new THREE.BoxGeometry(.56, .38, .44), white, 1, () => '#8a5a32');
     add('sweat', sph(.07, 8, 6), new THREE.MeshBasicMaterial({ color: '#8fd8ff' }));
     this.tmp = { root: M(), head: M(), loc: M(), out: M() };
     this.has = this.chars.map(c => new Set(c.acc));
@@ -80,7 +88,7 @@ export class Crowd {
     for (let g = 0; g < this.N; g++) {
       const s = states[g], c = this.chars[g], acc = this.has[g];
       if (!s) {
-        for (const n of ['shadow', 'body', 'head', 'hair', 'mouth', 'capBoard', 'capBase', 'tassel', 'band', 'hat', 'brim', 'stem', 'tool', 'sweat', 'crown', 'topBrim', 'topHat', 'helmet', 'headband']) hide(n, g);
+        for (const n of ['shadow', 'body', 'head', 'hair', 'mouth', 'capBoard', 'capBase', 'tassel', 'band', 'hat', 'brim', 'stem', 'tool', 'sweat', 'crown', 'topBrim', 'topHat', 'helmet', 'headband', ...WORK]) hide(n, g);
         for (const n of ['foot', 'hand', 'eye', 'shine', 'blush', 'glass', 'lens', 'leaf', 'bow', 'brow', 'tear']) { hide(n, g * 2); hide(n, g * 2 + 1); }
         for (let b = 0; b < 3; b++) hide('bang', g * 3 + b);
         continue;
@@ -105,12 +113,21 @@ export class Crowd {
         if (k === 1 && p.hammer != null) { hx = .3; hy = .62 + bob + Math.sin(p.hammer) * .22; hz = .34; }
         if (k === 1 && p.chin) { hx = .16; hy = .78 + bob; hz = .42; }
         if (k === 0 && p.wave != null) { hx = -.6; hy = 1.15 + bob + Math.sin(p.wave) * .08; hz = .05 + Math.sin(p.wave) * .1; }
+        const hp = k ? p.hR : p.hL; if (hp) { hx = hp[0]; hy = hp[1] + bob; hz = hp[2]; }   // tay đặt cụ thể (cầm dụng cụ, khuân vác)
         set('hand', g * 2 + k, comp(T.loc, hx, hy, hz));
         if (k === 1) {
           if (p.hammer != null) set('tool', g, comp(T.loc, hx, hy + .05, hz + .08, -.6 + Math.sin(p.hammer) * .9, 0, 0, 1, 1, 1));
           else hide('tool', g);
         }
       }
+      // dụng cụ lao động: p.tool = 'shovel' | 'pick' | 'axe' | 'saw', đặt ở p.toolPos với góc p.toolRot
+      for (const n of TOOLS) if (p.tool === n) { const [x, y, z] = p.toolPos, [a, b, c2] = p.toolRot || [0, 0, 0]; set(n, g, comp(T.loc, x, y + bob, z, a, b, c2)); } else hide(n, g);
+      // vật khuân vác: p.load = 'plank' (ván gỗ) | 'sack' (bao đất / gạch / đá — màu p.loadColor); p.loadPos mặc định trên đầu
+      if (p.load === 'plank') { const lp = p.loadPos || [0, 1.62, .05]; set('plank', g, comp(T.loc, lp[0], lp[1] + bob, lp[2], 0, p.loadYaw ?? 0, 0)); } else hide('plank', g);
+      if (p.load === 'sack') {
+        const lp = p.loadPos || [0, 1.66, .05]; set('sack', g, comp(T.loc, lp[0], lp[1] + bob, lp[2]));
+        const col = p.loadColor || '#8a5a32'; if (c.loadC !== col) { c.loadC = col; P.sack.setColorAt(g, new THREE.Color(col)); P.sack.instanceColor.needsUpdate = true; }
+      } else hide('sack', g);
       // head group
       comp(T.loc, 0, .78 + bob, 0, p.nod || 0, p.look || 0, p.tilt || 0); T.head.multiplyMatrices(T.root, T.loc);
       comp(T.loc, 0, -.78, 0); T.head.multiply(T.loc);
@@ -162,6 +179,20 @@ export class Crowd {
   }
 }
 
+const TOOLS = ['shovel', 'pick', 'axe', 'saw'], WORK = [...TOOLS, 'plank', 'sack'];
+const cyl = (r, h) => new THREE.CylinderGeometry(r, r, h, 6);
+// Gộp nhiều khối có màu riêng thành một geometry (vertex colors) — mỗi dụng cụ là một InstancedMesh.
+function colored(parts) {
+  const pos = [], nor = [], col = [], c = new THREE.Color();
+  for (const [geo, color, x, y, z] of parts) {
+    const gg = geo.toNonIndexed(); gg.translate(x, y, z); c.set(color);
+    pos.push(...gg.attributes.position.array); nor.push(...gg.attributes.normal.array);
+    for (let i = 0; i < gg.attributes.position.count; i++) col.push(c.r, c.g, c.b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
 function mergeTool() {
   const handle = new THREE.CylinderGeometry(.03, .03, .4, 6); handle.translate(0, .1, 0);
   const head = new THREE.BoxGeometry(.22, .1, .1); head.translate(0, .3, 0);
