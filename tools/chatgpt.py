@@ -158,6 +158,9 @@ def json_done(t):
         elif ch in '}]': depth -= 1
     return depth == 0 and not ins
 
+# Thanh nút dưới câu trả lời (Sao chép · 👍 · 👎 · 🔊 · Chia sẻ · …) chỉ hiện khi ChatGPT viết xong — tín hiệu "xong" chắc nhất
+DONE_SEL = ['[data-testid="copy-turn-action-button"]', '[data-testid="good-response-turn-action-button"]', '[data-testid="voice-play-turn-action-button"]',
+            'button[aria-label="Sao chép"]', 'button[aria-label="Copy"]', 'button[aria-label*="Phản hồi tốt" i]', 'button[aria-label*="Good response" i]']
 ANSWER_SEL = ['[data-message-author-role="assistant"]', 'article[data-turn="assistant"]', '[data-testid^="conversation-turn"] .markdown', 'div.markdown']
 USER_SEL = ['[data-message-author-role="user"]', 'article[data-turn="user"]']
 
@@ -325,7 +328,7 @@ async def do_ask(p, res, prompt, out, show, timeout):
         await snap(page)
         await dismiss_popups(page)
         if not await composer(page, wait=30): raise Fail('before', 'Không thấy ô nhập tin nhắn của ChatGPT (giao diện có thể đã đổi) — xem ảnh chụp gỡ rối.')
-        n0, _, _, _ = await last_answer(page); u0, _ = await count_of(page, USER_SEL); url0 = page.url
+        n0, _, _, _ = await last_answer(page); u0, _ = await count_of(page, USER_SEL); url0 = page.url; a0, _ = await count_of(page, DONE_SEL)
         step(f'Dán prompt ({len(prompt):,} ký tự)…'.replace(',', '.'))
         await type_prompt(page, prompt)
         await send_message(page, prompt, u0, url0)
@@ -337,13 +340,14 @@ async def do_ask(p, res, prompt, out, show, timeout):
             n, text, code, sel_used = await last_answer(page)
             has = n > n0 and bool(text)
             stop = await first(page, 'stop')
+            bar = has and (await count_of(page, DONE_SEL))[0] > a0     # thanh nút (Sao chép, 👍, 🔊, Chia sẻ…) đã hiện dưới câu trả lời
             if has and text != last: last, t_change, stable = text, now, 0
             idle = now - t_change
             if now - t_snap >= (4 if DEBUG else 10): t_snap = now; await snap(page)
             if now - t_diag >= (10 if DEBUG else 30):
                 t_diag = now
                 step(f'🔎 {int(el)}s · câu trả lời: {"có" if has else "chưa"} ({len(text) if has else 0} ký tự{", JSON đủ" if has and json_done(code or text) else ""})'
-                     f' · nút Dừng: {"có" if stop else "không"} · chữ đứng yên {int(idle) if has else "-"}s' + (f' · bộ chọn {sel_used}' if DEBUG and sel_used else ''))
+                     f' · nút Dừng: {"có" if stop else "không"} · thanh nút dưới câu trả lời: {"có" if bar else "chưa"} · chữ đứng yên {int(idle) if has else "-"}s' + (f' · bộ chọn {sel_used}' if DEBUG and sel_used else ''))
             cmd = command()
             if cmd == 'abort': raise Fail('abort', 'Bạn đã huỷ bước ChatGPT.')
             if cmd == 'take':
@@ -364,6 +368,7 @@ async def do_ask(p, res, prompt, out, show, timeout):
                 if el > timeout: raise Fail('stall', f'Quá {timeout // 60} phút chưa có câu trả lời.')
                 continue
             if len(text) - shown > 3000: shown = len(text); step(f'ChatGPT đang viết… {len(text):,} ký tự'.replace(',', '.'))
+            if bar and not stop and idle >= 2: break                               # ChatGPT hiện thanh nút dưới câu trả lời = đã viết xong
             if stop: stable = 0
             else:
                 stable += 1
