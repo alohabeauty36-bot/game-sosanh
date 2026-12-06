@@ -106,6 +106,7 @@ export function buildRequest(idea, o = {}) {
   }
   if (o.credit) extra += `\n\nÝ tưởng này của khán giả ${o.credit} — thêm trường "credit": "${o.credit}" và cảm ơn họ trong caption.`;
   if (o.lessons && o.lessons.length) extra += `\n\nBÀI HỌC TỪ SỐ LIỆU KÊNH (ưu tiên áp dụng):\n- ${o.lessons.join('\n- ')}`;
+  if (o.recent) extra += `\n\nĐA DẠNG KÊNH (YouTube/TikTok hạn chế kiếm tiền với video lặp lại, trông như làm từ một khuôn): ${o.recent}\nHãy chọn bối cảnh, thảm họa, số phe/kiểu ranh giới và kiểu cú lật KHÁC những thứ trên${o.sim ? ' (trong phạm vi kết quả mô phỏng đã định)' : ''}, trừ khi ý tưởng bắt buộc. Nhân vật chính quen thuộc của kênh thì GIỮ (làm series là tốt).`;
   if (o.bible && o.bible.trim()) extra += `\n\nNHÂN VẬT & BỐI CẢNH CỐ ĐỊNH CỦA KÊNH (người dùng cung cấp — giữ NGUYÊN đặc điểm trong "bible", "teams" và mọi prompt; chỉ thay khi ý tưởng bắt buộc):\n${o.bible.trim().slice(0, 3000)}`;
   return `${SYSTEM}${extra}\n\nÝ TƯỞNG: ${idea}\n\nTrả về JSON viết liền một dòng, không thụt lề, không xuống dòng, không kèm chữ nào khác.`;
 }
@@ -121,18 +122,18 @@ QUAN TRỌNG — cách trả lời (bạn là ChatGPT hoặc một AI khác, kh�
 export function externalRequest(idea, o = {}) { return buildRequest(idea, o) + EXTERNAL_TAIL; }
 export function externalReviewRequest(story, o = {}) { return directorReviewRequest(story, o) + EXTERNAL_TAIL; }
 // Bước 1/2 khi có "🎲 Mô phỏng 1.000 lần": ChatGPT chỉ chấm đặc điểm các phe, máy người dùng tự chạy mô phỏng.
-export function externalSimSetupRequest(idea) {
-  return simSetupRequest(idea) + `
+export function externalSimSetupRequest(idea, o = {}) {
+  return simSetupRequest(idea, o) + `
 
 QUAN TRỌNG — cách trả lời (bạn là ChatGPT hoặc một AI khác, không phải Claude):
 - Chỉ trả lời bằng MỘT khối mã \`\`\`json … \`\`\` chứa đúng một đối tượng JSON hợp lệ (dấu ngoặc kép thẳng, không chú thích, không dấu phẩy thừa), không viết gì trước hay sau.
 - Đây mới là bước chấm thông số; KHÔNG viết kịch bản.`;
 }
 
-export function simSetupRequest(idea) {
+export function simSetupRequest(idea, o = {}) {
   return `Bạn thiết kế thông số cho một mô phỏng sinh tồn "Game So Sánh" (các phe sống trên một hòn đảo).
 Từ Ý TƯỞNG, trả về MỘT JSON: {"biome": "island|desert|snow|jungle|volcano|mars", "steps": 6 hoặc 7, "hazards": [chọn 2–4 trong "storm","meteor","quake","flood","slime","volcano","collapse" hợp bối cảnh; "volcano" chỉ khi biome volcano], "teams": {"A": {"label": "TÊN PHE IN HOA ≤14 ký tự", "count": số người đúng ý tưởng (1–150; 3–4 phe thì ≤ 80), "era": 0–4 thời đại ban đầu, "traits": {"smart": 1–10 trí tuệ, "strong": 1–10 sức lao động/thể lực, "teamwork": 1–10 đoàn kết, "luck": 1–10 may mắn}}, "B": {...}, ... tối đa "D"}}.
-Chấm đặc điểm CÔNG BẰNG, sát thực tế của từng nhóm, không thiên vị để ra kết quả định trước. Không kèm chữ nào khác.
+Chấm đặc điểm CÔNG BẰNG, sát thực tế của từng nhóm, không thiên vị để ra kết quả định trước.${o.recent ? `\nĐA DẠNG KÊNH: ${o.recent} Nếu ý tưởng không bắt buộc, chọn biome và hazards KHÁC những thứ đã dùng nhiều ở trên.` : ''} Không kèm chữ nào khác.
 Ý TƯỞNG: ${idea}`;
 }
 

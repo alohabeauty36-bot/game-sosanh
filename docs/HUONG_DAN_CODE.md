@@ -94,6 +94,12 @@ stories/<id>.json  ──compileStory()──►  scenario  ──new Engine()�
 ### `src/audio.js` — âm thanh trong trình duyệt
 - `renderSoundtrack(duration, events, seed)`: dùng `OfflineAudioContext` tổng hợp nhạc theo `mood` + SFX theo `events` thành một `AudioBuffer` (dùng khi xem trên trang và khi quay video trong trình duyệt). Bản Python tương ứng (chất lượng cao hơn) là `tools/audio.py`.
 
+### `src/variety.js` — độ đa dạng nội dung
+- `features(story)`: "khuôn" của kịch bản — bối cảnh, ranh giới, số phe, tên các phe (bỏ "PHE ", emoji), thảm họa (từ `events` và `sim.timeline`). Nhân vật chính lặp lại không tính (làm series là tốt).
+- `similarity(a, b)` → điểm 0–9 + lý do: cùng cặp đối đầu 3, cùng bối cảnh 2, cùng kiểu thảm họa (Jaccard ≥ .5) 2, cùng ranh giới 1, cùng số phe 1.
+- `varietyReport(story, recent)`: so với 5 kịch bản gần nhất (`recentEntries()` trong `main.js`, bỏ mẫu có sẵn và bản tiếng Anh) → cảnh báo khi điểm ≥ 6, bối cảnh lặp ≥ 2 lần, thảm họa lặp ≥ 3 lần, hoặc cả chuỗi cùng số phe + ranh giới; kèm gợi ý bối cảnh/thảm họa chưa dùng. Trang hiện ở ô 🔁 trên nút Xuất MP4.
+- `recentHint(recent)`: tóm tắt những gì video gần đây đã dùng, `buildRequest`/`simSetupRequest` chèn vào mục "ĐA DẠNG KÊNH" để Claude/ChatGPT tự chọn khác.
+
 ### `src/storyboard.js` — bảng phân cảnh chuẩn sản xuất
 - `storyboard(scn)` → các dòng 5 cột *Cảnh số / Thời lượng · Góc máy & Chuyển động Camera · Mô tả hình ảnh & Hành động 3D · Âm thanh / SFX / Lời thoại · Prompt AI tiếng Anh* cho teaser, hook, từng cảnh, kết. Lấy từ `shot` đạo diễn viết; thiếu thì tự dựng từ hành động/sự kiện/bối cảnh (prompt tiếng Anh ghép từ `bible`).
 - `storyboardMarkdown`, `storyboardCSV` (có BOM để Excel đọc đúng tiếng Việt). Trang web hiện bảng (nút 🎞), chép Markdown, tải CSV; khi xuất MP4 qua máy, file `<tên video> - phan canh.md` nằm cạnh video.
