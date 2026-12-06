@@ -52,6 +52,15 @@ export async function renderSoundtrack(duration, events, seed = 1) {
     const t = e.t; if (!(t >= 0) || t > duration) continue;
     switch (e.type) {
       case 'pop': case 'build': { const o = note(500, t, .14, 'sine', .45, fxBus); o.frequency.exponentialRampToValueAtTime(1400, t + .08); break; }
+      case 'hammer': { const g = .16 * (e.g ?? 1); note(1250, t, .09, 'triangle', g, fxBus); note(2600, t, .05, 'sine', g * .5, fxBus); noise(t, .04, g * .7, 'highpass', 3000, fxBus); break; }
+      case 'chop': { const g = .3 * (e.g ?? 1); const o = note(190, t, .16, 'sine', g, fxBus); o.frequency.exponentialRampToValueAtTime(90, t + .14); noise(t, .12, g * .8, 'lowpass', 1400, fxBus); break; }
+      case 'mine': { const g = .18 * (e.g ?? 1); note(1900, t, .12, 'triangle', g, fxBus); note(2900, t, .08, 'sine', g * .6, fxBus); noise(t + .02, .3, g * .6, 'lowpass', 900, fxBus); break; }
+      case 'shovel': { const g = .22 * (e.g ?? 1); noise(t, .24, g, 'bandpass', 1800, fxBus, 1.2); noise(t + .2, .1, g * .9, 'lowpass', 400, fxBus); break; }
+      case 'saw': { const g = .12 * (e.g ?? 1); const n = noise(t, .2, g, 'bandpass', 2400, fxBus, 3); n.f.frequency.linearRampToValueAtTime(1600, t + .18); break; }
+      case 'chirp': { let s2 = e.seed || 1; const r2 = () => { s2 = (s2 * 16807) % 2147483647; return s2 / 2147483647; }; for (let k = 0; k < 3; k++) { const f0 = 2600 + r2() * 900, o = note(f0, t + k * .11, .07, 'sine', .05, fxBus); o.frequency.exponentialRampToValueAtTime(f0 * 1.5, t + k * .11 + .06); } break; }
+      case 'plop': { const o = note(650, t, .1, 'sine', .1, fxBus); o.frequency.exponentialRampToValueAtTime(1300, t + .08); noise(t + .03, .2, .05, 'lowpass', 2500, fxBus); break; }
+      case 'moo': { const o = note(150, t, .95, 'sawtooth', .07, fxBus, .12); o.frequency.setValueCurveAtTime(new Float32Array([140, 165, 150, 120]), t, .9); break; }
+      case 'cart': for (let k = 0; k < 6; k++) noise(t + k * .08, .05, .06, 'bandpass', 1200 + (k % 2) * 500, fxBus, 2); break;
       case 'blip': { const o = note(900, t, .1, 'square', .08, fxBus); o.frequency.linearRampToValueAtTime(1500, t + .08); break; }
       case 'whoosh': { const n = noise(t, .45, .5, 'bandpass', 600, fxBus, 1.5); n.f.frequency.exponentialRampToValueAtTime(3000, t + .4); break; }
       case 'slam': { const o = note(90, t, .35, 'sine', .7, fxBus); o.frequency.exponentialRampToValueAtTime(40, t + .3); noise(t, .12, .3, 'lowpass', 2000, fxBus); break; }

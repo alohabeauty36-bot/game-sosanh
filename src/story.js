@@ -4,7 +4,7 @@
 import { simEvents } from './simulate.js';
 import { storySeed, mapParams, riverFns } from './mapgen.js';
 const BUILD_TYPES = ['home', 'hutMessy', 'hutNeat', 'house', 'farm', 'tent', 'lamppost', 'pile', 'crate', 'flag', 'tower', 'board', 'sign', 'campfire', 'tree', 'well', 'waterwheel'];
-const ACTIONS = ['idle', 'wave', 'cheer', 'work', 'think', 'sit', 'eat', 'tired', 'panic', 'wander', 'dance', 'point', 'clap', 'study', 'sleep', 'cry', 'angry', 'dig', 'mine', 'carry', 'saw', 'chop', 'plant'];
+const ACTIONS = ['idle', 'wave', 'cheer', 'work', 'think', 'sit', 'eat', 'tired', 'panic', 'wander', 'dance', 'point', 'clap', 'study', 'sleep', 'cry', 'angry', 'dig', 'mine', 'carry', 'saw', 'chop', 'plant', 'fish', 'cook'];
 const FACES = ['happy', 'cry', 'shock', 'love', 'angry', 'sleep', 'smug'];
 const ACCS = ['glasses', 'cap', 'goggles', 'hardhat', 'sprout', 'crown', 'bow', 'tophat', 'helmet', 'headband'];
 const TODS = ['day', 'sunset', 'night', 'storm'];
@@ -13,6 +13,8 @@ const BIOMES = ['island', 'desert', 'snow', 'jungle', 'volcano', 'mars'];
 // Chuyển động máy quay đạo diễn chọn cho từng cảnh (áp lên góc máy theo "focus").
 export const CAM_MOVES = ['static', 'dollyIn', 'dollyOut', 'pan', 'orbit', 'crane', 'lowAngle', 'topDown'];
 const STRUCT = new Set(['home', 'hutMessy', 'hutNeat', 'house', 'tent']);
+// cảnh "bình thường" của một phe → một phần dân làng làm việc thường ngày (không áp dụng khi ăn mừng, hoảng loạn, khóc…)
+const CALM = new Set(['idle', 'work', 'think', 'wander', 'study', 'sit', 'eat', 'point', 'clap', 'dig', 'mine', 'saw', 'chop', 'plant', 'carry', 'fish', 'cook']);
 const KEYS = ['A', 'B', 'C', 'D'];
 const COLORS = ['#3d7dd8', '#ff8c1a', '#2fbf5f', '#c04bd8'];
 // Độ dài video: > 60 giây để đủ điều kiện TikTok Creator Rewards (chỉ tính video dài hơn 1 phút).
@@ -195,7 +197,7 @@ export function compileStory(raw) {
   // ---- middle scenes
   const kept = {}, slotUsed = {}, pop = {}, era = {}, lights = {};
   keys.forEach(k => { kept[k] = []; slotUsed[k] = 0; pop[k] = teams[k].base; era[k] = S.teams[k].era ?? 1; lights[k] = false; });
-  let bridge = false, gate = false; const persist = [];   // công trình chung giữ lại các cảnh sau (cửa hầm)
+  let bridge = false, gate = false; const persist = []; const village = {}; keys.forEach(k => village[k] = null);   // village[k]: bếp, gốc củi, bò của làng (giữ qua các cảnh)   // công trình chung giữ lại các cảnh sau (cửa hầm)
   const prev = () => keys.flatMap(k => kept[k]).map(p => ({ ...p, at: 0, build: undefined, collapseAt: undefined, upgrade: undefined }));
   const climaxInfo = [], mids = [];
   const compactSlots = k => { const sl = Z[k].slots; let i = 0; kept[k].forEach(p => { if (p.type !== 'waterwheel' && p.type !== 'campfire') p.pos = sl[i++]; }); slotUsed[k] = i; };
@@ -222,6 +224,7 @@ export function compileStory(raw) {
     keys.forEach(k => kept[k].forEach(p => { const c = { ...p, at: p.__up ?? 0, upgrade: p.__up != null ? true : undefined, build: undefined }; delete c.__up; delete p.__up; props.push(c); }));
     if (bridge) crossings(nT, rx, rzf).forEach(([x, z, r]) => props.push({ type: 'bridgeArch', pos: [x, z], rot: r, y: -.45, opts: { len: 9.5 } }));
     persist.forEach(p => props.push({ ...p, at: 0 }));
+    keys.forEach(k => village[k] && village[k].props.forEach(p => props.push({ ...p, at: 0 })));
     for (const k of keys) {
       const s = segOf(k); const w0 = s ? s.t0 + (s.t0 ? .7 : .35) : .3, w1 = s ? s.t1 - .5 : 1.0;
       const items = []; for (const b of sc.sides[k].build) for (let i = 0; i < b.n; i++) items.push(b);
@@ -343,11 +346,35 @@ export function compileStory(raw) {
       const gs = crowd(k, nShow[k], extra).map(g => (onBridge && g.from === 0 ? [{ ...g, from: onBridge.to, noHero: true }] : [g])).flat().filter(g => g.to > g.from);
       if (!ev.has('merge') && side.action === 'work') gs.forEach(g => g.face = [Z[k].cx, Z[k].cz - 12]);
       if (['carry'].includes(side.action) || side.then === 'carry') gs.forEach(g => { g.carry = { to: [Z[k].cx, Z[k].cz - 6] }; g.load = era[k] >= 2 ? 'sack' : 'plank'; g.loadColor = era[k] >= 2 ? '#b04a33' : undefined; });
-      // thợ (xây nhà / cầu / đào hầm) lấy từ cuối đám đông người lớn của phe — dân số không đổi
+      // 🏘 Làng sống động: cảnh bình thường thì ~1/3 dân làng tách ra làm việc thường ngày ở đúng chỗ
+      if (CALM.has(side.action) && !ev.has('merge') && nShow[k] >= 14) {
+        const { cx, cz } = Z[k], sx = cx <= 0 ? -1 : 1, night = sc.tod === 'night';
+        if (!village[k]) {
+          const fire = [cx + sx * 6.8, cz + 4.6], block = [cx + sx * 9.2, cz - 1.5];
+          const vp = [{ type: 'cookfire', pos: fire, silent: true }, { type: 'woodblock', pos: block, rot: sx > 0 ? Math.PI : 0, silent: true }];
+          if (['island', 'jungle'].includes(S.biome)) vp.push({ type: 'cows', pos: [cx + sx * 10.5, cz + 8], opts: { n: 2 }, silent: true });
+          village[k] = { fire, block, props: vp }; vp.forEach(p => props.push({ ...p, at: 0 }));
+        }
+        const { fire, block } = village[k], life = [];
+        life.push({ n: 1, action: 'cook', layout: { type: 'points', pts: [[fire[0], fire[1] - 1.15]] }, face: fire });
+        life.push({ n: night ? 4 : 2, action: 'eat', layout: { type: 'circle', c: fire, r: 1.45, rot: .6 }, face: fire });
+        if (!night) {
+          life.push({ n: 3, action: 'chase', layout: { type: 'cluster', c: [cx - sx * 2.5, cz + 6.8] }, r: 1.5, speed: 2.2, scale: .72 });
+          life.push({ n: 1, action: 'chop', layout: { type: 'points', pts: [[block[0], block[1] + 1.05]] }, face: block });
+          const vert = nT !== 3 || k !== 'C';
+          if (S.divider === 'river') life.push({ n: 2, action: 'fish', layout: { type: 'points', pts: vert ? [cz + 2.5, cz + 5.5].map(z => [rx(z) + (cx <= 0 ? -3.9 : 3.9), z]) : [cx - 2.5, cx + 2.5].map(x => [x, rzf(x) - 3.9]) }, face: vert ? [rx(cz + 4), cz + 4] : [cx, rzf(cx)] });
+          const farm = kept[k].find(p => p.type === 'farm');
+          if (farm) { life.push({ n: 2, action: 'plant', layout: { type: 'points', pts: [[farm.pos[0] - .8, farm.pos[1] + .3], [farm.pos[0] + .8, farm.pos[1] - .3]] }, face: farm.pos }); props.push({ type: 'chickens', pos: [farm.pos[0] + 2.2, farm.pos[1] + 1.6], opts: { n: 4, r: 1.4 }, at: 0, silent: true }); }
+          life.push({ n: 2, action: 'wander', layout: { type: 'points', pts: [[cx + sx * 3, cz + 8.2], [cx - sx * 4.5, cz - .5]] }, r: 1.6 });
+        }
+        let budget = Math.min(13, Math.floor(Math.min(nShow[k], teams[k].base) * .35) - jobs[k].reduce((a, j) => a + j.n, 0));
+        for (const j of life) { if (j.n > budget) continue; jobs[k].push({ ...j, life: true }); budget -= j.n; }
+      }
+      // thợ (xây nhà / cầu / đào hầm) và việc thường ngày lấy từ cuối đám đông người lớn của phe — dân số không đổi
       const W = jobs[k].reduce((a, j) => a + j.n, 0), ag = gs.find(g => !g.scale && !g.noHero) || gs.find(g => !g.scale);
       if (W && ag && ag.to - ag.from >= W + 3) {
         let at = ag.to - W; ag.to = at;
-        for (const j of jobs[k]) { groups.push({ team: k, from: at, to: at + j.n, noHero: true, layout: j.layout, action: j.action, face: j.face, carry: j.carry, load: j.load, loadColor: j.loadColor, action2: extra.action2 === 'panic' ? 'panic' : undefined, switchAt: extra.switchAt }); at += j.n; }
+        for (const j of jobs[k]) { groups.push({ team: k, from: at, to: at + j.n, noHero: true, layout: j.layout, action: j.action, face: j.face, carry: j.carry, load: j.load, loadColor: j.loadColor, r: j.r, speed: j.speed, scale: j.scale, life: j.life, action2: extra.action2 === 'panic' ? 'panic' : undefined, switchAt: extra.switchAt }); at += j.n; }
       }
       groups.push(...gs);
       pop[k] = nShow[k];
@@ -377,7 +404,7 @@ export function compileStory(raw) {
     stats: mids[ci].stats, voTiming: voTiming(S.teaser.vo, TEASER, .05),
   };
   // ---- ending (6s)
-  const endProps = prev(); persist.forEach(p => endProps.push({ ...p, at: 0 })); if (bridge) crossings(nT, rx, rzf).forEach(([x, z, r]) => endProps.push({ type: 'bridgeArch', pos: [x, z], rot: r, y: -.45, opts: { len: 9.5 } }));
+  const endProps = prev(); persist.forEach(p => endProps.push({ ...p, at: 0 })); keys.forEach(k => village[k] && village[k].props.forEach(p => endProps.push({ ...p, at: 0 }))); if (bridge) crossings(nT, rx, rzf).forEach(([x, z, r]) => endProps.push({ type: 'bridgeArch', pos: [x, z], rot: r, y: -.45, opts: { len: 9.5 } }));
   const open = S.ending.mood === 'open';
   if (!open) endProps.push({ type: 'fireworks', opts: { bursts: [.4, 1.1, 1.9, 2.7, 3.5, 4.3].map((t, i) => ({ t, pos: [[-6, 6, 0, -8, 8, 0][i], 15 + (i % 3) * 2, -11], color: ['#ff4d6d', '#4dd2ff', '#ffd23f', '#7dff7a', '#ff8cff', '#ffffff'][i] })) } });
   const wide = S.divider === 'mountains' || S.divider === 'wall';   // núi/tường vẫn đứng ở cảnh kết → đám đông đứng xa đường giữa hơn

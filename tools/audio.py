@@ -175,8 +175,42 @@ def S_powerdown():
 def S_squish():
     n = int(.25 * SR); t = np.arange(n) / SR; f = 180 + 300 * np.exp(-t * 20)
     return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 14) * .8
+# tiếng lao động & sự sống nền (khớp src/audio.js)
+def S_hammer():
+    n = int(.1 * SR); t = np.arange(n) / SR
+    return (np.sin(2 * np.pi * 1250 * t) + .5 * np.sin(2 * np.pi * 2600 * t)) * np.exp(-t * 45) + lp(noise(n), .6) * np.exp(-t * 90) * .5
+def S_chop():
+    n = int(.18 * SR); t = np.arange(n) / SR; f = 90 + 100 * np.exp(-t * 20)
+    return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 22) + lp(noise(n), .2) * np.exp(-t * 30) * .8
+def S_mine():
+    n = int(.32 * SR); t = np.arange(n) / SR
+    return (np.sin(2 * np.pi * 1900 * t) + .6 * np.sin(2 * np.pi * 2900 * t)) * np.exp(-t * 35) * .8 + lp(noise(n), .15) * np.exp(-t * 10) * .5
+def S_shovel():
+    n = int(.34 * SR); t = np.arange(n) / SR; scrape = (noise(n) - lp(noise(n), .3)) * np.sin(np.pi * np.minimum(1, t / .24)) * (t < .24)
+    return scrape * .8 + lp(noise(n), .05) * np.exp(-np.maximum(0, t - .2) * 25) * (t > .2) * 1.5
+def S_saw():
+    n = int(.22 * SR); t = np.arange(n) / SR; x = noise(n) - lp(noise(n), .45)
+    return x * np.sin(np.pi * t / .22) * .7
+def S_chirp(seed):
+    r = np.random.default_rng(seed); out = np.zeros(int(.45 * SR))
+    for k in range(3):
+        m = int(.07 * SR); t = np.arange(m) / SR; f0 = 2600 + r.random() * 900; f = f0 * (1 + .5 * t / .07)
+        put(out, np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * t / .07), k * .11, .5)
+    return out
+def S_plop():
+    n = int(.22 * SR); t = np.arange(n) / SR; f = 650 * (1 + t / .08) * (t < .08) + 1300 * (t >= .08)
+    return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 30) + lp(noise(n), .4) * np.exp(-t * 15) * .3
+def S_moo():
+    n = int(.95 * SR); t = np.arange(n) / SR; f = 150 + 15 * np.sin(np.pi * t / .95) - 30 * t
+    ph = np.cumsum(f) / SR; saw = 2 * (ph % 1) - 1
+    return lp(saw, .08) * np.minimum(1, t / .12) * np.exp(-np.maximum(0, t - .6) * 6) * 2.5
+def S_cart():
+    out = np.zeros(int(.6 * SR))
+    for k in range(6): m = int(.05 * SR); x = noise(m) * np.exp(-np.arange(m) / SR * 80); put(out, x - lp(x, .3), k * .08, .5)
+    return out
 LIB = {'rewind': (S_rewind(), .6), 'impact': (S_impact(), .7), 'pop': (S_pop(), .5), 'blip': (S_blip(), .25), 'whoosh': (S_whoosh(), .55), 'slam': (S_slam(), .6), 'crash': (S_crash(), .7), 'splash': (S_splash(), .6),
        'boing': (S_boing(), .3), 'thunder': (S_thunder(), .9), 'firework': (S_firework(), .45), 'rocket': (S_rocket(), .6), 'build': (S_build(), .4)}
+WCACHE = {}
 events = [e for e in events_all if e['type'] != 'mood']
 events = [e for e in events if e['t'] == e['t']]
 for e in events:
@@ -189,6 +223,11 @@ for e in events:
     if ty == 'babble': put(sfx, S_babble(e.get('n', 5), e.get('pitch', 1), e.get('seed', 1)), e['t'], .32); continue
     if ty in ('eruption', 'quake'): put(sfx, S_rumble(e.get('dur', 2)), e['t'], .7); continue
     if ty == 'flood': put(sfx, S_flood(e.get('dur', 3)), e['t'], .6); continue
+    work = {'hammer': (S_hammer, .22), 'chop': (S_chop, .32), 'mine': (S_mine, .22), 'shovel': (S_shovel, .25), 'saw': (S_saw, .14), 'plop': (S_plop, .12), 'moo': (S_moo, .22), 'cart': (S_cart, .12)}
+    if ty in work:
+        if ty not in WCACHE: WCACHE[ty] = work[ty][0]()
+        put(sfx, WCACHE[ty], e['t'], work[ty][1] * e.get('g', 1)); continue
+    if ty == 'chirp': put(sfx, S_chirp(e.get('seed', 1)), e['t'], .1); continue
     extra = {'upgrade': (S_upgrade, .5), 'whistle': (S_whistle, .5), 'explosion': (S_explosion, .9), 'powerdown': (S_powerdown, .5), 'squish': (S_squish, .5)}
     if ty in extra: put(sfx, extra[ty][0](), e['t'], extra[ty][1]); continue
     if ty not in LIB: continue

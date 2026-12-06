@@ -73,6 +73,10 @@ export class Crowd {
     add('pick', colored([[cyl(.035, .85), '#9a6a3a', 0, .35, 0], [new THREE.BoxGeometry(.07, .08, .78), '#8d969f', 0, .76, 0], [new THREE.ConeGeometry(.045, .16, 6).rotateX(Math.PI / 2), '#8d969f', 0, .76, .47], [new THREE.ConeGeometry(.045, .16, 6).rotateX(-Math.PI / 2), '#8d969f', 0, .76, -.47]]), vc);
     add('axe', colored([[cyl(.033, .72), '#9a6a3a', 0, .3, 0], [new THREE.BoxGeometry(.06, .24, .26), '#a9b3bd', 0, .6, .14]]), vc);
     add('saw', colored([[new THREE.BoxGeometry(.1, .18, .14), '#c0392b', 0, 0, 0], [new THREE.BoxGeometry(.03, .16, .72), '#c9d1d9', 0, -.02, .43]]), vc);
+    const ln = [0, -Math.cos(1.0), Math.sin(1.0)], tip = 1.55;   // dây câu: hướng thẳng xuống khi cần nghiêng 1.0 rad
+    const line = new THREE.CylinderGeometry(.008, .008, 1.25, 4); line.translate(0, -.625, 0); line.applyMatrix4(new THREE.Matrix4().makeRotationX(-1.0));
+    add('rod', colored([[cyl(.025, tip + .2), '#7a4f2a', 0, (tip + .2) / 2 - .2, 0], [line, '#f4f4f4', 0, tip, 0], [new THREE.SphereGeometry(.06, 6, 5), '#ff3b3b', ln[0] * 1.25, tip + ln[1] * 1.25, ln[2] * 1.25]]), vc);
+    add('ladle', colored([[cyl(.025, .7), '#9a6a3a', 0, -.25, 0], [new THREE.SphereGeometry(.09, 8, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), '#9aa3ad', 0, -.6, 0]]), vc);
     add('plank', new THREE.BoxGeometry(1.5, .1, .3), toon('#c08a4b'));
     add('sack', new THREE.BoxGeometry(.56, .38, .44), white, 1, () => '#8a5a32');
     add('sweat', sph(.07, 8, 6), new THREE.MeshBasicMaterial({ color: '#8fd8ff' }));
@@ -179,7 +183,7 @@ export class Crowd {
   }
 }
 
-const TOOLS = ['shovel', 'pick', 'axe', 'saw'], WORK = [...TOOLS, 'plank', 'sack'];
+const TOOLS = ['shovel', 'pick', 'axe', 'saw', 'rod', 'ladle'], WORK = [...TOOLS, 'plank', 'sack'];
 const cyl = (r, h) => new THREE.CylinderGeometry(r, r, h, 6);
 // Gộp nhiều khối có màu riêng thành một geometry (vertex colors) — mỗi dụng cụ là một InstancedMesh.
 function colored(parts) {
