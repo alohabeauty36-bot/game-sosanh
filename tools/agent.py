@@ -388,12 +388,57 @@ def make_brief(d, it):
     if len(brief) < 80: raise AgentError('ChatGPT trả về prompt kịch bản quá ngắn.')
     return brief[:6000]
 
+# ---------------------------------------------------------------- 📝 prompt mẫu của chủ kênh (màn hình 📝 Prompt mẫu)
+# .runtime/prompt-mau.json: {on, short, last, items: [{id, name, text, on, uses, created}]} — trang web sửa qua /api/templates.
+TPL_LOCK = threading.RLock()
+def _tpl_file(): return os.path.join(H['root'], '.runtime', 'prompt-mau.json')
+def tpl_load():
+    try: c = json.load(open(_tpl_file(), encoding='utf-8'))
+    except Exception: c = {}
+    c.setdefault('on', True); c.setdefault('short', True); c.setdefault('last', None)
+    c['items'] = [x for x in (c.get('items') or []) if isinstance(x, dict) and x.get('id')]
+    return c
+def tpl_save(c):
+    with TPL_LOCK:
+        os.makedirs(os.path.dirname(_tpl_file()), exist_ok=True)
+        tmp = _tpl_file() + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f: json.dump(c, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, _tpl_file())
+def tpl_used(tid):
+    with TPL_LOCK:
+        c = tpl_load()
+        for x in c['items']:
+            if x['id'] == tid: x['uses'] = int(x.get('uses') or 0) + 1; x['last_used'] = time.time()
+        c['last'] = tid; tpl_save(c)
+def tpl_active(): c = tpl_load(); return c['on'] and any(x.get('on', True) and len(str(x.get('text') or '').strip()) >= 40 for x in c['items'])
+
+def tpl_story(d, it):
+    """Viết CÂU CHUYỆN theo một prompt mẫu ngẫu nhiên (đã điền ý tưởng). → (tên prompt, ý tưởng kèm câu chuyện, câu chuyện, chi phí)."""
+    t = H['node']('tpl', {'cfg': tpl_load(), 'idea': it['idea']})
+    if not t.get('prompt'): raise AgentError('Không có prompt mẫu nào đang bật.')
+    step(f'📝 Viết câu chuyện theo prompt mẫu «{t["name"]}»…'); usd = 0
+    if d['script_brain'] == 'chatgpt': text = H['chatgpt'](t['prompt'], f'Prompt mẫu «{t["name"][:30]}»')
+    else:
+        text, usage = stream_text(d['key'], d['model'], '', t['prompt'], max_tokens=12000); usd = cost_of(d['model'], usage); add_cost(usd)
+    j = H['node']('tpl_idea', {'idea': it['idea'], 'story': text, 'name': t['name']})
+    if len(j.get('story') or '') < 120: raise AgentError('Câu chuyện viết theo prompt mẫu quá ngắn.')
+    tpl_used(t['id'])
+    return t['name'], j['idea'], j['story'], usd
+
 def write_story(d, it, stage=None):
     """→ (story, bảng phân cảnh, chi phí). stage(key, state, msg): báo tiến độ từng bước cho màn hình 🧪 Chạy thử."""
     S = stage or (lambda *a: None)
     brain = 'ChatGPT' if d['script_brain'] == 'chatgpt' else 'Claude'
-    idea = it['idea'] if isinstance(it, dict) else str(it)
-    if d['script_brain'] == 'chatgpt' and d.get('brief') and isinstance(it, dict):
+    idea = it['idea'] if isinstance(it, dict) else str(it); usd = 0
+    if isinstance(it, dict) and tpl_active():   # 📝 có prompt mẫu đang bật → bước 1 = viết câu chuyện theo prompt mẫu ngẫu nhiên
+        S('brief', 'run', f'{brain} đang viết câu chuyện theo prompt mẫu…')
+        try:
+            name, idea, tale, usd = tpl_story(d, it); it['template'] = name
+            say(f'  📝 Câu chuyện theo prompt mẫu «{name}»:\n' + '\n'.join('     │ ' + l for l in tale.splitlines()[:40]))
+            S('brief', 'ok', f'Prompt mẫu «{name}» · {len(tale.split()):,} chữ — {tale[:160]}…'.replace(',', '.'))
+        except Exception as ex:
+            say(f'  ⚠️ Bước prompt mẫu lỗi ({ex}) — viết thẳng từ ý tưởng.'); S('brief', 'warn', f'Lỗi: {ex} — viết thẳng từ ý tưởng')
+    elif d['script_brain'] == 'chatgpt' and d.get('brief') and isinstance(it, dict):
         step('📝 ChatGPT lập prompt kịch bản chi tiết…'); S('brief', 'run', 'ChatGPT đang lập prompt kịch bản…')
         try:
             brief = make_brief(d, it)
@@ -405,7 +450,7 @@ def write_story(d, it, stage=None):
     else: S('brief', 'skip', 'Đang tắt' if d['script_brain'] == 'chatgpt' else 'Chỉ dùng khi viết kịch bản bằng ChatGPT')
     if CANCEL.is_set(): raise AgentError('Đã dừng agent theo yêu cầu.')
     S('write', 'run', f'{brain} đang viết kịch bản JSON…')
-    usd = 0; story = None
+    story = None
     for attempt in range(2):
         req = H['node']('external' if d['script_brain'] == 'chatgpt' else 'write', {'idea': idea, 'recent': recent_stories(5), 'bible': d['bible'], 'lessons': d['lessons']})
         story, c = _story_call(d, req, 'Viết kịch bản'); usd += c
@@ -449,10 +494,10 @@ def make_video(d, it, stage=None, **enq):
         voice = d['voice'] if d['voice'] in H['voices']() else H['default_voice']()
         story['voice'] = voice
         story['map'] = new_map(story)   # luôn bản đồ mới, khác kiểu địa hình/cây/cảnh xa của các video gần đây (AI không được tự chọn seed)
-        story['agent'] = {'idea': it['idea'], 'at': time.strftime('%Y-%m-%d %H:%M'), 'score': it.get('score')}
+        story['agent'] = {'idea': it['idea'], 'at': time.strftime('%Y-%m-%d %H:%M'), 'score': it.get('score'), **({'template': it['template']} if it.get('template') else {})}
         sid = H['save_story'](story)
         name = H['enqueue'](sid, story, voice, board, iid, enq.pop('tiktok', d['auto_post']), **enq)
-        setf(state='queued', made_at=time.time(), story=sid, title=str(story.get('title') or it.get('title') or '')[:80], video=name, cost=round(it.get('cost', 0) + usd, 4))
+        setf(state='queued', made_at=time.time(), template=it.get('template'), story=sid, title=str(story.get('title') or it.get('title') or '')[:80], video=name, cost=round(it.get('cost', 0) + usd, 4))
         say(f'  🎬 Đã đưa vào hàng đợi xuất video: {name} (kịch bản ~${usd:.3f})')
         return True
     except Exception as ex:
@@ -629,7 +674,7 @@ def view():
         'spent': round(spent(d), 3), 'month': month(), 'state': dict(STATE), 'last_auto': d.get('last_auto'), 'modes': MODES,
         'loop_fail': d.get('loop_fail'), 'loop_wait': loop_wait(d), 'pool': len(pool_of(d, time.time())),
         'made_today': len([x for x in d['ideas'] if x.get('made_at') and time.strftime('%Y-%m-%d', time.localtime(x['made_at'])) == time.strftime('%Y-%m-%d')]),
-        'ideas': [{k: x.get(k) for k in ('id', 'idea', 'title', 'genre', 'hook', 'dilemma', 'trend', 'why', 'score', 'state', 'video', 'error', 'cost', 'dup_of', 'at')}
+        'ideas': [{k: x.get(k) for k in ('id', 'idea', 'title', 'genre', 'hook', 'dilemma', 'trend', 'why', 'score', 'state', 'video', 'error', 'cost', 'dup_of', 'at', 'template')}
                   for x in ideas if x.get('state') != 'dup'][:40],
         'dups': len([x for x in ideas if x.get('state') == 'dup']), 'runs': d['runs'][:10], 'states': STATE_VI,
         'made_total': len([x for x in d['ideas'] if x.get('state') in ('done', 'queued')]), 'genres': GENRES,

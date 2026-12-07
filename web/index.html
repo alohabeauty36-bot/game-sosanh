@@ -67,6 +67,13 @@ details.more textarea{min-height:80px;margin-top:6px}
 #pc-card h3,#tt-card h3,#ag-card h3{margin:16px 0 6px;font-size:18px}
 #ag-card[data-on="1"]{border-color:var(--shell)}
 #ag-card[data-mode="loop"] .ag-daily{display:none}
+.tpltext{min-height:160px;font:13px/1.45 ui-monospace,Consolas,monospace}
+.tpli{border:2px solid var(--line,rgba(255,255,255,.15));border-radius:14px;padding:8px 10px;margin:8px 0;background:var(--raise,transparent)}
+.tpli[data-on="0"]{opacity:.6}
+.tpli-h{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.tpli-h input[type=text]{flex:1;min-width:180px;min-height:38px;border:2px solid var(--ink);border-radius:10px;padding:2px 8px;font-weight:700;background:#fff;color:var(--ink)}
+.tpli .agi-meta{margin-top:2px}
+.tpli textarea{margin-top:6px}
 #ag-cg-box.dim{opacity:.6}
 .agtime{min-height:40px;border:3px solid var(--ink);border-radius:12px;padding:0 8px;font:inherit;font-weight:700;background:#fff;color:var(--ink);max-width:120px}
 .agi{border:2px solid rgba(255,255,255,.15);border-radius:14px;padding:8px 10px;margin:8px 0}.agi[data-state=dropped]{opacity:.55}.agi[data-state=done]{border-color:rgba(125,255,158,.5)}
@@ -234,6 +241,7 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
   <div class="brand"><span class="logo" aria-hidden="true">🎮</span><div><b>Game So Sánh</b><small>Xưởng phim chibi 3D</small></div></div>
   <nav class="nav" role="tablist" aria-label="Các màn hình" aria-orientation="vertical">
     <button class="navbtn" role="tab" id="tab-studio" data-tab="studio" aria-controls="view-studio" aria-selected="false"><span class="ni" aria-hidden="true">🎬</span><span class="nl">Xưởng phim</span><span class="nb" id="badge-studio" hidden></span></button>
+    <button class="navbtn" role="tab" id="tab-tpl" data-tab="tpl" aria-controls="view-tpl" aria-selected="false"><span class="ni" aria-hidden="true">📝</span><span class="nl">Prompt mẫu</span><span class="nb" id="badge-tpl" hidden></span></button>
     <button class="navbtn" role="tab" id="tab-agent" data-tab="agent" aria-controls="view-agent" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">🤖</span><span class="nl">Agent tự động</span><span class="nb" id="badge-agent" hidden></span></button>
     <button class="navbtn" role="tab" id="tab-pipeline" data-tab="pipeline" aria-controls="view-pipeline" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">🧪</span><span class="nl">Chạy thử A→Z</span><span class="nb" id="badge-pipeline" hidden></span></button>
     <button class="navbtn" role="tab" id="tab-videos" data-tab="videos" aria-controls="view-videos" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">🎞</span><span class="nl">Video &amp; xuất</span><span class="nb" id="badge-videos" hidden></span></button>
@@ -270,6 +278,7 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
           <li>Bấm <b>Copy code</b> ở khối JSON ChatGPT trả về, dán vào ô dưới đây, bấm <b>📥 Nhập kịch bản</b>.</li>
         </ol>
         <p class="note">Có tích <b>🎲 Mô phỏng 1.000 lần</b>: làm 2 lượt — lượt 1 ChatGPT chấm điểm các phe, dán về là máy tự mô phỏng 1.000 lần (miễn phí) và chép sẵn prompt lượt 2 để ChatGPT viết kịch bản theo kết quả.</p>
+        <p class="note">Có <b>📝 Prompt mẫu</b> đang bật: cũng làm 2 lượt — lượt 1 máy chép prompt mẫu (lấy ngẫu nhiên, ý tưởng điền ở cuối), ChatGPT viết câu chuyện, dán câu chuyện về là máy chép sẵn prompt lượt 2 để ChatGPT dựng thành kịch bản game.</p>
         <div id="p-sim" class="simcard" hidden><span id="p-sim-text"></span> <button id="p-sim-cancel" class="btn" type="button">✖ Huỷ</button></div>
         <div class="row"><button id="p-copy" class="btn primary" type="button">📋 Chép prompt viết kịch bản</button><a class="btn linkbtn" href="https://chatgpt.com/" target="_blank" rel="noopener">↗ Mở ChatGPT</a></div>
         <textarea id="p-text" readonly hidden aria-label="Prompt để chép"></textarea>
@@ -508,6 +517,28 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
       <div id="pl-log" class="plog" role="log" aria-live="off" tabindex="0"></div>
       <div class="row"><button id="pl-copy" class="btn sm" type="button">📋 Chép nhật ký</button><button id="pl-dl" class="btn sm" type="button">⬇ Tải .txt</button><button id="pl-clear" class="btn sm" type="button">🧹 Xoá màn hình</button><a class="btn sm linkbtn" href="/web/nhat-ky.html" target="_blank" rel="noopener">↗ Trang nhật ký đầy đủ</a></div>
     </div>
+  </div>
+</section>
+
+<section class="view" id="view-tpl" role="tabpanel" aria-labelledby="tab-tpl" data-view="tpl">
+  <header class="pagehead"><div><h1>📝 Prompt mẫu viết kịch bản</h1><p class="lede">Lưu nhiều prompt mẫu kiểu "viết câu chuyện từ MỘT ý tưởng". Mỗi lần viết kịch bản (nút ✨, ChatGPT chép/dán, 🤖 agent), máy lấy <b>ngẫu nhiên</b> một prompt đang bật, điền ý tưởng vào chỗ trống ở cuối prompt → AI viết câu chuyện → câu chuyện được dựng thành kịch bản game 63 giây.</p></div></header>
+  <div class="card" id="tpl-card">
+    <div class="row"><label class="tog"><input type="checkbox" id="tpl-on"> <span>Dùng prompt mẫu khi viết kịch bản</span></label>
+      <label class="tog" title="Prompt mẫu thường dặn: ý tưởng ghi thời lượng thì ưu tiên thời lượng đó"><input type="checkbox" id="tpl-short"> <span>Ghi "video ngắn 63 giây" sau ý tưởng</span></label></div>
+    <p class="muted" id="tpl-sum"></p>
+    <p class="note" id="tpl-note" role="status" aria-live="polite"></p>
+    <h3>📚 Prompt mẫu của bạn</h3>
+    <div id="tpl-list"></div>
+    <h3>➕ Thêm prompt mẫu</h3>
+    <div class="field"><input id="tpl-name" maxlength="60" placeholder="Tên prompt (vd: Biên kịch storytelling)" aria-label="Tên prompt mẫu"></div>
+    <textarea id="tpl-text" class="tpltext" placeholder="Dán toàn bộ prompt mẫu vào đây. Ý tưởng sẽ được điền vào chỗ [DÁN Ý TƯỞNG … VÀO ĐÂY] (hoặc [Ý TƯỞNG], {{Ý TƯỞNG}}) — không có chỗ đó thì máy thêm ý tưởng vào cuối prompt." aria-label="Nội dung prompt mẫu"></textarea>
+    <div class="row"><button id="tpl-add" class="btn primary" type="button">➕ Thêm prompt mẫu</button><label class="btn" id="tpl-file-l" tabindex="0">📥 Nhập từ file .txt (chọn được nhiều file)<input type="file" id="tpl-file" accept=".txt,.md,text/plain" multiple hidden></label></div>
+    <h3>🎲 Ghép thử</h3>
+    <p class="muted">Gõ một ý tưởng, máy lấy ngẫu nhiên một prompt đang bật và ghép — đúng như lúc viết kịch bản thật. Chép được để tự dán vào ChatGPT.</p>
+    <div class="keyrow field"><input id="tpl-idea" placeholder="vd: 1 người nghèo vs 100 người giàu trên đảo hoang, 30 ngày sau ai sống tốt hơn?" aria-label="Ý tưởng để ghép thử"><button id="tpl-try" class="btn" type="button">🎲 Ghép thử</button></div>
+    <p class="note" id="tpl-pick"></p>
+    <textarea id="tpl-out" class="tpltext" readonly hidden aria-label="Prompt đã ghép"></textarea>
+    <div class="row"><button id="tpl-copy" class="btn" type="button" hidden>📋 Chép prompt đã ghép</button></div>
   </div>
 </section>
 

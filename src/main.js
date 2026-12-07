@@ -12,6 +12,8 @@ import { setupAutopost, tiktokButton, markManual } from './autopost.js';
 import { setupAgent, syncAgent } from './agentui.js';
 import { setupTabs, showTab, showSub, revealLocal, setBadge, setSubCount } from './tabs.js';
 import { setupPipeline } from './pipelineui.js';
+import { setupTemplates, pickForIdea, markTplUsed } from './tplui.js';
+import { ideaWithStory, cleanStory } from './templates.js';
 import { MODELS, DEFAULT_MODEL, prefs, apiKey, maskKey, apiSampler, testKey, browserVoices, onVoicesChanged, browserTTS, claudeTTS, CLAUDE_VOICES, claudeStore, localStore, browserDownloads, local, parsePastedJson, ApiError } from './ai.js';
 import vieneuVoices from '../vieneu/giong.json';
 import nuiLua from '../stories/nui-lua-4phe.json';
@@ -224,8 +226,8 @@ async function getSample() {
 }
 // Sampler "ChatGPT": mỗi yêu cầu mở hộp thoại #relay — chép prompt, dán câu trả lời → JSON. Huỷ → lỗi 'cancelled'.
 let relayN = 0;
-function relaySampler() { return { relay: true, json: (prompt, opts = {}) => relayAsk(prompt + RELAY_TAIL, opts.label || '') }; }
-function relayAsk(prompt, label) {
+function relaySampler() { return { relay: true, json: (prompt, opts = {}) => relayAsk(prompt + RELAY_TAIL, opts.label || ''), text: (prompt, opts = {}) => relayAsk(prompt, opts.label || '', true) }; }
+function relayAsk(prompt, label, raw = false) {
   return new Promise((resolve, reject) => {
     const d = $('relay'), note = (m, k = '') => { $('relay-note').textContent = m; $('relay-note').dataset.kind = k; };
     relayN++;
@@ -242,6 +244,7 @@ function relayAsk(prompt, label) {
     $('relay-copy').onclick = copy; $('relay-cancel').onclick = cancel;
     $('relay-ok').onclick = () => {
       if (!$('relay-paste').value.trim()) { note('Dán câu trả lời của ChatGPT vào ô trên trước đã.', 'err'); $('relay-paste').focus(); return; }
+      if (raw) { finish(resolve, $('relay-paste').value); return; }   // câu trả lời dạng chữ (câu chuyện theo prompt mẫu)
       try { finish(resolve, parsePastedJson($('relay-paste').value)); } catch (e) { note('❌ ' + errText(e), 'err'); }
     };
     d.addEventListener('cancel', onEsc);
@@ -263,13 +266,27 @@ async function generateOne(idea, opts = {}) {
     status(`🎲 Mô phỏng xong: ${Object.entries(sim.winRate).map(([k, v]) => `${setup.teams[k]?.label || k} ${Math.round(v * 100)}%`).join(' · ')} — ${useRelay() ? 'chờ ChatGPT' : 'Claude đang'} viết kịch bản…`);
     sim.biome = setup.biome;
   }
+  // 📝 Prompt mẫu: lấy ngẫu nhiên 1 prompt đang bật, điền ý tưởng → AI viết câu chuyện → bước dưới dựng thành kịch bản JSON
+  const tale = await storyFromTemplate(sample, idea, opts.label || '');
   const bible = prefs.get().bible || '';
-  let story = await ask(sample, buildRequest(idea, { sim, lessons, credit: opts.credit, bible, recent: recentHint(recentEntries()) }), opts.simulate ? '🎲 Claude đang viết kịch bản theo kết quả mô phỏng' : '🎬 Đạo diễn đang viết kịch bản');
+  let story = await ask(sample, buildRequest(tale ? tale.idea : idea, { sim, lessons, credit: opts.credit, bible, recent: recentHint(recentEntries()) }), opts.simulate ? '🎲 Claude đang viết kịch bản theo kết quả mô phỏng' : '🎬 Đạo diễn đang viết kịch bản');
   if (sim) { story.sim = { runs: sim.runs, winRate: sim.winRate, timeline: sim.timeline }; if (!story.biome) story.biome = sim.biome; }
   if (opts.credit && !story.credit) story.credit = opts.credit;
+  if (tale) story.template = tale.name;
   compileStory(story); // validates
   if (opts.review) story = await reviewStory(sample, story, opts.label);
   return saveStory(story);
+}
+async function storyFromTemplate(sample, idea, label = '') {
+  const tp = await pickForIdea(idea); if (!tp) return null;
+  if (typeof sample.text !== 'function') { status('📝 Kết nối AI này không viết được câu chuyện dạng chữ — bỏ qua prompt mẫu.', ''); return null; }
+  const lab = `📝 Viết câu chuyện theo prompt mẫu «${tp.t.name}»${label}`;
+  const r = await sample.text(tp.prompt, { label: lab, maxTokens: 12000, onText: ({ text }) => status(`${lab}… (${text.length} ký tự)`) });
+  const tale = cleanStory(typeof r === 'string' ? r : r?.text || '');
+  if (tale.length < 120) { status('📝 Câu chuyện theo prompt mẫu quá ngắn — viết thẳng từ ý tưởng.', ''); return null; }
+  markTplUsed(tp.t.id);
+  status(`📝 Xong câu chuyện theo «${tp.t.name}» (${tale.split(/\s+/).length} chữ) — đang dựng thành kịch bản game…`);
+  return { name: tp.t.name, idea: ideaWithStory(idea, tale, tp.t.name) };
 }
 // Bước đạo diễn duyệt: chấm 6 tiêu chí rồi viết lại bản tốt hơn; lỗi thì giữ bản gốc.
 async function reviewStory(sample, story, label = '') {
@@ -336,9 +353,11 @@ const pendingSim = {
   get() { try { return JSON.parse(sessionStorage.getItem(SIM_KEY) || 'null'); } catch (e) { return null; } },
   set(v) { try { v ? sessionStorage.setItem(SIM_KEY, JSON.stringify(v)) : sessionStorage.removeItem(SIM_KEY); } catch (e) { } renderFreeSteps(); },
 };
+// 📝 Prompt mẫu qua ChatGPT chép/dán: bước 1 = prompt mẫu (ChatGPT viết câu chuyện) → dán câu chuyện về → bước 2 = prompt viết kịch bản JSON.
+let pendingTpl = null;   // {idea, id, name}
 function renderFreeSteps() {
   const ps = pendingSim.get(), sim = $('simulate')?.checked;
-  $('p-copy').textContent = ps ? '📋 Chép lại prompt bước 2/2 (viết kịch bản)' : sim ? '📋 Chép prompt bước 1/2 (chấm điểm các phe)' : '📋 Chép prompt viết kịch bản';
+  $('p-copy').textContent = ps ? '📋 Chép lại prompt bước 2/2 (viết kịch bản)' : sim ? '📋 Chép prompt bước 1/2 (chấm điểm các phe)' : pendingTpl ? `📋 Chép lại prompt mẫu «${pendingTpl.name.slice(0, 24)}» (bước 1/2)` : '📋 Chép prompt viết kịch bản';
   $('p-sim').hidden = !ps;
   if (ps) $('p-sim-text').textContent = `🎲 Đã mô phỏng ${ps.sim.runs.toLocaleString('vi-VN')} lần cho "${ps.idea.slice(0, 60)}": ${winText(ps)}. Đang chờ kịch bản bước 2.`;
 }
@@ -356,7 +375,20 @@ function copyStoryPrompt() {
   if (idea.length < 8) { pnote('Nhập ý tưởng (ở ô phía trên) cụ thể hơn một chút rồi bấm lại.', 'err'); $('idea').focus(); return; }
   reviewBase = null;
   if ($('simulate').checked) { pendingSim.set(null); freeSimIdea = idea; copyPrompt(externalSimSetupRequest(idea, { recent: recentHint(recentEntries()) }), 'prompt bước 1/2 — ChatGPT chấm điểm các phe'); return; }
-  copyPrompt(storyPromptFor(idea, null), 'prompt viết kịch bản');
+  pickForIdea(idea).then(async tp => {
+    if (!tp) { pendingTpl = null; renderFreeSteps(); copyPrompt(storyPromptFor(idea, null), 'prompt viết kịch bản'); return; }
+    pendingTpl = { idea, id: tp.t.id, name: tp.t.name, prompt: tp.prompt }; renderFreeSteps();
+    await copyPrompt(tp.prompt, `prompt mẫu «${tp.t.name}» — bước 1/2`);
+    if ($('p-text').hidden) pnote(`📋 Bước 1/2: đã chép prompt mẫu «${tp.t.name}» (lấy ngẫu nhiên, ý tưởng đã điền ở cuối). Dán vào ChatGPT, chép CÂU CHUYỆN nó viết về ô dưới rồi bấm 📥 — máy chép sẵn prompt bước 2/2.`, 'ok');
+  });
+}
+// Câu trả lời bước 1 của prompt mẫu (câu chuyện dạng chữ) → chép prompt bước 2/2 viết kịch bản JSON.
+async function importTale(raw) {
+  const tale = cleanStory(raw), t = pendingTpl;
+  if (tale.length < 120) { pnote('❌ Câu chuyện quá ngắn — dán toàn bộ câu chuyện ChatGPT viết theo prompt mẫu.', 'err'); return; }
+  pendingTpl = null; markTplUsed(t.id); $('p-paste').value = ''; renderFreeSteps();
+  await copyPrompt(storyPromptFor(ideaWithStory(t.idea, tale, t.name), null), 'prompt bước 2/2');
+  if ($('p-text').hidden) pnote(`📝 Đã nhận câu chuyện (${tale.split(/\s+/).length} chữ). Đã chép prompt bước 2/2 — dán vào ChatGPT (cùng cuộc trò chuyện cũng được), rồi dán khối JSON kịch bản về đây và bấm 📥.`, 'ok');
 }
 let freeSimIdea = '';
 // Câu trả lời bước 1: {biome, steps, hazards, teams: {A: {label, count, era, traits}}} → chạy mô phỏng, chép luôn prompt bước 2.
@@ -382,7 +414,8 @@ async function importPasted() {
   const raw = $('p-paste').value;
   if (!raw.trim()) { pnote('Dán câu trả lời của ChatGPT vào ô trên trước đã.', 'err'); return; }
   let story;
-  try { story = parsePastedJson(raw); } catch (e) { pnote('❌ ' + errText(e), 'err'); return; }
+  try { story = parsePastedJson(raw); } catch (e) { if (pendingTpl) return importTale(raw); pnote('❌ ' + errText(e), 'err'); return; }
+  if (pendingTpl && !(story && (story.scenes || story.story?.scenes || story.teams))) return importTale(raw);
   if (story && !story.scenes && story.story?.scenes) story = story.story;   // có AI bọc thêm một lớp
   if (story && !story.scenes && story.teams && Object.values(story.teams).some(t => t?.traits)) return importSimSetup(story);
   if (!story || typeof story !== 'object' || !story.teams || !Array.isArray(story.scenes)) { pnote('❌ Đây không phải kịch bản Game So Sánh (thiếu "teams" hoặc "scenes"). Kiểm tra đã dán đúng câu trả lời chưa.', 'err'); return; }
@@ -391,7 +424,7 @@ async function importPasted() {
   else if (pendingCredit && !story.credit) story.credit = pendingCredit;
   if (ps) { story.sim = { runs: ps.sim.runs, winRate: ps.sim.winRate, timeline: ps.sim.timeline }; story.simulate = true; if (!story.biome) story.biome = ps.sim.biome; }
   try { compileStory(story); } catch (e) { pnote('❌ Kịch bản chưa dùng được: ' + errText(e) + '. Nhắn ChatGPT sửa lại rồi dán lại.', 'err'); return; }
-  const e = await saveStory(story); pendingCredit = ''; reviewBase = null; freeSimIdea = ''; if (ps) pendingSim.set(null); $('p-paste').value = '';
+  const e = await saveStory(story); pendingCredit = ''; reviewBase = null; pendingTpl = null; renderFreeSteps(); freeSimIdea = ''; if (ps) pendingSim.set(null); $('p-paste').value = '';
   await load(e);
   const sc = story.scenes.length;
   pnote(`✅ Đã nhập "${e.title}" (${sc} cảnh) vào danh sách. Bấm ▶ để xem${localSrv ? ', rồi 🎬 Xuất MP4' : ''}. Muốn hay hơn: bấm 🎬 Chép prompt đạo diễn duyệt.`, 'ok');
@@ -678,7 +711,7 @@ function heartbeat() {
 }
 function setupMachine() {
   $('pc-card').hidden = false; revealLocal(); $('pc-badge').hidden = false; $('pc-badge').textContent = '🖥 Máy: đã kết nối'; heartbeat(); pollJob(true); loadVideos(); loadServerStories(); renderBatchList();
-  setupAutopost(); setupPipeline();
+  setupAutopost(); setupPipeline(); setupTemplates({ localSrv: true });
   $('ag-pipe').onclick = () => showTab('pipeline');
   setupAgent({
     sync: () => ({ titles: saved.map(s => s.title).filter(Boolean), bible: prefs.get().bible || '', lessons }),
@@ -719,7 +752,7 @@ function setupMachine() {
 }
 
 async function bootStudio() {
-  $('studio').hidden = false; setupTabs();
+  $('studio').hidden = false; setupTabs(); setupTemplates({ localSrv: false });
   await fonts();
   saved = await localStore().listStories(); renderList();
   $('play').onclick = () => playing ? stop() : play();
