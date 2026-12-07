@@ -46,7 +46,7 @@ Một file trong `stories/<id>.json`. Trình biên dịch `src/story.js` kiểm 
 | Trường | Ý nghĩa |
 |---|---|
 | `label` | Mốc thời gian hiển thị ("NGÀY 1", "NĂM 7"…) |
-| `dur` | 5–7 giây (tự co giãn) |
+| `dur` | 5–14 giây; engine tự kéo dài cảnh cho đủ đọc hết `vo` ở tốc độ bình thường, rồi giãn/nén đều để cả video dài hơn 1 phút và dưới 3 phút (`MIN_SECONDS` 61, `MAX_SECONDS` 178); tối đa 16 cảnh |
 | `tod` | `day` `sunset` `night` `storm` |
 | `mood` | `happy` `tense` `sad` `epic` (bỏ trống = tự chọn theo sự kiện) |
 | `focus` | 1–3 đoạn máy quay: `A`…`D`, `heroA`…`heroD` (cận mặt), `both` (toàn cảnh), `mid` (giữa đảo) |

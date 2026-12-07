@@ -1,9 +1,9 @@
 # Game So Sánh — xưởng phim chibi 3D
 
-Phần mềm làm video short **63 giây** (hơn 1 phút — đủ điều kiện TikTok Creator Rewards) cho kênh TikTok **"Game So Sánh"**: từ một ý tưởng như *"10 người giỏi vs 100 kẻ khờ, 20 năm sau ai còn sống?"*, Claude viết kịch bản, game 3D chibi (Three.js) tự dựng đảo, nhân vật, công trình và diễn theo kịch bản, rồi bộ công cụ quay lại thành MP4 dọc 1080×1920 có lời đọc, phụ đề chạy từng chữ, nhạc và hiệu ứng âm thanh.
+Phần mềm làm video **1–3 phút** (hơn 1 phút — đủ điều kiện TikTok Creator Rewards; dài theo câu chuyện, mỗi cảnh đủ thời gian đọc hết lời và để cảm xúc lắng, dưới 3 phút) cho kênh TikTok **"Game So Sánh"**: từ một ý tưởng như *"10 người giỏi vs 100 kẻ khờ, 20 năm sau ai còn sống?"*, Claude viết kịch bản, game 3D chibi (Three.js) tự dựng đảo, nhân vật, công trình và diễn theo kịch bản, rồi bộ công cụ quay lại thành MP4 dọc 1080×1920 có lời đọc, phụ đề chạy từng chữ, nhạc và hiệu ứng âm thanh.
 
 ```
-Ý tưởng ──► Kịch bản (story JSON) ──► Engine 3D diễn ──► Quay ~1.900 khung hình ──► Giọng đọc + nhạc + SFX ──► MP4 63s
+Ý tưởng ──► Kịch bản (story JSON) ──► Engine 3D diễn ──► Quay 1.800–5.300 khung hình ──► Giọng đọc + nhạc + SFX ──► MP4 1–3 phút
             (Claude / tự viết)        (src/)              (tools/capture.py)        (tools/vo.py, audio.py)    (out/)
 ```
 
@@ -12,7 +12,7 @@ Phần mềm làm video short **63 giây** (hơn 1 phút — đủ điều kiệ
 | Nhóm | Có gì |
 |---|---|
 | Đạo diễn 3D | Claude viết như một 3D Animation Director theo 8 nguyên tắc (hook 3 giây, kể bằng hình ảnh, nhất quán tạo hình, chuẩn sản xuất, nhịp phim) → **bước đạo diễn duyệt** chấm 6 tiêu chí rồi viết lại bản tốt hơn → **bảng phân cảnh 5 cột** (góc máy, hình ảnh 3D, âm thanh, prompt AI tiếng Anh) xem trên trang / chép Markdown / tải CSV / xuất kèm video. 8 chuyển động máy thật trong game (dolly, pan, orbit, crane, góc thấp, từ trên xuống). Ô "🎨 Nhân vật & bối cảnh cố định" để giữ nhân vật của kênh qua mọi video |
-| Công thức giữ chân | Mở đầu bằng cảnh cao trào + tua ngược, hook "Đoán trước đi 👇", 6–8 cảnh 5–7 giây, câu mở vòng, cú lật ~70%, kết bằng câu hỏi tranh cãi |
+| Công thức giữ chân | Mở đầu bằng cảnh cao trào + tua ngược, hook "Đoán trước đi 👇", 7–16 cảnh (cảnh chuyển 5–7 giây, cảnh cảm xúc 9–14 giây), câu mở vòng, cú lật ~70%, kết bằng câu hỏi tranh cãi |
 | Lao động như thật | Thợ xúc đất, bổ cuốc, cưa gỗ, chặt cây, trồng cây, khuân ván/gạch/đất qua lại; **xây nhà** có giàn giáo, nhà lên dần móng → tường → mái; **xây cầu** có đống gỗ, thợ khuân và đóng búa ở hai đầu; **đào hầm** xuyên núi / dưới sông / dưới tường (cửa hầm khoét dần, đống đất, xe goòng, đào thông loé sáng) |
 | Làng sống động | Mỗi người một việc: nấu nồi bên bếp lửa, ngồi ăn quanh bếp, trẻ con chạy đuổi, chẻ củi, ngồi câu cá bên sông, cấy ruộng cạnh đàn gà, đi dạo; ban đêm quây quần bên bếp; đàn bò ở đảo xanh/rừng; khói bếp bay từ ống khói |
 | Sự sống nền & tiếng động | Chim bay đàn, mây trôi, cá nhảy, bướm, đom đóm ban đêm; tiếng búa, rìu, cuốc, xẻng, cưa, chim hót, cá quẫy, bò rống, xe goòng khớp từng nhát làm việc (cả lúc xem trước lẫn video MP4) |
@@ -27,6 +27,7 @@ Phần mềm làm video short **63 giây** (hơn 1 phút — đủ điều kiệ
 | Mô phỏng | Monte Carlo 1.000 lần theo đặc điểm từng phe → tỉ lệ thắng + diễn biến thật làm nội dung video |
 | Đa dạng kênh | So kịch bản mới với 5 kịch bản gần nhất (bối cảnh, cặp đối đầu, thảm họa, số phe, ranh giới) → ô 🔁 cảnh báo + gợi ý; prompt tự dặn AI chọn khác — tránh bị YouTube/TikTok hạn chế kiếm tiền vì nội dung lặp lại |
 | Sản xuất | Thử nhiều hook (A/B), chạy theo lô, caption TikTok/Shorts/Reels, bản YouTube 16:9 ghép nhiều video có chương, bản tiếng Anh |
+| 📝 Prompt mẫu | Màn hình **📝 Prompt mẫu**: lưu nhiều prompt "viết câu chuyện từ MỘT ý tưởng" (dán vào, hoặc 📥 nhập nhiều file .txt), bật/tắt, sửa, xoá, đếm số lần dùng, 🎲 ghép thử. Mỗi lần viết kịch bản — nút ✨, 📚 hàng loạt, ChatGPT chép/dán, 🤖 agent — máy lấy **ngẫu nhiên** một prompt đang bật (không lặp lại prompt vừa dùng), điền ý tưởng vào chỗ `[DÁN Ý TƯỞNG … VÀO ĐÂY]` / `[Ý TƯỞNG]` / `{{Ý TƯỞNG}}` ở cuối prompt (không có thì thêm vào cuối), tuỳ chọn ghi thêm "video ngắn 63 giây" → AI viết câu chuyện → bước sau dựng câu chuyện thành kịch bản game JSON như cũ. Lưu ở `.runtime/prompt-mau.json` trên máy (agent dùng chung); tắt hoặc chưa có prompt thì viết như trước |
 | Không tốn API | **⚙️ Cài đặt → 🆓 ChatGPT** (mặc định khi chưa có API key): mọi nút AI — ✨ viết, 🎲 mô phỏng, 🎬 đạo diễn, 📚 hàng loạt, 💬 bình luận, 🧠 bài học, 🇬🇧 tiếng Anh — mở hộp thoại chép prompt / dán câu trả lời của ChatGPT. Thẻ **🆓 Viết kịch bản bằng ChatGPT**: chép prompt (kèm nhân vật cố định của kênh, bài học từ số liệu) → dán vào ChatGPT/Gemini → dán câu trả lời về trang là có kịch bản; có cả prompt "đạo diễn duyệt" để nâng cấp; tích 🎲 Mô phỏng thì làm 2 lượt (ChatGPT chấm điểm các phe → máy tự mô phỏng 1.000 lần → ChatGPT viết kịch bản theo kết quả) |
 | 🤖 Agent tự làm video | **Bộ não Claude tự chạy mỗi ngày — hoặc ♾️ liên tục** (làm xong video là làm tiếp, không giới hạn; chỉ giới hạn số video đăng TikTok/ngày): tra xu hướng khán giả Việt trên mạng → nghĩ 2N+4 ý tưởng so sánh, chấm điểm viral → **loại ý tưởng trùng** với mọi video/kịch bản đã làm (Claude được xem danh sách + máy tự so cặp "X vs Y") → chọn 1–3 ý tưởng điểm cao nhất, khác thể loại → viết kịch bản bằng đúng prompt đạo diễn (+ đạo diễn duyệt) → xuất MP4 giọng VieNeu → hàng chờ đăng TikTok giờ vàng. Có định hướng nội dung, giới hạn chi tiêu tháng, nút "💡 chỉ đề xuất ý tưởng" |
 | Tự động đăng TikTok | **📤 Tự động đăng TikTok**: hàng chờ video, máy tự mở Chrome đăng lên TikTok Studio (chú thích + hashtag từ caption) vào **giờ vàng** cho khán giả Việt Nam — 1–3 video/ngày, mỗi ngày 3 giờ ưu tiên sửa được, lệch ngẫu nhiên vài phút, bật lại máy trễ < 45 phút vẫn đăng bù; 🧪 chạy thử (điền hết nhưng không bấm Đăng), 🚀 đăng ngay, lịch sử kèm ảnh chụp, video VieNeu mới xuất tự vào hàng chờ, giữ máy không ngủ, tự chạy ngầm khi bật Windows |
@@ -108,7 +109,7 @@ npm run dev                       # mở http://localhost:8123/web/
                                   # khung hình quay: http://localhost:8123/index.html?s=toan-ly-v2&capture=1
 
 # 2) Xuất video từ một kịch bản có sẵn trong stories/
-tools/make_video.sh toan-ly-v2 "Toan vs Ly.mp4"          # -> out/Toan vs Ly.mp4 (~15 phút trên CPU)
+tools/make_video.sh toan-ly-v2 "Toan vs Ly.mp4"          # -> out/Toan vs Ly.mp4 (~15 phút trên CPU cho video 1 phút, ~40 phút cho video 3 phút)
 
 # 3) Thử 3 phiên bản hook (chỉ quay lại 7,6 giây đầu)
 tools/make_variants.sh gioi-kho-sim "10 Gioi vs 100 Kho"  # -> out/... - hook 1/2/3.mp4

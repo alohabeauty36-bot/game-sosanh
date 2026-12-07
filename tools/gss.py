@@ -833,7 +833,7 @@ def agent_scheduler():
     if awake: keep_awake(False)
 
 # ---------------------------------------------------------------- 🧪 chạy thử trọn quy trình (1 video, từ ý tưởng tới TikTok)
-PIPE_STAGES = [('idea', '💡 Tìm ý tưởng'), ('brief', '📝 Lập prompt kịch bản'), ('write', '✍️ Viết kịch bản'), ('review', '🎬 Đạo diễn duyệt'),
+PIPE_STAGES = [('idea', '💡 Tìm ý tưởng'), ('brief', '📝 Prompt mẫu / lập prompt kịch bản'), ('write', '✍️ Viết kịch bản'), ('review', '🎬 Đạo diễn duyệt'),
                ('export', '🎞 Dựng game & xuất video'), ('post', '📤 Đăng TikTok')]
 PIPE = {'state': 'idle'}
 PIPE_STOP = threading.Event()
@@ -1140,7 +1140,8 @@ def start_server(wait_port=None):
             return self.send_json(200, agent.view() | {'cg_state': public(CG), 'cg_busy': CG.get('state') == 'ask', 'cg_live': os.path.getmtime(live) if os.path.exists(live) else None,
                                                        'cg_shot': CG.get('shot'), 'export_busy': bool(CUR.get('proc') and CUR.get('agent_id')), 'quiet': round(time.time() - LAST_SAY[0]),
                                                        'agent_job': CUR.get('name') if CUR.get('agent_id') else None, 'backlog': agent_backlog(), 'max_backlog': AG_MAX_BACKLOG, 'tt_per_day': tt['per_day'],
-                                                       'tt_queue': len(tt['queue']), 'agent_waiting': agent_waiting(),
+                                                       'tt_queue': len(tt['queue']), 'agent_waiting': agent_waiting(), 'tpl_on': agent.tpl_active(),
+                                                       'tpl_n': len([x for x in agent.tpl_load()['items'] if x.get('on', True)]),
                                                        'tt_enabled': bool(tt['enabled']), 'voices': VOICE_NAMES, 'default_voice': default_voice()})
         def post_agent_settings(self, body):
             def f(d):
@@ -1212,6 +1213,25 @@ def start_server(wait_port=None):
             if CG_BUSY.locked(): return self.send_json(409, {'error': 'Cửa sổ ChatGPT đang bận — đợi xong việc hiện tại.'})
             threading.Thread(target=cg_login_or_check, args=('check' if body.get('check') else 'login',), daemon=True, name='chatgpt').start()
             return self.send_json(200, {'ok': True})
+        # 📝 prompt mẫu (lưu ở .runtime/prompt-mau.json — agent đọc cùng file)
+        def get_templates(self, q): return self.send_json(200, agent.tpl_load())
+        def post_templates(self, body):
+            with agent.TPL_LOCK:
+                c = agent.tpl_load()
+                for k in ('on', 'short'):
+                    if k in body: c[k] = bool(body[k])
+                if isinstance(body.get('items'), list):
+                    old = {x['id']: x for x in c['items']}; items = []
+                    for x in body['items'][:200]:
+                        if not isinstance(x, dict) or not x.get('id'): continue
+                        o = old.get(str(x['id'])) or {}
+                        items.append({'id': str(x['id'])[:40], 'name': str(x.get('name') or 'Prompt mẫu')[:60], 'text': str(x.get('text') or '')[:60000], 'on': bool(x.get('on', True)),
+                                      'uses': int(o.get('uses') or x.get('uses') or 0), 'created': x.get('created') or o.get('created') or time.time(), **({'last_used': o['last_used']} if o.get('last_used') else {})})
+                    c['items'] = items
+                agent.tpl_save(c)
+            return self.send_json(200, agent.tpl_load())
+        def post_templates_use(self, body):
+            agent.tpl_used(str(body.get('id') or '')); return self.send_json(200, agent.tpl_load())
         def post_agent_idea(self, body):
             """{id, action: drop|restore}"""
             iid, act_ = str(body.get('id') or ''), body.get('action')

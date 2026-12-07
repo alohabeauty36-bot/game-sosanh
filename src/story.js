@@ -17,9 +17,14 @@ const STRUCT = new Set(['home', 'hutMessy', 'hutNeat', 'house', 'tent']);
 const CALM = new Set(['idle', 'work', 'think', 'wander', 'study', 'sit', 'eat', 'point', 'clap', 'dig', 'mine', 'saw', 'chop', 'plant', 'carry', 'fish', 'cook']);
 const KEYS = ['A', 'B', 'C', 'D'];
 const COLORS = ['#3d7dd8', '#ff8c1a', '#2fbf5f', '#c04bd8'];
-// Độ dài video: > 60 giây để đủ điều kiện TikTok Creator Rewards (chỉ tính video dài hơn 1 phút).
-export const VIDEO_SECONDS = 63;
-const TEASER = 1.6, HOOK = 6, END = 7, MIDDLE = Math.round((VIDEO_SECONDS - TEASER - HOOK - END) * 10) / 10;   // phần giữa 48,4 s
+// Độ dài video (12/2026): dài theo câu chuyện, từ hơn 1 phút (đủ điều kiện TikTok Creator Rewards) tới dưới 3 phút —
+// mỗi cảnh tự dài đủ để đọc HẾT lời thong thả và để cảm xúc lắng (không bị cụt), xem validateStory().
+export const VIDEO_SECONDS = 63;                     // độ dài 2 kịch bản viết tay đời đầu (padScenario)
+export const MIN_SECONDS = 61, MAX_SECONDS = 178;    // cả video: > 1 phút, < 3 phút
+export const MAX_SCENES = 16;
+const VO_RATE = 1.05;                                // tốc độ đọc khi xếp thời lượng (1 = bình thường; trước đây bị ép tới 1,45 cho vừa 63 giây)
+const TEASER = 1.6, HOOK = 6, END = 7;               // tối thiểu của mở đầu / kết; dài thêm nếu lời đọc dài
+const r1 = x => Math.round(x * 10) / 10;
 
 // Kéo dài cảnh cuối của kịch bản viết tay đời đầu (src/scenarios/, dài 60 s) cho đủ VIDEO_SECONDS.
 // Không sửa đối tượng gốc: máy quay và chữ lớn của cảnh cuối giãn theo thời lượng mới.
@@ -71,7 +76,7 @@ export function validateStory(raw) {
     shots: { teaser: shotOf(s.teaser?.shot), hook: shotOf(s.hook?.shot), ending: shotOf(s.ending?.shot) },
     // mood: 'open' = kết mở (không pháo hoa, nhạc căng, đám đông suy nghĩ, máy đẩy vào) | 'celebrate' = ăn mừng (kịch bản cũ chưa có mood)
     ending: { mood: pick(s.ending?.mood, ['open', 'celebrate'], 'celebrate'), question: str(s.ending?.question, 26, s.lang === 'en' ? 'WHICH SIDE ARE YOU?' : 'BẠN CHỌN PHE NÀO?'), options: keys.map(k => str(s.ending?.[k], 16)), big: str(s.ending?.big, 28), vo: lines(s.ending?.vo) },
-    scenes: (Array.isArray(s.scenes) ? s.scenes : []).slice(0, 8).map(sc => {
+    scenes: (Array.isArray(s.scenes) ? s.scenes : []).slice(0, MAX_SCENES).map(sc => {
       const side = k => { const x = sc?.[k] || {};
         return { action: pick(x.action, ACTIONS, 'idle'), then: pick(x.then, ACTIONS, null), face: pick(x.face, FACES, null), heroFace: pick(x.heroFace, FACES, null),
           era: x.era == null ? null : Math.round(num(x.era, 0, 4, 1)),
@@ -80,7 +85,7 @@ export function validateStory(raw) {
       const sides = {}; keys.forEach(k => sides[k] = side(k));
       const st = {}; keys.forEach(k => st[k] = (sc?.stats?.[k] || [.5, .5]).slice(0, 2).map(v => num(v, 0, 1, .5)));
       const pop = {}; keys.forEach(k => pop[k] = num(sc?.pop?.[k], 0, 150, null));
-      return { label: str(sc?.label, 14, ''), dur: num(sc?.dur, 4, 12, 6.5), tod: pick(sc?.tod, TODS, 'day'), mood: pick(sc?.mood, MOODS, null),
+      return { label: str(sc?.label, 14, ''), dur: num(sc?.dur, 4, 20, 6.5), tod: pick(sc?.tod, TODS, 'day'), mood: pick(sc?.mood, MOODS, null),
         focus: (Array.isArray(sc?.focus) ? sc.focus : keys.slice(0, 2)).map(f => f === 'all' ? 'both' : f).filter(f => keys.includes(f) || ['both', 'mid'].includes(f) || (f?.startsWith?.('hero') && keys.includes(f.slice(4)))).slice(0, 3),
         sides, events: (Array.isArray(sc?.events) ? sc.events : []).map(e => str(e, 20)),
         bubbles: (Array.isArray(sc?.bubbles) ? sc.bubbles : []).slice(0, 4).map(b => ({ team: keys.includes(b?.team) ? b.team : keys[0], text: str(b?.text, 40) })).filter(b => b.text),
@@ -96,9 +101,19 @@ export function validateStory(raw) {
       for (const e of simEvents({ events: Array.isArray(st.events) ? st.events : [] }, out.biome)) if (!sc.events.includes(e) && (!/[A-D]$/.test(e) || keys.includes(e.slice(-1)))) sc.events.push(e);
     });
   }
-  const total = out.scenes.reduce((a, s) => a + s.dur, 0); const k = MIDDLE / total;
-  out.scenes.forEach(s => s.dur = Math.round(s.dur * k * 10) / 10);
-  const drift = MIDDLE - out.scenes.reduce((a, s) => a + s.dur, 0); out.scenes.at(-1).dur = Math.round((out.scenes.at(-1).dur + drift) * 10) / 10;
+  // ⏱ Thời lượng: cảnh nào lời đọc dài thì cảnh đó dài ra (đọc ở tốc độ ~1,05 + khoảng lắng cuối cảnh); mở đầu & kết cũng vậy.
+  const fit = (vo, delay, tail) => vo.length ? vo.reduce((a, l) => a + speakTime(l[0]) + .12, 0) / VO_RATE + delay + tail : 0;
+  out.scenes.forEach(sc => { sc.dur = r1(Math.max(sc.dur, Math.min(20, fit(sc.vo, .4, .9)))); });
+  out.hookDur = r1(Math.min(8, Math.max(HOOK, fit(out.hook.vo, .2, .6))));
+  out.endDur = r1(Math.min(16, Math.max(END, fit(out.ending.vo, .4, 2.6))));
+  // cả video > 1 phút và < 3 phút: thiếu thì giãn đều các cảnh giữa, thừa thì nén đều (lời đọc nhanh lên một chút)
+  const frame = TEASER + out.hookDur + out.endDur, mid = out.scenes.reduce((a, s) => a + s.dur, 0);
+  const want = Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, frame + mid)) - frame;
+  if (Math.abs(want - mid) > .05) {
+    const k = want / mid; out.scenes.forEach(s => s.dur = r1(s.dur * k));
+    const drift = want - out.scenes.reduce((a, s) => a + s.dur, 0); out.scenes.at(-1).dur = r1(out.scenes.at(-1).dur + drift);
+  }
+  out.seconds = r1(frame + out.scenes.reduce((a, s) => a + s.dur, 0));
   return out;
 }
 
@@ -139,7 +154,7 @@ const TXT = { vi: { guess: 'Đoán trước đi 👇', rewind: '⏪ QUAY LẠI T
   en: { guess: 'Guess now 👇', rewind: '⏪ REWIND', result: 'RESULT', open: 'YOU DECIDE', commentWhy: 'Pick one & say WHY 👇', comment: 'Comment below 👇', sim: n => `🎲 SIMULATED ${n.toLocaleString('en-US')} TIMES`, simTitle: n => `🎲 RESULT OF ${n.toLocaleString('en-US')} SIMULATIONS`, idea: 'Idea by', later: 'YEARS LATER...', who: 'WHO WINS?', what: 'WHAT HAPPENED?!', pick: 'WHICH SIDE ARE YOU?',
     cd: 'DISASTER', cdDays: (t, u) => `⏳ ${t} IN {n} ${u}S`, cdSec: t => `⏳ ${t}: {t}`, cdOver: "⏰ TIME'S UP!" } };
 export function compileStory(raw) {
-  const S = validateStory(raw); const L = TXT[S.lang];
+  const S = validateStory(raw); const L = TXT[S.lang]; const HK = S.hookDur, EN = S.endDur;
   // Bản đồ riêng của kịch bản (src/mapgen.js): seed lưu trong kịch bản, chưa có thì tính từ nội dung.
   const MAP = mapParams(storySeed(S)); const { riverX: rx, riverZ: rzf } = riverFns(MAP);
   const keys = S.keys, nT = keys.length;
@@ -205,15 +220,15 @@ export function compileStory(raw) {
   const vsLines = [];
   keys.forEach((k, i) => { const t = teams[k]; if (i) vsLines.push({ text: 'VS', size: nT > 2 ? 60 : 120, color: '#ffd23f', delay: .3 * i - .1 }); vsLines.push({ text: (nT === 2 ? (i === 0 ? S.hook.top : S.hook.bottom) : '') || `${t.base} ${t.label}`, size: nT === 2 ? 92 : nT === 3 ? 74 : 64, box: t.color, delay: .3 * i }); });
   const hook = {
-    dur: HOOK, label: '', panelsAt: 4.8, mood: 'happy',
-    cam: nT > 2 ? [{ t: 0, pos: [0, 80, 64], look: [0, 0, -4] }, { t: HOOK, pos: [0, 58, 58], look: [0, 0, -3] }] : [{ t: 0, pos: [0, 64, 56], look: [0, 0, -2] }, { t: 2.8, pos: [0, 44, 50], look: [0, 1, 0] }, { t: HOOK, pos: [0, 38, 47], look: [0, 1, 1] }],
+    dur: HK, label: '', panelsAt: 4.8, mood: 'happy',
+    cam: nT > 2 ? [{ t: 0, pos: [0, 80, 64], look: [0, 0, -4] }, { t: HK, pos: [0, 58, 58], look: [0, 0, -3] }] : [{ t: 0, pos: [0, 64, 56], look: [0, 0, -2] }, { t: 2.8, pos: [0, 44, 50], look: [0, 1, 0] }, { t: HK, pos: [0, 38, 47], look: [0, 1, 1] }],
     groups: keys.flatMap((k, i) => crowd(k, teams[k].base, { action: i % 2 ? 'cheer' : 'wave', drop: [.1 + i * .35, .9 + i * .35] })),
     big: [{ at: [.1, 3.4], y: nT === 4 ? 560 : 620, lines: vsLines },
-      { at: [3.4, HOOK], y: 700, lines: [{ text: S.hook.q1 || L.later, size: 106, color: '#ffd23f' }, { text: S.hook.q2 || L.who, size: 96, delay: .25 }, { text: L.guess, size: 60, delay: .6 }] }],
-    badges: [...(S.sim ? [{ text: L.sim(S.sim.runs), at: [.3, HOOK], y: 1260, color: '#ffd23f' }] : []), ...(S.credit ? [{ text: `💡 ${L.idea} ${S.credit}`, at: [.3, HOOK], y: S.sim ? 1340 : 1260, color: '#ffffff' }] : [])],
+      { at: [3.4, HK], y: 700, lines: [{ text: S.hook.q1 || L.later, size: 106, color: '#ffd23f' }, { text: S.hook.q2 || L.who, size: 96, delay: .25 }, { text: L.guess, size: 60, delay: .6 }] }],
+    badges: [...(S.sim ? [{ text: L.sim(S.sim.runs), at: [.3, HK], y: 1260, color: '#ffd23f' }] : []), ...(S.credit ? [{ text: `💡 ${L.idea} ${S.credit}`, at: [.3, HK], y: S.sim ? 1340 : 1260, color: '#ffffff' }] : [])],
     punch: [[.95, .2, .12], [3.45, .25, .1]],
     stats: Object.fromEntries(keys.map(k => [k, { pop: teams[k].base, v: S.scenes[0].stats[k].map(v => v * .6), era: useEra ? (S.teams[k].era ?? 1) : undefined }])),
-    voTiming: voTiming(S.hook.vo, HOOK, .2),
+    voTiming: voTiming(S.hook.vo, HK, .2),
   };
   // ---- middle scenes
   const kept = {}, slotUsed = {}, pop = {}, era = {}, lights = {};
@@ -522,16 +537,16 @@ export function compileStory(raw) {
   const last = S.scenes.at(-1);
   const opts = keys.map((k, i) => ({ text: S.ending.options[i] || `${teams[k].icon} ${teams[k].label}`, size: nT === 2 ? 80 : nT === 3 ? 68 : 60, box: teams[k].color, delay: .3 + i * .22, rot: i % 2 ? 4 : -4 }));
   const ending = {
-    dur: END, label: open ? L.open : L.result, tod: 'night', slam: false, mood: open ? 'tense' : 'epic', fence: !gate, gateOpen: gate ? 0 : undefined,
+    dur: EN, label: open ? L.open : L.result, tod: 'night', slam: false, mood: open ? 'tense' : 'epic', fence: !gate, gateOpen: gate ? 0 : undefined,
     // kết mở: máy đẩy chậm vào (dồn nén) thay vì kéo ra (khép lại)
-    cam: (nT > 2 ? [{ t: 0, pos: [0, 14, 22], look: [0, 3, -3] }, { t: END, pos: [0, 20, 32], look: [0, 4, -4] }] : [{ t: 0, pos: [0, 8, 21], look: [0, 3.5, 2] }, { t: END, pos: [0, 12, 29], look: [0, 5.5, 0] }]).map((c, i, a) => open ? { ...a[a.length - 1 - i], t: c.t } : c),
+    cam: (nT > 2 ? [{ t: 0, pos: [0, 14, 22], look: [0, 3, -3] }, { t: EN, pos: [0, 20, 32], look: [0, 4, -4] }] : [{ t: 0, pos: [0, 8, 21], look: [0, 3.5, 2] }, { t: EN, pos: [0, 12, 29], look: [0, 5.5, 0] }]).map((c, i, a) => open ? { ...a[a.length - 1 - i], t: c.t } : c),
     props: endProps, punch: [[S.sim || S.ending.big ? 2.7 : .2, .3, .1]],
     simBars: S.sim ? { at: [.1, 2.7], runs: S.sim.runs, title: L.simTitle(S.sim.runs), items: keys.map(k => ({ label: `${teams[k].icon} ${teams[k].label}`, color: teams[k].color, pct: S.sim.winRate[k] })) } : undefined,
     groups: keys.flatMap((k, i) => crowd(k, Math.min(teams[k].count, pop[k]), open ? { action: i % 2 ? 'think' : 'point', expr: 'shock', heroExpr: 'shock' } : { action: i % 2 ? 'dance' : 'cheer' }).map(g => ({ ...g, layout: { ...g.layout, c: endPos(k) } }))),
-    big: [{ at: [S.sim || S.ending.big ? 2.7 : .2, END + .1], y: nT === 4 ? 560 : 600, lines: [{ text: S.ending.question, size: 90, color: '#ffd23f' }, ...opts, { text: open ? L.commentWhy : L.comment, size: 62, delay: .9 + nT * .1 }] },
+    big: [{ at: [S.sim || S.ending.big ? 2.7 : .2, EN + .1], y: nT === 4 ? 560 : 600, lines: [{ text: S.ending.question, size: 90, color: '#ffd23f' }, ...opts, { text: open ? L.commentWhy : L.comment, size: 62, delay: .9 + nT * .1 }] },
       ...(S.ending.big && !S.sim ? [{ at: [.1, 2.5], y: 680, lines: [{ text: S.ending.big, size: 96, color: '#ffd23f' }] }] : [])],
     stats: Object.fromEntries(keys.map(k => [k, { pop: pop[k], v: last.stats[k], era: useEra ? era[k] : undefined }])),
-    voTiming: voTiming(S.ending.vo, END),
+    voTiming: voTiming(S.ending.vo, EN),
   };
   const divider = S.divider + (nT > 2 ? String(nT) : '');
   const clear = keys.flatMap(k => [[Z[k].cx, Z[k].cz - 4, 12], [Z[k].cx, Z[k].cz + 8, 8]]).concat([[0, -4, 7], [0, 12, 6]]);

@@ -39,7 +39,7 @@ function render() {
   const usesCg = v.idea_brain === 'chatgpt' || v.script_brain === 'chatgpt';
   const B = x => x === 'chatgpt' ? 'ChatGPT' : 'Claude';
   $('ag-flow').textContent = `Mỗi video: ① ${B(v.idea_brain)} tìm ý tưởng${v.idea_brain === 'claude' && v.research ? ' (tra xu hướng trên mạng)' : ''}` +
-    (v.script_brain === 'chatgpt' && v.brief ? ' → ② ChatGPT lập prompt kịch bản' : '') + ` → ③ ${B(v.script_brain)} viết kịch bản` + (v.review ? ` → ④ ${B(v.script_brain)} đạo diễn duyệt` : '') +
+    (v.tpl_on ? ` → ② ${B(v.script_brain)} viết câu chuyện theo 📝 prompt mẫu ngẫu nhiên (${v.tpl_n} prompt đang bật)` : v.script_brain === 'chatgpt' && v.brief ? ' → ② ChatGPT lập prompt kịch bản' : '') + ` → ③ ${B(v.script_brain)} viết kịch bản` + (v.review ? ` → ④ ${B(v.script_brain)} đạo diễn duyệt` : '') +
     ' → máy kiểm tra, xuất MP4, đưa vào hàng chờ TikTok.' + (v.idea_brain === 'claude' && v.script_brain === 'chatgpt' ? ' Claude chỉ được gọi ở bước tìm ý tưởng.' : '');
   $('ag-cg-box').classList.toggle('dim', !usesCg);
   const cg = v.cg || {}, cgs = v.cg_state || {}, cgBusy = cgs.state && cgs.state !== 'idle';
@@ -113,7 +113,7 @@ function renderIdeas() {
     if (it.score) h.append(el('span', 'agi-score', `🔥 ${it.score}/10`));
     if (it.genre) h.append(el('span', 'agi-g', it.genre));
     row.append(h, el('p', 'agi-idea', it.idea));
-    const meta = [it.why && '💬 ' + it.why, it.trend && '📈 ' + it.trend, it.dilemma && '❓ ' + it.dilemma, it.video && '🎞 ' + it.video, it.cost && 'chi phí ' + usd(it.cost), it.at && when(it.at)].filter(Boolean).join(' · ');
+    const meta = [it.template && '📝 ' + it.template, it.why && '💬 ' + it.why, it.trend && '📈 ' + it.trend, it.dilemma && '❓ ' + it.dilemma, it.video && '🎞 ' + it.video, it.cost && 'chi phí ' + usd(it.cost), it.at && when(it.at)].filter(Boolean).join(' · ');
     if (meta) row.append(el('p', 'agi-meta', meta));
     if (it.error) { const e = el('p', 'note', '❌ ' + it.error); e.dataset.kind = 'err'; row.append(e); }
     const acts = el('div', 'row'); acts.style.marginTop = '4px';
