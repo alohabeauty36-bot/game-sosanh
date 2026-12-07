@@ -1176,7 +1176,7 @@ def start_server(wait_port=None):
             def f(d):
                 if isinstance(body.get('titles'), list):
                     have = set(d['known'])
-                    d['known'] += [t for t in (str(x)[:120] for x in body['titles'][:300]) if t and t not in have]
+                    d['known'] += [t for t in (str(x)[:400] for x in body['titles'][:2000]) if t and t not in have]
                 if 'bible' in body: d['bible'] = str(body.get('bible') or '')[:3000]
                 if isinstance(body.get('lessons'), list): d['lessons'] = [str(x)[:200] for x in body['lessons'][:8]]
             agent.update(f); return self.send_json(200, {'ok': True})
@@ -1232,10 +1232,21 @@ def start_server(wait_port=None):
             return self.send_json(200, agent.tpl_load())
         def post_templates_use(self, body):
             agent.tpl_used(str(body.get('id') or '')); return self.send_json(200, agent.tpl_load())
+        # 📋 danh sách ý tưởng của chủ kênh (agent làm trước, theo thứ tự)
+        def post_idea_list(self, body):
+            r = agent.add_list(str(body.get('text') or '')[:200_000]); return self.send_json(200, agent.view() | {'result': r})
+        def post_idea_move(self, body):
+            agent.move_list(str(body.get('id') or ''), body.get('step') if body.get('step') == 'top' else int(body.get('step') or 0)); return self.get_agent({})
+        def post_idea_check(self, body):
+            """{idea} → {dup_of}: ý tưởng gõ trên trang có trùng video đã làm không."""
+            idea = agent.clean_line(body.get('idea') or ''); d = agent.load()
+            return self.send_json(200, {'dup_of': agent.dup_of(idea, agent.made_ideas(d)) if len(idea) >= 8 else None})
         def post_agent_idea(self, body):
-            """{id, action: drop|restore}"""
+            """{id, action: drop|restore|delete} — delete: xoá hẳn ý tưởng CHƯA làm (ý tưởng đã làm luôn giữ lại để chống trùng)."""
             iid, act_ = str(body.get('id') or ''), body.get('action')
             def f(d):
+                if act_ == 'delete':
+                    d['ideas'] = [x for x in d['ideas'] if not (x['id'] == iid and x.get('state') in ('proposed', 'dropped', 'error', 'dup'))]; return
                 for x in d['ideas']:
                     if x['id'] == iid and x.get('state') in ('proposed', 'dropped', 'error'): x['state'] = 'dropped' if act_ == 'drop' else 'proposed'
             agent.update(f); return self.get_agent({})

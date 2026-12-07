@@ -13,6 +13,7 @@ import { setupAgent, syncAgent } from './agentui.js';
 import { setupTabs, showTab, showSub, revealLocal, setBadge, setSubCount } from './tabs.js';
 import { setupPipeline } from './pipelineui.js';
 import { setupTemplates, pickForIdea, markTplUsed } from './tplui.js';
+import { setupIdeaList } from './listui.js';
 import { ideaWithStory, cleanStory } from './templates.js';
 import { MODELS, DEFAULT_MODEL, prefs, apiKey, maskKey, apiSampler, testKey, browserVoices, onVoicesChanged, browserTTS, claudeTTS, CLAUDE_VOICES, claudeStore, localStore, browserDownloads, local, parsePastedJson, ApiError } from './ai.js';
 import vieneuVoices from '../vieneu/giong.json';
@@ -273,6 +274,7 @@ async function generateOne(idea, opts = {}) {
   if (sim) { story.sim = { runs: sim.runs, winRate: sim.winRate, timeline: sim.timeline }; if (!story.biome) story.biome = sim.biome; }
   if (opts.credit && !story.credit) story.credit = opts.credit;
   if (tale) story.template = tale.name;
+  story.idea = cut(idea, 400);   // nhớ ý tưởng gốc để chống làm trùng
   compileStory(story); // validates
   if (opts.review) story = await reviewStory(sample, story, opts.label);
   return saveStory(story);
@@ -297,9 +299,13 @@ async function reviewStory(sample, story, label = '') {
     compileStory(r); return r;
   } catch (e) { if (['bad_key', 'billing', 'network', 'rate_limited', 'cancelled'].includes(e?.code)) throw e; return story; }
 }
+// ♻️ Chống trùng (chỉ khi chạy bằng CHAY_GAME): ý tưởng giống video đã làm → trả về tên video đó.
+async function dupOf(idea) { if (!localSrv) return null; try { return (await local.call('idea-check', { method: 'POST', body: JSON.stringify({ idea }) })).dup_of || null; } catch (e) { return null; } }
 async function generate() {
   const idea = $('idea').value.trim();
   if (idea.length < 8) { status('Hãy nhập ý tưởng cụ thể hơn một chút.', 'err'); return; }
+  const same = await dupOf(idea);
+  if (same && !confirm(`♻️ Ý tưởng này trùng video đã làm:\n«${same}»\n\nKênh không làm lại ý tưởng cũ. Vẫn viết kịch bản này?`)) { status(`♻️ Không viết — trùng video đã làm «${same}». Thử một ý tưởng khác.`, 'err'); return; }
   if (claudeInit) await claudeInit;
   if (!aiReady()) { await getSample(); return; }
   busy(true);
@@ -308,8 +314,11 @@ async function generate() {
   finally { busy(false); }
 }
 async function generateBatch() {
-  const ideas = $('batch').value.split('\n').map(s => s.trim()).filter(s => s.length >= 8).slice(0, 10);
+  let ideas = $('batch').value.split('\n').map(s => s.trim()).filter(s => s.length >= 8).slice(0, 10);
   if (!ideas.length) { status('Nhập mỗi dòng một ý tưởng.', 'err'); return; }
+  const skipped = []; for (const i of [...ideas]) { const same = await dupOf(i); if (same) { skipped.push(i); ideas = ideas.filter(x => x !== i); } }
+  if (skipped.length) status(`♻️ Bỏ ${skipped.length} ý tưởng trùng video đã làm: ${skipped.map(x => '«' + x.slice(0, 40) + '»').join(', ')}`, 'err');
+  if (!ideas.length) return;
   if (claudeInit) await claudeInit;
   if (!aiReady()) { await getSample(); return; }
   busy(true); let ok = 0, lastErr = null;
@@ -373,6 +382,9 @@ function copyStoryPrompt() {
   if (ps) { reviewBase = null; copyPrompt(storyPromptFor(ps.idea, ps.sim), 'prompt bước 2/2 — viết kịch bản theo kết quả mô phỏng'); return; }
   const idea = $('idea').value.trim();
   if (idea.length < 8) { pnote('Nhập ý tưởng (ở ô phía trên) cụ thể hơn một chút rồi bấm lại.', 'err'); $('idea').focus(); return; }
+  dupOf(idea).then(same => { if (same && !confirm(`♻️ Ý tưởng này trùng video đã làm:\n«${same}»\n\nKênh không làm lại ý tưởng cũ. Vẫn chép prompt?`)) pnote(`♻️ Trùng video đã làm «${same}» — thử ý tưởng khác.`, 'err'); else copyStoryPromptFor(idea); });
+}
+function copyStoryPromptFor(idea) {
   reviewBase = null;
   if ($('simulate').checked) { pendingSim.set(null); freeSimIdea = idea; copyPrompt(externalSimSetupRequest(idea, { recent: recentHint(recentEntries()) }), 'prompt bước 1/2 — ChatGPT chấm điểm các phe'); return; }
   pickForIdea(idea).then(async tp => {
@@ -422,6 +434,7 @@ async function importPasted() {
   const ps = reviewBase ? null : pendingSim.get();
   if (reviewBase && story.review) { for (const k of ['sim', 'credit', 'lang', 'map']) if (reviewBase[k] != null && story[k] == null) story[k] = reviewBase[k]; if (reviewBase.sim) story.simulate = true; }
   else if (pendingCredit && !story.credit) story.credit = pendingCredit;
+  if (!reviewBase && !story.idea) { const i = (pendingTpl?.idea || ps?.idea || freeSimIdea || $('idea').value || '').trim(); if (i.length >= 8) story.idea = cut(i, 400); }
   if (ps) { story.sim = { runs: ps.sim.runs, winRate: ps.sim.winRate, timeline: ps.sim.timeline }; story.simulate = true; if (!story.biome) story.biome = ps.sim.biome; }
   try { compileStory(story); } catch (e) { pnote('❌ Kịch bản chưa dùng được: ' + errText(e) + '. Nhắn ChatGPT sửa lại rồi dán lại.', 'err'); return; }
   const e = await saveStory(story); pendingCredit = ''; reviewBase = null; pendingTpl = null; renderFreeSteps(); freeSimIdea = ''; if (ps) pendingSim.set(null); $('p-paste').value = '';
@@ -711,10 +724,10 @@ function heartbeat() {
 }
 function setupMachine() {
   $('pc-card').hidden = false; revealLocal(); $('pc-badge').hidden = false; $('pc-badge').textContent = '🖥 Máy: đã kết nối'; heartbeat(); pollJob(true); loadVideos(); loadServerStories(); renderBatchList();
-  setupAutopost(); setupPipeline(); setupTemplates({ localSrv: true });
+  setupAutopost(); setupPipeline(); setupTemplates({ localSrv: true }); setupIdeaList();
   $('ag-pipe').onclick = () => showTab('pipeline');
   setupAgent({
-    sync: () => ({ titles: saved.map(s => s.title).filter(Boolean), bible: prefs.get().bible || '', lessons }),
+    sync: () => ({ titles: saved.flatMap(s => [s.title, s.story?.idea]).filter(Boolean), bible: prefs.get().bible || '', lessons }),
     browserKey: () => apiKey.get(),
     useIdea: text => { showTab('studio'); showSub('create', 'one'); $('idea').value = text; $('idea').focus(); },
   });

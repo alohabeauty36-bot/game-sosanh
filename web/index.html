@@ -67,6 +67,9 @@ details.more textarea{min-height:80px;margin-top:6px}
 #pc-card h3,#tt-card h3,#ag-card h3{margin:16px 0 6px;font-size:18px}
 #ag-card[data-on="1"]{border-color:var(--shell)}
 #ag-card[data-mode="loop"] .ag-daily{display:none}
+.iltext{min-height:180px}
+.ilrow .agi-h{align-items:flex-start}.ilnum{min-width:28px;height:28px;border-radius:50%;background:var(--shell);color:var(--ink);font-weight:800;display:inline-flex;align-items:center;justify-content:center}
+.ilidea{flex:1;min-width:0;overflow-wrap:anywhere}
 .tpltext{min-height:160px;font:13px/1.45 ui-monospace,Consolas,monospace}
 .tpli{border:2px solid var(--line,rgba(255,255,255,.15));border-radius:14px;padding:8px 10px;margin:8px 0;background:var(--raise,transparent)}
 .tpli[data-on="0"]{opacity:.6}
@@ -242,6 +245,7 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
   <nav class="nav" role="tablist" aria-label="Các màn hình" aria-orientation="vertical">
     <button class="navbtn" role="tab" id="tab-studio" data-tab="studio" aria-controls="view-studio" aria-selected="false"><span class="ni" aria-hidden="true">🎬</span><span class="nl">Xưởng phim</span><span class="nb" id="badge-studio" hidden></span></button>
     <button class="navbtn" role="tab" id="tab-tpl" data-tab="tpl" aria-controls="view-tpl" aria-selected="false"><span class="ni" aria-hidden="true">📝</span><span class="nl">Prompt mẫu</span><span class="nb" id="badge-tpl" hidden></span></button>
+    <button class="navbtn" role="tab" id="tab-ilist" data-tab="ilist" aria-controls="view-ilist" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">📋</span><span class="nl">Danh sách ý tưởng</span><span class="nb" id="badge-ilist" hidden></span></button>
     <button class="navbtn" role="tab" id="tab-agent" data-tab="agent" aria-controls="view-agent" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">🤖</span><span class="nl">Agent tự động</span><span class="nb" id="badge-agent" hidden></span></button>
     <button class="navbtn" role="tab" id="tab-pipeline" data-tab="pipeline" aria-controls="view-pipeline" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">🧪</span><span class="nl">Chạy thử A→Z</span><span class="nb" id="badge-pipeline" hidden></span></button>
     <button class="navbtn" role="tab" id="tab-videos" data-tab="videos" aria-controls="view-videos" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">🎞</span><span class="nl">Video &amp; xuất</span><span class="nb" id="badge-videos" hidden></span></button>
@@ -517,6 +521,21 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
       <div id="pl-log" class="plog" role="log" aria-live="off" tabindex="0"></div>
       <div class="row"><button id="pl-copy" class="btn sm" type="button">📋 Chép nhật ký</button><button id="pl-dl" class="btn sm" type="button">⬇ Tải .txt</button><button id="pl-clear" class="btn sm" type="button">🧹 Xoá màn hình</button><a class="btn sm linkbtn" href="/web/nhat-ky.html" target="_blank" rel="noopener">↗ Trang nhật ký đầy đủ</a></div>
     </div>
+  </div>
+</section>
+
+<section class="view" id="view-ilist" role="tabpanel" aria-labelledby="tab-ilist" data-view="ilist" data-local hidden>
+  <header class="pagehead"><div><h1>📋 Danh sách ý tưởng</h1><p class="lede">Dán ý tưởng của bạn, mỗi dòng một ý tưởng. 🤖 Agent làm các ý tưởng này <b>trước</b>, lần lượt từ trên xuống; danh sách trống thì Claude tự tìm ý tưởng mới. Ý tưởng trùng với video đã làm bị loại — kênh không bao giờ làm lại ý tưởng cũ.</p></div></header>
+  <div class="card" id="il-card">
+    <label class="muted" for="il-text">Mỗi dòng một ý tưởng (gạch đầu dòng, số thứ tự ở đầu dòng tự bỏ):</label>
+    <textarea id="il-text" class="iltext" placeholder="100 người tiết kiệm vs 100 người tiêu hoang, 1 năm sau ai giàu hơn?&#10;1 bác sĩ vs 100 thầy lang trên đảo hoang, 30 ngày sau ai cứu được nhiều người hơn?&#10;…"></textarea>
+    <div class="row"><button id="il-add" class="btn primary" type="button">➕ Thêm vào danh sách</button></div>
+    <p class="note" id="il-note" role="status" aria-live="polite"></p>
+    <p class="muted" id="il-sum"></p>
+    <h3>⏳ Đang chờ làm (theo thứ tự)</h3>
+    <div id="il-list"></div>
+    <h3>🗂 Đã làm / đang làm / bị loại</h3>
+    <div id="il-done"></div>
   </div>
 </section>
 
