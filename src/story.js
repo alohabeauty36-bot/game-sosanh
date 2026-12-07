@@ -2,7 +2,7 @@
 // Retention format: 1.6s cold open (climax teaser + rewind) → 6s hook → 6-8 fast scenes → 6s ending.
 // Supports 2–4 teams, 6 biomes, technology eras and disasters.
 import { simEvents } from './simulate.js';
-import { storySeed, mapParams, riverFns } from './mapgen.js';
+import { storySeed, mapParams, riverFns, mapStyle, LANDS, FLORAS, BACKS } from './mapgen.js';
 const BUILD_TYPES = ['home', 'hutMessy', 'hutNeat', 'house', 'farm', 'tent', 'lamppost', 'pile', 'crate', 'flag', 'tower', 'board', 'sign', 'campfire', 'tree', 'well', 'waterwheel'];
 const ACTIONS = ['idle', 'wave', 'cheer', 'work', 'think', 'sit', 'eat', 'tired', 'panic', 'wander', 'dance', 'point', 'clap', 'study', 'sleep', 'cry', 'angry', 'dig', 'mine', 'carry', 'saw', 'chop', 'plant', 'fish', 'cook'];
 const FACES = ['happy', 'cry', 'shock', 'love', 'angry', 'sleep', 'smug'];
@@ -58,7 +58,7 @@ export function validateStory(raw) {
     lang: s.lang === 'en' ? 'en' : 'vi', title: str(s.title, 60, 'Game So Sánh'), biome: pick(s.biome, BIOMES, 'island'), credit: str(s.credit, 30), caption: str(s.caption, 220), hashtags: (Array.isArray(s.hashtags) ? s.hashtags : []).slice(0, 10).map(h => str(h, 30)),
     sim: s.sim && s.sim.winRate && Array.isArray(s.sim.timeline) ? { runs: Math.round(num(s.sim.runs, 1, 100000, 1000)), winRate: Object.fromEntries(keys.map(k => [k, num(s.sim.winRate[k], 0, 1, 0)])), timeline: s.sim.timeline.slice(0, 8) } : null,
     divider: pick(s.divider, ['river', 'fence', 'mountains', 'wall'], 'river'), keys, teams,
-    map: s.map && Number(s.map.seed) > 0 ? { seed: Number(s.map.seed) >>> 0 } : null,
+    map: s.map && Number(s.map.seed) > 0 ? { seed: Number(s.map.seed) >>> 0, ...(LANDS[s.map.land] ? { land: s.map.land } : {}), ...(FLORAS[s.map.flora] ? { flora: s.map.flora } : {}), ...(BACKS[s.map.back] ? { back: s.map.back } : {}) } : null,
     stats: (Array.isArray(s.stats) ? s.stats : []).slice(0, 2).map((x, i) => ({ name: str(x?.name, 16, 'Chỉ số'), icon: str(x?.icon, 4, i ? '⚡' : '🍖') })),
     teaser: { text: str(s.teaser?.text, 30), vo: lines(s.teaser?.vo).slice(0, 1) },
     climax: s.climax == null ? null : Math.round(num(s.climax, 0, 7, 0)),
@@ -535,5 +535,5 @@ export function compileStory(raw) {
   };
   const divider = S.divider + (nT > 2 ? String(nT) : '');
   const clear = keys.flatMap(k => [[Z[k].cx, Z[k].cz - 4, 12], [Z[k].cx, Z[k].cz + 8, 8]]).concat([[0, -4, 7], [0, 12, 6]]);
-  return { id: 'story', lang: S.lang, title: S.title, world: { biome: S.biome, divider, rx: MAP.rx, rz: MAP.rz, riverWidth: 5, seed: MAP.seed, trees: 115, clear, map: MAP }, teams, stats, scenes: [teaser, hook, ...mids, ending], story: S };
+  return { id: 'story', lang: S.lang, title: S.title, world: { biome: S.biome, divider, rx: MAP.rx, rz: MAP.rz, riverWidth: 5, seed: MAP.seed, trees: 115, clear, map: MAP, style: mapStyle(MAP.seed, S.biome, S.map) }, teams, stats, scenes: [teaser, hook, ...mids, ending], story: S };
 }
