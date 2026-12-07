@@ -19,6 +19,7 @@ Gọi thẳng Claude API (https://api.anthropic.com) bằng API key lưu trên m
 có bộ nhớ đệm prompt (system prompt dài ~10k token chỉ tính đủ tiền lần đầu mỗi giờ) và giới hạn chi tiêu theo tháng.
 """
 import json, os, re, time, hashlib, unicodedata, urllib.request, urllib.error, datetime as dt, threading
+import hoctro   # 🎓 học trò: học viết kịch bản từ thầy ChatGPT, đủ giỏi thì tự viết bằng AI trên máy (tools/hoctro.py)
 
 API_URL = 'https://api.anthropic.com/v1/messages'
 MODELS = {   # USD / 1 triệu token: vào, ra, ghi cache 1 giờ, đọc cache (bảng giá platform.claude.com, 12/2026)
@@ -46,7 +47,10 @@ STATE = {'state': 'idle', 'msg': '', 'started': None}
 CANCEL = threading.Event()                        # ⏹ Dừng agent (trang web) — kiểm tra giữa các bước
 class AgentError(Exception): pass
 
-def setup(**hooks): H.update(hooks)
+def setup(**hooks):
+    H.update(hooks)
+    if H.get('chatgpt'): H['chatgpt'] = hoctro.wrap_teacher(H['chatgpt'])   # 📒 lưu mọi bài thầy viết
+    hoctro.setup(root=H.get('root'), say=lambda m: say(m), node=lambda *a: H['node'](*a), norm=lambda t: norm(t))
 def _dir(): return os.path.join(H['root'], '.runtime', 'agent')
 def _file(): return os.path.join(_dir(), 'agent.json')
 def say(m): H['say'](m)
@@ -442,14 +446,72 @@ def tpl_story(d, it):
     return t['name'], j['idea'], j['story'], usd
 
 def write_story(d, it, stage=None):
-    """→ (story, bảng phân cảnh, chi phí). stage(key, state, msg): báo tiến độ từng bước cho màn hình 🧪 Chạy thử."""
+    """→ (story, bảng phân cảnh, chi phí). stage(key, state, msg): báo tiến độ từng bước cho màn hình 🧪 Chạy thử.
+    🎓 Có học trò (AI trên máy qua Ollama) và đang viết bằng ChatGPT:
+      đã tốt nghiệp → học trò viết, thầy LUÔN chấm: ≥ điểm duyệt (mặc định 9) mới dùng; hỏng / dưới điểm → thầy viết lại;
+      đang học việc → thầy viết (lưu thành bài mẫu), cứ vài video học trò làm bài thi trên cùng ý tưởng, thầy chấm."""
+    S = stage or (lambda *a: None)
+    use = isinstance(it, dict) and d['script_brain'] == 'chatgpt' and hoctro.ready()
+    if use and hoctro.load()['level'] == 'tot':
+        c = hoctro.load(); hoctro.tick(); need = float(c['pass_score'])
+        S('brief', 'skip', '🎓 Học trò tự viết'); S('write', 'run', f'🎓 Học trò ({c["model"]}, AI trên máy) đang viết kịch bản…')
+        try:
+            story, _, _ = student_run(d, it); board = H['node']('check', {'story': story}).get('storyboard', '')
+        except Exception as ex:
+            say(f'  🎓 Bài học trò chưa đạt ({ex}) — nhờ thầy ChatGPT viết lại.'); hoctro.stat('fallback'); S('write', 'warn', f'Học trò: {ex} — nhờ thầy viết lại')
+        else:
+            # ✅ thầy LUÔN chấm bài học trò: đủ điểm duyệt mới làm video
+            S('review', 'run', f'Thầy ChatGPT đang chấm bài học trò (cần ≥ {need:g} điểm)…')
+            try:
+                score, j = hoctro.grade(H['chatgpt'], it['idea'], story)
+                ok = score >= need; hoctro.record('kiemtra', it['idea'], score, j, 'hoc_tro' if ok else 'thay')
+                say(f'  🎓 Thầy chấm bài học trò: {score:g}/10 — {"✅ DUYỆT, làm video" if ok else f"❌ chưa đạt {need:g}, thầy viết lại"}. {j.get("yeu", "")}')
+                if not ok: S('review', 'warn', f'Thầy chấm {score:g}/10 (< {need:g}) — {j.get("yeu", "")[:140]} → thầy viết lại'); story = None
+            except Exception as ex:   # không chấm được thì không duyệt
+                say(f'  ⚠️ Thầy chấm lỗi ({ex}) — chưa duyệt bài học trò, nhờ thầy viết lại.'); S('review', 'warn', f'Thầy chấm lỗi: {ex} → thầy viết lại'); story = None
+            if story is None: hoctro.stat('fallback')
+            else:
+                hoctro.stat('student'); it['author'] = 'hoc_tro'
+                S('write', 'ok', f'🎓 Học trò viết «{story.get("title", "")}» · {len(story.get("scenes") or [])} cảnh'); S('review', 'ok', f'✅ Thầy chấm {score:g}/10 — duyệt')
+                return story, board, 0
+    story, board, usd = teacher_write(d, it, S)
+    if isinstance(it, dict) and d['script_brain'] == 'chatgpt':
+        it['author'] = 'thay'
+        try: hoctro.lesson(it['idea'], story, it.get('_tale', ''), it.get('template', '')); hoctro.stat('teacher')
+        except Exception as ex: say(f'  ⚠️ Không lưu được bài thầy ({ex}).')
+        if use and hoctro.load()['level'] == 'hoc' and not CANCEL.is_set(): exam_after(d, it)
+    return story, board, usd
+
+def student_run(d, it, label='Học trò viết'):
+    """Học trò viết từ ý tưởng (kèm bước prompt mẫu nếu đang bật). → (story, ý tưởng đã dùng, câu chuyện)."""
+    tale_prompt = None
+    if tpl_active():
+        t = H['node']('tpl', {'cfg': tpl_load(), 'idea': it['idea']})
+        if t.get('prompt'): tale_prompt = t['prompt']; it['template'] = t['name']; tpl_used(t['id'])
+    req = lambda idea: H['node']('external', {'idea': idea, 'recent': recent_stories(5), 'bible': d['bible'], 'lessons': d['lessons']})['prompt']
+    return hoctro.student_write(d, it['idea'], req, tale_prompt, label=label)
+
+def exam_after(d, it):
+    """Học việc: cứ exam_every video, học trò thi trên cùng ý tưởng thầy vừa viết; thầy chấm (bài thi không dùng làm video)."""
+    c = hoctro.load(); n = hoctro.tick()
+    if hoctro._count('bai.jsonl') < 3 or not c['exam_every'] or n % int(c['exam_every']): return
+    step('🎓 Học trò làm bài thi trên cùng ý tưởng…')
+    try:
+        story, _, _ = student_run(d, dict(it), 'Học trò thi')
+        score, j = hoctro.grade(H['chatgpt'], it['idea'], story); hoctro.record('thi', it['idea'], score, j)
+        say(f'  🎓 Bài thi học trò: {score}/10 — {j.get("manh", "")} | Cần sửa: {j.get("yeu", "")}')
+    except Exception as ex:
+        hoctro.record('thi', it['idea'], 0.0, {'yeu': f'Bài không nộp được: {ex}'[:300]}); say(f'  🎓 Học trò thi trượt — bài không dùng được ({ex}).')
+
+def teacher_write(d, it, stage=None):
+    """Thầy (ChatGPT) hoặc Claude viết như trước. → (story, bảng phân cảnh, chi phí)."""
     S = stage or (lambda *a: None)
     brain = 'ChatGPT' if d['script_brain'] == 'chatgpt' else 'Claude'
     idea = it['idea'] if isinstance(it, dict) else str(it); usd = 0
     if isinstance(it, dict) and tpl_active():   # 📝 có prompt mẫu đang bật → bước 1 = viết câu chuyện theo prompt mẫu ngẫu nhiên
         S('brief', 'run', f'{brain} đang viết câu chuyện theo prompt mẫu…')
         try:
-            name, idea, tale, usd = tpl_story(d, it); it['template'] = name
+            name, idea, tale, usd = tpl_story(d, it); it['template'] = name; it['_tale'] = tale
             say(f'  📝 Câu chuyện theo prompt mẫu «{name}»:\n' + '\n'.join('     │ ' + l for l in tale.splitlines()[:40]))
             S('brief', 'ok', f'Prompt mẫu «{name}» · {len(tale.split()):,} chữ — {tale[:160]}…'.replace(',', '.'))
         except Exception as ex:
@@ -515,10 +577,10 @@ def make_video(d, it, stage=None, **enq):
         voice = d['voice'] if d['voice'] in H['voices']() else H['default_voice']()
         story['voice'] = voice
         story['map'] = new_map(story)   # luôn bản đồ mới, khác kiểu địa hình/cây/cảnh xa của các video gần đây (AI không được tự chọn seed)
-        story['agent'] = {'idea': it['idea'], 'at': time.strftime('%Y-%m-%d %H:%M'), 'score': it.get('score'), **({'template': it['template']} if it.get('template') else {})}
+        story['agent'] = {'idea': it['idea'], 'at': time.strftime('%Y-%m-%d %H:%M'), 'score': it.get('score'), **({'template': it['template']} if it.get('template') else {}), **({'author': it['author']} if it.get('author') else {})}
         sid = H['save_story'](story)
         name = H['enqueue'](sid, story, voice, board, iid, enq.pop('tiktok', d['auto_post']), **enq)
-        setf(state='queued', made_at=time.time(), template=it.get('template'), story=sid, title=str(story.get('title') or it.get('title') or '')[:80], video=name, cost=round(it.get('cost', 0) + usd, 4))
+        setf(state='queued', made_at=time.time(), template=it.get('template'), author=it.get('author'), story=sid, title=str(story.get('title') or it.get('title') or '')[:80], video=name, cost=round(it.get('cost', 0) + usd, 4))
         say(f'  🎬 Đã đưa vào hàng đợi xuất video: {name} (kịch bản ~${usd:.3f})')
         return True
     except Exception as ex:

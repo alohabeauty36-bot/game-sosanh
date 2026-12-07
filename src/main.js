@@ -14,6 +14,7 @@ import { setupTabs, showTab, showSub, revealLocal, setBadge, setSubCount } from 
 import { setupPipeline } from './pipelineui.js';
 import { setupTemplates, pickForIdea, markTplUsed } from './tplui.js';
 import { setupIdeaList } from './listui.js';
+import { setupHocTro } from './hoctroui.js';
 import { ideaWithStory, cleanStory } from './templates.js';
 import { MODELS, DEFAULT_MODEL, prefs, apiKey, maskKey, apiSampler, testKey, browserVoices, onVoicesChanged, browserTTS, claudeTTS, CLAUDE_VOICES, claudeStore, localStore, browserDownloads, local, parsePastedJson, ApiError } from './ai.js';
 import vieneuVoices from '../vieneu/giong.json';
@@ -724,7 +725,7 @@ function heartbeat() {
 }
 function setupMachine() {
   $('pc-card').hidden = false; revealLocal(); $('pc-badge').hidden = false; $('pc-badge').textContent = '🖥 Máy: đã kết nối'; heartbeat(); pollJob(true); loadVideos(); loadServerStories(); renderBatchList();
-  setupAutopost(); setupPipeline(); setupTemplates({ localSrv: true }); setupIdeaList();
+  setupAutopost(); setupPipeline(); setupTemplates({ localSrv: true }); setupIdeaList(); setupHocTro();
   $('ag-pipe').onclick = () => showTab('pipeline');
   setupAgent({
     sync: () => ({ titles: saved.flatMap(s => [s.title, s.story?.idea]).filter(Boolean), bible: prefs.get().bible || '', lessons }),

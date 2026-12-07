@@ -68,6 +68,9 @@ details.more textarea{min-height:80px;margin-top:6px}
 #ag-card[data-on="1"]{border-color:var(--shell)}
 #ag-card[data-mode="loop"] .ag-daily{display:none}
 .iltext{min-height:180px}
+.htlevel{font-size:18px;font-weight:800;border:2px solid var(--shell);border-radius:14px;padding:8px 12px;background:rgba(255,210,63,.08)}.htlevel[data-on="1"]{background:rgba(110,230,140,.18);border-color:#6ee68c}
+#ht-ollama a{color:var(--shell);font-weight:800}
+.htnum{width:72px;min-height:38px;border:2px solid var(--ink);border-radius:10px;padding:2px 6px;font-weight:700;background:#fff;color:var(--ink)}
 .ilrow .agi-h{align-items:flex-start}.ilnum{min-width:28px;height:28px;border-radius:50%;background:var(--shell);color:var(--ink);font-weight:800;display:inline-flex;align-items:center;justify-content:center}
 .ilidea{flex:1;min-width:0;overflow-wrap:anywhere}
 .tpltext{min-height:160px;font:13px/1.45 ui-monospace,Consolas,monospace}
@@ -246,6 +249,7 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
     <button class="navbtn" role="tab" id="tab-studio" data-tab="studio" aria-controls="view-studio" aria-selected="false"><span class="ni" aria-hidden="true">🎬</span><span class="nl">Xưởng phim</span><span class="nb" id="badge-studio" hidden></span></button>
     <button class="navbtn" role="tab" id="tab-tpl" data-tab="tpl" aria-controls="view-tpl" aria-selected="false"><span class="ni" aria-hidden="true">📝</span><span class="nl">Prompt mẫu</span><span class="nb" id="badge-tpl" hidden></span></button>
     <button class="navbtn" role="tab" id="tab-ilist" data-tab="ilist" aria-controls="view-ilist" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">📋</span><span class="nl">Danh sách ý tưởng</span><span class="nb" id="badge-ilist" hidden></span></button>
+    <button class="navbtn" role="tab" id="tab-hoctro" data-tab="hoctro" aria-controls="view-hoctro" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">🎓</span><span class="nl">Học trò</span><span class="nb" id="badge-hoctro" hidden></span></button>
     <button class="navbtn" role="tab" id="tab-agent" data-tab="agent" aria-controls="view-agent" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">🤖</span><span class="nl">Agent tự động</span><span class="nb" id="badge-agent" hidden></span></button>
     <button class="navbtn" role="tab" id="tab-pipeline" data-tab="pipeline" aria-controls="view-pipeline" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">🧪</span><span class="nl">Chạy thử A→Z</span><span class="nb" id="badge-pipeline" hidden></span></button>
     <button class="navbtn" role="tab" id="tab-videos" data-tab="videos" aria-controls="view-videos" aria-selected="false" data-local hidden><span class="ni" aria-hidden="true">🎞</span><span class="nl">Video &amp; xuất</span><span class="nb" id="badge-videos" hidden></span></button>
@@ -536,6 +540,34 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
     <div id="il-list"></div>
     <h3>🗂 Đã làm / đang làm / bị loại</h3>
     <div id="il-done"></div>
+  </div>
+</section>
+
+<section class="view" id="view-hoctro" role="tabpanel" aria-labelledby="tab-hoctro" data-view="hoctro" data-local hidden>
+  <header class="pagehead"><div><h1>🎓 Học trò</h1><p class="lede">Agent học viết kịch bản từ <b>thầy ChatGPT</b>: lưu mọi bài thầy viết, cho học trò (AI chạy trên máy bằng Ollama + card NVIDIA) đọc bài mẫu và làm bài thi, thầy chấm điểm và dặn dò. Đủ bài và đủ điểm thì học trò <b>tốt nghiệp</b> — tự viết kịch bản; mọi bài học trò viết đều được thầy chấm, <b>đạt điểm duyệt (mặc định 9) mới làm video</b>, không đạt thì thầy viết lại.</p></div></header>
+  <div class="card" id="ht-card">
+    <p class="htlevel" id="ht-level"></p>
+    <p class="muted" id="ht-sum"></p>
+    <p class="note" id="ht-run" hidden></p>
+    <p class="note" id="ht-note" role="status" aria-live="polite"></p>
+    <div class="row"><button id="ht-exam" class="btn primary" type="button">📝 Thi thử ngay</button><button id="ht-export" class="btn" type="button">📦 Tải dữ liệu học (.jsonl)</button></div>
+    <h3>🖥 AI trên máy (Ollama)</h3>
+    <p id="ht-ollama"></p>
+    <div class="row"><label class="divpick">Model <select id="ht-model" aria-label="Model của học trò"></select></label><button id="ht-pull" class="btn" type="button">⬇️ Tải model</button><button id="ht-recheck" class="btn" type="button">🔄 Kiểm tra lại</button></div>
+    <p class="muted" id="ht-pull-st"></p>
+    <h3>⚙️ Luật học</h3>
+    <div class="row"><label class="tog"><input type="checkbox" id="ht-on"> <span>Bật học trò (chỉ khi viết kịch bản bằng ChatGPT)</span></label></div>
+    <div class="row">
+      <label class="divpick" title="Bài học trò phải được thầy chấm từ điểm này trở lên mới làm video; cũng là điểm thi trung bình cần để tốt nghiệp">Điểm duyệt <input type="number" id="ht-pass" min="5" max="10" step="0.5" class="htnum"></label>
+      <label class="divpick">Tốt nghiệp khi có ≥ <input type="number" id="ht-min" min="3" max="500" class="htnum"> bài thầy</label>
+      <label class="divpick">Thi mỗi <input type="number" id="ht-examn" min="0" max="50" class="htnum"> video</label>
+      <label class="divpick">Lên lớp <select id="ht-force"><option value="">🤖 Tự xét theo điểm thi</option><option value="tot">🎓 Ép tốt nghiệp ngay</option><option value="hoc">📚 Ép học việc</option></select></label>
+    </div>
+    <p class="muted">Tốt nghiệp khi: đủ số bài thầy + ít nhất 5 bài thi + điểm thi trung bình (10 bài gần nhất) ≥ điểm duyệt. Sau tốt nghiệp, mọi bài học trò viết đều được thầy chấm: ≥ điểm duyệt mới làm video, dưới thì thầy viết lại; điểm trung bình tụt dưới điểm duyệt 0,5 thì quay lại học việc. "Thi mỗi" = 0 để tắt thi lúc học việc.</p>
+    <h3>💬 Lời dặn của thầy (học trò đọc trước mỗi bài)</h3>
+    <ul id="ht-advice"></ul>
+    <h3>📝 Bài thi & kiểm tra</h3>
+    <div id="ht-exams"></div>
   </div>
 </section>
 
