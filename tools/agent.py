@@ -36,6 +36,7 @@ DEFAULTS = {'idea_brain': 'claude', 'script_brain': 'chatgpt', 'brief': True, 'c
 MODES = {'daily': '📅 Mỗi ngày N video vào giờ hẹn', 'loop': '♾️ Liên tục — làm xong video là làm tiếp, không giới hạn'}
 LOOP_REFILL = 3                                    # sổ ý tưởng cạn → tìm 2×3+4 = 10 ý tưởng mới một lần
 LOOP_WAIT = [5, 10, 20, 40, 60]                    # phút nghỉ sau 1, 2, 3, 4, ≥5 lần lỗi liên tiếp (chế độ liên tục)
+MADE = ('queued_pending', 'writing', 'queued', 'done')   # trạng thái = ý tưởng đã/đang được làm thành video
 STATE_VI = {'proposed': '💡 Đề xuất', 'writing': '✍️ Đang viết', 'queued': '🎬 Đang làm video', 'done': '✅ Đã có video',
             'error': '❌ Lỗi', 'dropped': '✖ Đã bỏ', 'dup': '♻️ Trùng'}
 
@@ -69,7 +70,10 @@ def load():
 def save(d):
     with LOCK:
         os.makedirs(_dir(), exist_ok=True)
-        d['ideas'] = d['ideas'][-600:]; d['runs'] = d['runs'][:60]; d['known'] = d['known'][-400:]
+        # không bao giờ xoá khỏi sổ: ý tưởng đã/đang làm và danh sách của chủ kênh (để chống trùng mãi mãi); chỉ tỉa đề xuất cũ
+        keep = lambda x: x.get('src') == 'list' or x.get('state') in MADE
+        rest = {id(x) for x in [x for x in d['ideas'] if not keep(x)][-500:]}
+        d['ideas'] = [x for x in d['ideas'] if keep(x) or id(x) in rest]; d['runs'] = d['runs'][:60]; d['known'] = d['known'][-3000:]
         tmp = _file() + '.tmp'
         with open(tmp, 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False, indent=1)
         os.replace(tmp, _file())
@@ -256,6 +260,18 @@ def past_ideas(d, proposals=True):
     for t, src in out:
         k = norm(t).strip()
         if k and k not in seen: seen.add(k); res.append((t, src))
+    return res
+
+def made_ideas(d, skip=None):
+    """Mọi thứ ĐÃ (hoặc đang) làm thành video: ý tưởng agent đã làm, kịch bản trong stories/, kịch bản & ý tưởng viết trên trang.
+    skip = id mục đang xét (không tự so với chính nó)."""
+    mine = [x for x in d['ideas'] if x.get('id') != skip and x.get('state') in MADE]
+    out = [x.get('idea') or '' for x in mine] + [x.get('title') or '' for x in mine if x.get('title')]
+    out += [t for _, t, _ in H['stories']()] + list(d['known'])
+    seen, res = set(), []
+    for t in out:
+        k = norm(t).strip()
+        if k and k not in seen: seen.add(k); res.append((t, ''))
     return res
 
 def dup_of(idea, past, limit=.62):
@@ -487,6 +503,11 @@ def make_video(d, it, stage=None, **enq):
     enq: tuỳ chọn thêm cho việc xuất (kind='tam', ref={} nhận mục hàng đợi, tiktok=…) — dùng bởi 🧪 Chạy thử."""
     iid = it['id']
     def setf(**kw): update(lambda dd: next((x.update(kw) for x in dd['ideas'] if x['id'] == iid), None))
+    same = dup_of(it['idea'], made_ideas(load(), skip=iid))   # chốt chặn cuối: không bao giờ làm lại ý tưởng đã làm
+    if same:
+        setf(state='dup', dup_of=same); say(f'  ♻️ Không làm «{it["idea"][:70]}» — trùng video đã làm «{same[:60]}».')
+        if stage: raise AgentError(f'Ý tưởng trùng video đã làm «{same[:80]}».')
+        return False
     setf(state='writing', error=None)
     step(f'✍️ Viết kịch bản bằng {"ChatGPT" if d["script_brain"] == "chatgpt" else "Claude"}: {it.get("title") or it["idea"][:60]}')
     try:
@@ -517,19 +538,19 @@ def pipeline(stage, idea=None, cancel=lambda: False, **enq):
             it = {'idea': idea.strip()[:400], 'title': '', 'genre': '', 'score': None, 'id': new_id(idea), 'at': now, 'state': 'proposed', 'source': 'chạy thử'}
             update(lambda dd: dd['ideas'].append(dict(it))); stage('idea', 'skip', 'Dùng ý tưởng bạn nhập: ' + it['idea'][:160])
         else:
-            stage('idea', 'run', f'{"ChatGPT" if d["idea_brain"] == "chatgpt" else "Claude"} đang tìm ý tưởng{" (tra xu hướng trên mạng)" if d["research"] else ""}…')
-            cands, dups, again, trends, usd = find_ideas(d, 1)
+            lst = update(lambda dd: take_fresh(dd, list_pending(dd), 1))   # 📋 danh sách của chủ kênh trước
+            if not lst: stage('idea', 'run', f'{"ChatGPT" if d["idea_brain"] == "chatgpt" else "Claude"} đang tìm ý tưởng{" (tra xu hướng trên mạng)" if d["research"] else ""}…')
+            cands, dups, again, trends, usd = ([], [], [], [], 0) if lst else find_ideas(d, 1)
             rows = [dict(c, id=new_id(c['idea']), at=now, state='proposed') for c in cands] + [dict(c, id=new_id(c['idea']), at=now, state='dup') for c in dups]
             def add(dd):
+                if lst: return lst
                 dd['ideas'].extend(rows)
-                pool = [x for x in dd['ideas'] if x.get('state') == 'proposed' and now - (x.get('at') or 0) < 21 * 86400]
-                ch = pick(pool, 1)
-                for x in ch: x['state'] = 'queued_pending'
-                return ch
+                pool = pool_of(dd, now)
+                return take_fresh(dd, pick(pool, len(pool)), 1)
             chosen = update(add)
             if not chosen: raise AgentError('Không còn ý tưởng nào mới sau khi lọc trùng.')
             it = chosen[0]
-            stage('idea', 'ok', f'«{it.get("title") or it["idea"][:50]}» 🔥 {it.get("score")}/10 · {it.get("genre") or ""} — {it["idea"][:200]}'
+            stage('idea', 'ok', (f'📋 Từ danh sách của bạn — {it["idea"][:200]}' if it.get('src') == 'list' else f'«{it.get("title") or it["idea"][:50]}» 🔥 {it.get("score")}/10 · {it.get("genre") or ""} — {it["idea"][:200]}')
                   + (f' · {len(cands)} ý tưởng mới, loại {len(dups)} trùng' if cands or dups else '') + (f' · ~${usd:.3f}' if usd else ''))
         if cancel(): raise AgentError('Đã dừng theo yêu cầu.')
         make_video(load(), it, stage, **enq)
@@ -537,8 +558,61 @@ def pipeline(stage, idea=None, cancel=lambda: False, **enq):
     finally: STATE.update(state='idle', msg='', started=None)
 
 def pool_of(d, now):
-    """Ý tưởng còn chờ trong sổ (≤ 21 ngày) — nguồn chọn video tiếp theo."""
-    return [x for x in d['ideas'] if x.get('state') == 'proposed' and now - (x.get('at') or 0) < 21 * 86400]
+    """Ý tưởng Claude đề xuất còn chờ trong sổ (≤ 21 ngày) — nguồn chọn video sau danh sách của chủ kênh."""
+    return [x for x in d['ideas'] if x.get('state') == 'proposed' and x.get('src') != 'list' and now - (x.get('at') or 0) < 21 * 86400]
+
+# ---------------------------------------------------------------- 📋 danh sách ý tưởng của chủ kênh (làm trước, theo thứ tự)
+def list_pending(d):
+    return sorted((x for x in d['ideas'] if x.get('src') == 'list' and x.get('state') == 'proposed'), key=lambda x: x.get('order', 0))
+
+def clean_line(t):
+    t = re.sub(r'^\s*(?:[-*•–]|\d{1,3}[.)])\s*', '', str(t or '')).strip()   # bỏ gạch đầu dòng / số thứ tự
+    return re.sub(r'\s+', ' ', t)[:400]
+
+def add_list(text):
+    """Thêm ý tưởng (mỗi dòng 1 ý tưởng) vào cuối danh sách. Loại ý tưởng trùng video đã làm hoặc trùng ý tưởng đang chờ."""
+    now = time.time()
+    def f(d):
+        made = made_ideas(d)
+        waiting = [(x['idea'], '') for x in list_pending(d)]
+        order = max([x.get('order', 0) for x in d['ideas'] if x.get('src') == 'list'], default=0)
+        added, done_dups, wait_dups, short = [], [], [], 0
+        for line in str(text or '').splitlines():
+            t = clean_line(line)
+            if not t: continue
+            if len(t) < 8: short += 1; continue
+            m = dup_of(t, made)
+            if m: done_dups.append({'idea': t, 'dup_of': m}); continue
+            m = dup_of(t, waiting)
+            if m: wait_dups.append({'idea': t, 'dup_of': m}); continue
+            order += 1
+            d['ideas'].append({'idea': t, 'title': '', 'genre': '', 'score': None, 'id': new_id(t + str(order)), 'at': now, 'state': 'proposed', 'src': 'list', 'order': order, 'source': 'danh sách'})
+            waiting.append((t, '')); added.append(t)
+        for x in done_dups:   # ghi lại để chủ kênh thấy vì sao bị loại
+            d['ideas'].append({'idea': x['idea'], 'id': new_id(x['idea']), 'at': now, 'state': 'dup', 'src': 'list', 'dup_of': x['dup_of'], 'order': 0})
+        return {'added': added, 'done_dups': done_dups, 'wait_dups': wait_dups, 'short': short}
+    r = update(f)
+    say(f'📋 Danh sách ý tưởng: thêm {len(r["added"])}, loại {len(r["done_dups"])} trùng video đã làm, {len(r["wait_dups"])} trùng ý tưởng đang chờ.')
+    return r
+
+def move_list(iid, step_):
+    def f(d):
+        lst = list_pending(d); i = next((k for k, x in enumerate(lst) if x['id'] == iid), None)
+        if i is None: return
+        j = 0 if step_ == 'top' else max(0, min(len(lst) - 1, i + int(step_)))
+        x = lst.pop(i); lst.insert(j, x)
+        for k, y in enumerate(lst): y['order'] = k + 1
+    update(f)
+
+def take_fresh(dd, cands, n):
+    """Lấy tối đa n mục trong cands (đã xếp ưu tiên) KHÔNG trùng video đã làm; mục trùng → đánh dấu ♻️ trùng. Trả về các mục lấy được."""
+    out = []
+    for x in cands:
+        if len(out) >= n: break
+        m = dup_of(x['idea'], made_ideas(dd, skip=x['id']))
+        if m: x.update(state='dup', dup_of=m); say(f'  ♻️ Bỏ «{x["idea"][:70]}» — trùng video đã làm «{m[:60]}»'); continue
+        x['state'] = 'queued_pending'; out.append(x)
+    return out
 
 def recent_genres(d, k=2):
     """Thể loại của k video agent làm gần nhất (chế độ liên tục: video kế tiếp chọn thể loại khác)."""
@@ -556,11 +630,18 @@ def run(n=None, propose_only=False, reason='hẹn giờ', loop=False):
     try:
         check_can_run(d)
         now = time.time()
-        if loop and pool_of(d, now):   # sổ còn ý tưởng → làm luôn, không tốn lượt tìm
+        # 1) 📋 danh sách của chủ kênh trước, theo thứ tự (mục trùng video đã làm tự bị loại)
+        pre = [] if propose_only else update(lambda dd: take_fresh(dd, list_pending(dd), n))
+        need = n - len(pre)
+        if pre: say('  📋 Làm theo danh sách ý tưởng của bạn: ' + ' · '.join('«' + x['idea'][:50] + '»' for x in pre))
+        if not propose_only and need <= 0:
             cands, dups, again, trends = [], [], [], []
-            say(f'  📒 Lấy ý tưởng có sẵn trong sổ ({len(pool_of(d, now))} ý tưởng đang chờ) — không cần tìm mới.')
+        elif loop and pool_of(load(), now):   # sổ còn ý tưởng → làm luôn, không tốn lượt tìm
+            cands, dups, again, trends = [], [], [], []
+            say(f'  📒 Lấy ý tưởng có sẵn trong sổ ({len(pool_of(load(), now))} ý tưởng đang chờ) — không cần tìm mới.')
         else:
-            cands, dups, again, trends, _ = find_ideas(d, LOOP_REFILL if loop else n)
+            if not propose_only: say('  📋 Danh sách ý tưởng của bạn đã hết — tìm ý tưởng mới.')
+            cands, dups, again, trends, _ = find_ideas(d, LOOP_REFILL if loop else (n if propose_only else need))
             now = time.time()
         rows = [dict(c, id=new_id(c['idea']), at=now, state='proposed') for c in cands] + [dict(c, id=new_id(c['idea']), at=now, state='dup') for c in dups]
         def add(dd):
@@ -569,12 +650,13 @@ def run(n=None, propose_only=False, reason='hẹn giờ', loop=False):
                 for x in dd['ideas']:
                     if x['id'] == iid: x.update(score=max(x.get('score') or 0, sc), at=now)
             if propose_only: return []
-            # chọn từ ý tưởng mới + ý tưởng còn chờ trong sổ (≤ 21 ngày): điểm cao nhất, khác thể loại
-            pool = pool_of(dd, now)
-            if loop:   # liên tục: tránh thể loại của 2 video vừa làm (nếu còn lựa chọn khác)
-                avoid = recent_genres(dd); pool = [x for x in pool if x.get('genre') not in avoid] or pool
-            chosen = pick(pool, n)
-            for x in chosen: x['state'] = 'queued_pending'
+            # 2) còn thiếu thì ý tưởng mới + ý tưởng chờ trong sổ (≤ 21 ngày): điểm cao nhất, khác thể loại
+            by = {x['id']: x for x in dd['ideas']}; chosen = [by[p['id']] for p in pre if p['id'] in by]
+            if len(chosen) < n:
+                pool = pool_of(dd, now)
+                if loop:   # liên tục: tránh thể loại của 2 video vừa làm (nếu còn lựa chọn khác)
+                    avoid = recent_genres(dd); pool = [x for x in pool if x.get('genre') not in avoid] or pool
+                chosen += take_fresh(dd, pick(pool, len(pool)), n - len(chosen))
             return chosen
         chosen = update(add)
         if not propose_only:
@@ -675,7 +757,11 @@ def view():
         'loop_fail': d.get('loop_fail'), 'loop_wait': loop_wait(d), 'pool': len(pool_of(d, time.time())),
         'made_today': len([x for x in d['ideas'] if x.get('made_at') and time.strftime('%Y-%m-%d', time.localtime(x['made_at'])) == time.strftime('%Y-%m-%d')]),
         'ideas': [{k: x.get(k) for k in ('id', 'idea', 'title', 'genre', 'hook', 'dilemma', 'trend', 'why', 'score', 'state', 'video', 'error', 'cost', 'dup_of', 'at', 'template')}
-                  for x in ideas if x.get('state') != 'dup'][:40],
+                  for x in ideas if x.get('state') != 'dup' and x.get('src') != 'list'][:40],
+        'list': [{k: x.get(k) for k in ('id', 'idea', 'title', 'state', 'video', 'error', 'dup_of', 'at', 'order', 'made_at', 'template')}
+                 for x in list_pending(d)] + [{k: x.get(k) for k in ('id', 'idea', 'title', 'state', 'video', 'error', 'dup_of', 'at', 'order', 'made_at', 'template')}
+                 for x in sorted((x for x in d['ideas'] if x.get('src') == 'list' and x.get('state') != 'proposed'), key=lambda x: -(x.get('made_at') or x.get('at') or 0))][:300],
+        'list_pending': len(list_pending(d)),
         'dups': len([x for x in ideas if x.get('state') == 'dup']), 'runs': d['runs'][:10], 'states': STATE_VI,
         'made_total': len([x for x in d['ideas'] if x.get('state') in ('done', 'queued')]), 'genres': GENRES,
         'synced': {'known': len(d['known']), 'lessons': len(d['lessons']), 'bible': bool(d['bible'].strip())}}

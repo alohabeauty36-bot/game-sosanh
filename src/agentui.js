@@ -77,6 +77,7 @@ function render() {
     : v.enabled ? `Đang BẬT — mỗi ngày lúc ${v.run_at} agent tìm ${v.per_day} ý tưởng mới và làm ${v.per_day} video${v.last_auto ? ` (lần tự chạy gần nhất: ${v.last_auto.split('-').reverse().join('/')})` : ''}. Máy tắt lúc đó thì agent chạy bù khi bật phần mềm trong ngày.`
     : 'Đang TẮT — bấm "▶ Làm video ngay" để thử một lượt, hoặc bật để agent tự làm mỗi ngày.';
   info.append(p);
+  if (v.list_pending) info.append(el('p', 'muted', `📋 Danh sách ý tưởng của bạn còn ${v.list_pending} ý tưởng — agent làm các ý tưởng này trước (màn hình 📋 Danh sách ý tưởng).`));
   const warn = t => { const w = el('p', 'note', t); w.dataset.kind = 'err'; info.append(w); };
   if (v.enabled && v.auto_post && !v.tt_enabled) warn('📤 Tự động đăng TikTok đang TẮT — video agent làm sẽ nằm chờ trong hàng đợi đăng. Bật ở màn hình 📤 Đăng TikTok.');
   if (v.enabled && loop && v.loop_wait > 0) warn(`⏸ Lỗi ${v.loop_fail?.n || 1} lần liền (${v.loop_fail?.msg || ''}) — agent nghỉ thêm ${Math.ceil(v.loop_wait / 60)} phút rồi tự làm tiếp. Bỏ tích rồi tích lại "Bật agent" để chạy lại ngay.`);
