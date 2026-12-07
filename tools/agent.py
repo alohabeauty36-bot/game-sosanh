@@ -448,29 +448,31 @@ def tpl_story(d, it):
 def write_story(d, it, stage=None):
     """→ (story, bảng phân cảnh, chi phí). stage(key, state, msg): báo tiến độ từng bước cho màn hình 🧪 Chạy thử.
     🎓 Có học trò (AI trên máy qua Ollama) và đang viết bằng ChatGPT:
-      đã tốt nghiệp → học trò viết; bài không đạt / thầy chấm kiểm tra dưới điểm đạt → thầy viết lại;
+      đã tốt nghiệp → học trò viết, thầy LUÔN chấm: ≥ điểm duyệt (mặc định 9) mới dùng; hỏng / dưới điểm → thầy viết lại;
       đang học việc → thầy viết (lưu thành bài mẫu), cứ vài video học trò làm bài thi trên cùng ý tưởng, thầy chấm."""
     S = stage or (lambda *a: None)
     use = isinstance(it, dict) and d['script_brain'] == 'chatgpt' and hoctro.ready()
     if use and hoctro.load()['level'] == 'tot':
-        c = hoctro.load(); n = hoctro.tick()
-        S('brief', 'skip', '🎓 Học trò tự viết — không gọi thầy'); S('write', 'run', f'🎓 Học trò ({c["model"]}, AI trên máy) đang viết kịch bản…')
+        c = hoctro.load(); hoctro.tick(); need = float(c['pass_score'])
+        S('brief', 'skip', '🎓 Học trò tự viết'); S('write', 'run', f'🎓 Học trò ({c["model"]}, AI trên máy) đang viết kịch bản…')
         try:
             story, _, _ = student_run(d, it); board = H['node']('check', {'story': story}).get('storyboard', '')
         except Exception as ex:
             say(f'  🎓 Bài học trò chưa đạt ({ex}) — nhờ thầy ChatGPT viết lại.'); hoctro.stat('fallback'); S('write', 'warn', f'Học trò: {ex} — nhờ thầy viết lại')
         else:
-            if c['check_every'] and n % int(c['check_every']) == 0 and not CANCEL.is_set():   # thầy chấm kiểm tra định kỳ
-                try:
-                    score, j = hoctro.grade(H['chatgpt'], it['idea'], story)
-                    ok = score >= float(c['pass_score']); hoctro.record('kiemtra', it['idea'], score, j, 'hoc_tro' if ok else 'thay')
-                    say(f'  🎓 Thầy chấm kiểm tra bài học trò: {score}/10 — {"đạt, giữ bài học trò" if ok else "chưa đạt, thầy viết lại"}. {j.get("yeu", "")}')
-                    if not ok: raise AgentError('dưới điểm đạt')
-                except AgentError: hoctro.stat('fallback'); story = None
-                except Exception as ex: say(f'  ⚠️ Thầy chấm lỗi ({ex}) — giữ bài học trò.')
-            if story:
+            # ✅ thầy LUÔN chấm bài học trò: đủ điểm duyệt mới làm video
+            S('review', 'run', f'Thầy ChatGPT đang chấm bài học trò (cần ≥ {need:g} điểm)…')
+            try:
+                score, j = hoctro.grade(H['chatgpt'], it['idea'], story)
+                ok = score >= need; hoctro.record('kiemtra', it['idea'], score, j, 'hoc_tro' if ok else 'thay')
+                say(f'  🎓 Thầy chấm bài học trò: {score:g}/10 — {"✅ DUYỆT, làm video" if ok else f"❌ chưa đạt {need:g}, thầy viết lại"}. {j.get("yeu", "")}')
+                if not ok: S('review', 'warn', f'Thầy chấm {score:g}/10 (< {need:g}) — {j.get("yeu", "")[:140]} → thầy viết lại'); story = None
+            except Exception as ex:   # không chấm được thì không duyệt
+                say(f'  ⚠️ Thầy chấm lỗi ({ex}) — chưa duyệt bài học trò, nhờ thầy viết lại.'); S('review', 'warn', f'Thầy chấm lỗi: {ex} → thầy viết lại'); story = None
+            if story is None: hoctro.stat('fallback')
+            else:
                 hoctro.stat('student'); it['author'] = 'hoc_tro'
-                S('write', 'ok', f'🎓 Học trò viết «{story.get("title", "")}» · {len(story.get("scenes") or [])} cảnh'); S('review', 'skip', 'Bài học trò — không gọi thầy duyệt')
+                S('write', 'ok', f'🎓 Học trò viết «{story.get("title", "")}» · {len(story.get("scenes") or [])} cảnh'); S('review', 'ok', f'✅ Thầy chấm {score:g}/10 — duyệt')
                 return story, board, 0
     story, board, usd = teacher_write(d, it, S)
     if isinstance(it, dict) and d['script_brain'] == 'chatgpt':

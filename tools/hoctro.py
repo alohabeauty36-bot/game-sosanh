@@ -5,8 +5,9 @@ Ba giai đoạn:
   📚 Học việc  — thầy viết như cũ. Cứ `exam_every` video, học trò làm bài THI trên cùng ý tưởng (đọc bài mẫu hay nhất của thầy),
                  thầy CHẤM điểm 1–10 + lời khuyên; lời khuyên được ghi vào "lời dặn" để học trò viết tốt hơn lần sau.
   🎓 Tốt nghiệp — đủ `min_lessons` bài thầy và điểm thi trung bình (≥ 5 bài thi gần nhất, tối đa 10) ≥ `pass_score`:
-                 học trò TỰ VIẾT, không gọi thầy. Bài hỏng / không qua kiểm tra trên máy → nhờ thầy viết lại.
-                 Cứ `check_every` bài, thầy chấm kiểm tra; dưới điểm đạt → thầy viết lại bài đó; trung bình tụt → quay lại học việc.
+                 học trò viết trước. Bài hỏng / không qua kiểm tra trên máy → thầy viết lại. Bài qua kiểm tra trên máy
+                 LUÔN được thầy chấm: ≥ `pass_score` (mặc định 9) mới DUYỆT làm video, dưới đó → thầy viết lại;
+                 điểm trung bình tụt → quay lại học việc.
 
 Ollama (https://ollama.com) chạy model trên máy, mặc định http://127.0.0.1:11434. Mọi thứ lưu ở .runtime/hoctro/.
 agent.py gọi: setup(), wrap_teacher(), lesson(), want_exam()/exam(), student_write(), graded().
@@ -19,7 +20,7 @@ GPU = threading.Lock()      # mỗi lúc chỉ một việc chạy model
 STATE = {'state': 'idle', 'msg': '', 'pull': None}
 MODELS = {'qwen2.5:14b': 'Qwen 2.5 14B — tiếng Việt tốt, cần ~10 GB (khuyên dùng)', 'qwen2.5:7b': 'Qwen 2.5 7B — nhanh hơn, ~5 GB, văn kém hơn',
           'gemma3:12b': 'Gemma 3 12B — đa ngôn ngữ, ~8 GB', 'qwen3:14b': 'Qwen 3 14B — mới hơn, ~9 GB'}
-DEFAULTS = {'on': True, 'model': 'qwen2.5:14b', 'host': 'http://127.0.0.1:11434', 'min_lessons': 20, 'pass_score': 8.0, 'exam_every': 3, 'check_every': 5,
+DEFAULTS = {'on': True, 'model': 'qwen2.5:14b', 'host': 'http://127.0.0.1:11434', 'min_lessons': 20, 'pass_score': 9.0, 'exam_every': 3,
             'level': 'hoc', 'forced': None, 'n': 0, 'exams': [], 'advice': [], 'stats': {'student': 0, 'fallback': 0, 'teacher': 0}}
 CTX = 24576
 
@@ -230,7 +231,7 @@ def _relevel(c):
     if old == 'hoc' and lessons >= c['min_lessons'] and n >= 5 and avg >= c['pass_score']: c['level'] = 'tot'
     elif old == 'tot' and n >= 3 and avg < c['pass_score'] - .5: c['level'] = 'hoc'
     if c['level'] != old:
-        say('🎓 HỌC TRÒ ĐÃ TỐT NGHIỆP — từ giờ agent tự viết kịch bản bằng AI trên máy, chỉ nhờ thầy khi bài không đạt.' if c['level'] == 'tot'
+        say(f'🎓 HỌC TRÒ ĐÃ TỐT NGHIỆP — từ giờ học trò viết kịch bản bằng AI trên máy; thầy ChatGPT chấm, ≥ {c["pass_score"]:g} điểm mới làm video.' if c['level'] == 'tot'
             else f'📚 Điểm học trò tụt (trung bình {avg}) — quay lại học việc, thầy viết tiếp.')
 
 def record(kind, idea, score, j=None, used=None):
@@ -257,7 +258,7 @@ def stat(key):
 
 def view():
     c = load(); st = status(c); avg, n = avg_recent(c)
-    return {k: c[k] for k in ('on', 'model', 'host', 'min_lessons', 'pass_score', 'exam_every', 'check_every', 'level', 'forced', 'stats', 'advice')} | {
+    return {k: c[k] for k in ('on', 'model', 'host', 'min_lessons', 'pass_score', 'exam_every', 'level', 'forced', 'stats', 'advice')} | {
         'models': MODELS, 'ollama': st, 'lessons': _count('bai.jsonl'), 'archive': _count('nhatky.jsonl'), 'avg': avg, 'n_exams': n,
         'exams': list(reversed(c['exams'][-30:])), 'state': dict(STATE), 'pull': STATE.get('pull')}
 

@@ -544,7 +544,7 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
 </section>
 
 <section class="view" id="view-hoctro" role="tabpanel" aria-labelledby="tab-hoctro" data-view="hoctro" data-local hidden>
-  <header class="pagehead"><div><h1>🎓 Học trò</h1><p class="lede">Agent học viết kịch bản từ <b>thầy ChatGPT</b>: lưu mọi bài thầy viết, cho học trò (AI chạy trên máy bằng Ollama + card NVIDIA) đọc bài mẫu và làm bài thi, thầy chấm điểm và dặn dò. Đủ bài và đủ điểm thì học trò <b>tốt nghiệp</b> — tự viết kịch bản, không gọi thầy; bài nào không đạt thì nhờ thầy viết lại.</p></div></header>
+  <header class="pagehead"><div><h1>🎓 Học trò</h1><p class="lede">Agent học viết kịch bản từ <b>thầy ChatGPT</b>: lưu mọi bài thầy viết, cho học trò (AI chạy trên máy bằng Ollama + card NVIDIA) đọc bài mẫu và làm bài thi, thầy chấm điểm và dặn dò. Đủ bài và đủ điểm thì học trò <b>tốt nghiệp</b> — tự viết kịch bản; mọi bài học trò viết đều được thầy chấm, <b>đạt điểm duyệt (mặc định 9) mới làm video</b>, không đạt thì thầy viết lại.</p></div></header>
   <div class="card" id="ht-card">
     <p class="htlevel" id="ht-level"></p>
     <p class="muted" id="ht-sum"></p>
@@ -558,13 +558,12 @@ details.lib>summary{cursor:pointer;font-weight:800;min-height:40px;display:flex;
     <h3>⚙️ Luật học</h3>
     <div class="row"><label class="tog"><input type="checkbox" id="ht-on"> <span>Bật học trò (chỉ khi viết kịch bản bằng ChatGPT)</span></label></div>
     <div class="row">
-      <label class="divpick">Điểm đạt <input type="number" id="ht-pass" min="5" max="10" step="0.5" class="htnum"></label>
+      <label class="divpick" title="Bài học trò phải được thầy chấm từ điểm này trở lên mới làm video; cũng là điểm thi trung bình cần để tốt nghiệp">Điểm duyệt <input type="number" id="ht-pass" min="5" max="10" step="0.5" class="htnum"></label>
       <label class="divpick">Tốt nghiệp khi có ≥ <input type="number" id="ht-min" min="3" max="500" class="htnum"> bài thầy</label>
       <label class="divpick">Thi mỗi <input type="number" id="ht-examn" min="0" max="50" class="htnum"> video</label>
-      <label class="divpick">Sau tốt nghiệp, thầy kiểm tra mỗi <input type="number" id="ht-check" min="0" max="50" class="htnum"> video</label>
       <label class="divpick">Lên lớp <select id="ht-force"><option value="">🤖 Tự xét theo điểm thi</option><option value="tot">🎓 Ép tốt nghiệp ngay</option><option value="hoc">📚 Ép học việc</option></select></label>
     </div>
-    <p class="muted">Tốt nghiệp khi: đủ số bài thầy + ít nhất 5 bài thi + điểm thi trung bình (10 bài gần nhất) ≥ điểm đạt. Sau tốt nghiệp, điểm kiểm tra trung bình tụt dưới điểm đạt 0,5 thì quay lại học việc. Đặt 0 để tắt thi / kiểm tra.</p>
+    <p class="muted">Tốt nghiệp khi: đủ số bài thầy + ít nhất 5 bài thi + điểm thi trung bình (10 bài gần nhất) ≥ điểm duyệt. Sau tốt nghiệp, mọi bài học trò viết đều được thầy chấm: ≥ điểm duyệt mới làm video, dưới thì thầy viết lại; điểm trung bình tụt dưới điểm duyệt 0,5 thì quay lại học việc. "Thi mỗi" = 0 để tắt thi lúc học việc.</p>
     <h3>💬 Lời dặn của thầy (học trò đọc trước mỗi bài)</h3>
     <ul id="ht-advice"></ul>
     <h3>📝 Bài thi & kiểm tra</h3>

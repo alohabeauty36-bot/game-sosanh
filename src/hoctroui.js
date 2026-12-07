@@ -7,7 +7,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const post = (path, body = {}) => local.call(path, { method: 'POST', body: JSON.stringify(body) });
 const when = s => s ? new Date(s * 1000).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
-const KIND = { thi: '📝 Bài thi', kiemtra: '🔎 Thầy kiểm tra' };
+const KIND = { thi: '📝 Bài thi', kiemtra: '✅ Thầy chấm bài làm video' };
 let v = null, timer = null, filled = false;
 const note = (m, kind = '') => { const n = $('ht-note'); n.textContent = m; n.dataset.kind = kind; };
 
@@ -24,7 +24,7 @@ function render() {
   const tot = v.level === 'tot', o = v.ollama || {};
   setBadge('hoctro', !v.on ? '' : tot ? '🎓' : String(v.lessons), tot ? 'on' : '');
   // trạng thái học
-  $('ht-level').textContent = tot ? '🎓 ĐÃ TỐT NGHIỆP — agent tự viết kịch bản bằng AI trên máy, chỉ nhờ thầy ChatGPT khi bài không đạt' : '📚 ĐANG HỌC VIỆC — thầy ChatGPT viết, học trò đọc bài và làm bài thi';
+  $('ht-level').textContent = tot ? `🎓 ĐÃ TỐT NGHIỆP — học trò viết kịch bản bằng AI trên máy, thầy ChatGPT chấm: ≥ ${String(v.pass_score).replace('.', ',')} điểm mới làm video` : '📚 ĐANG HỌC VIỆC — thầy ChatGPT viết, học trò đọc bài và làm bài thi';
   $('ht-level').dataset.on = tot ? '1' : '0';
   const avg = v.avg == null ? '—' : v.avg.toFixed(1).replace('.', ',');
   const need = [];
@@ -33,8 +33,8 @@ function render() {
     if (v.n_exams < 5) need.push(`cần thêm ${5 - v.n_exams} bài thi`);
     if (v.avg != null && v.avg < v.pass_score) need.push(`điểm thi trung bình phải ≥ ${String(v.pass_score).replace('.', ',')}`);
   }
-  $('ht-sum').textContent = `📒 Sổ bài thầy: ${v.lessons} kịch bản hoàn chỉnh · ${v.archive} lượt hỏi–đáp đã lưu. 📝 Điểm thi trung bình (${v.n_exams} bài gần nhất): ${avg}/10 — điểm đạt ${String(v.pass_score).replace('.', ',')}. `
-    + `✍️ Video do học trò viết: ${v.stats.student || 0} · thầy viết: ${v.stats.teacher || 0} · thầy viết lại bài hỏng: ${v.stats.fallback || 0}.`
+  $('ht-sum').textContent = `📒 Sổ bài thầy: ${v.lessons} kịch bản hoàn chỉnh · ${v.archive} lượt hỏi–đáp đã lưu. 📝 Điểm thi trung bình (${v.n_exams} bài gần nhất): ${avg}/10 — điểm duyệt ${String(v.pass_score).replace('.', ',')}. `
+    + `✍️ Bài học trò được duyệt làm video: ${v.stats.student || 0} · thầy viết lại (bài học trò hỏng / chưa đủ điểm): ${v.stats.fallback || 0} · thầy viết: ${v.stats.teacher || 0}.`
     + (need.length ? ` Để tốt nghiệp: ${need.join(', ')}.` : '') + (v.forced ? ` (Đang ép: ${v.forced === 'tot' ? 'tốt nghiệp' : 'học việc'}.)` : '');
   const run = v.state?.state === 'running';
   $('ht-run').textContent = run ? `⏳ ${v.state.msg || 'Học trò đang viết…'}` : ''; $('ht-run').hidden = !run;
@@ -55,7 +55,7 @@ function render() {
     const all = { ...v.models }; if (!all[v.model]) all[v.model] = v.model;
     for (const [k, t] of Object.entries(all)) sel.append(new Option(t, k));
     sel.value = v.model;
-    $('ht-pass').value = v.pass_score; $('ht-min').value = v.min_lessons; $('ht-examn').value = v.exam_every; $('ht-check').value = v.check_every;
+    $('ht-pass').value = v.pass_score; $('ht-min').value = v.min_lessons; $('ht-examn').value = v.exam_every;
   }
   $('ht-force').value = v.forced || '';
   // lời dặn
@@ -68,7 +68,7 @@ function render() {
   for (const x of v.exams) {
     const row = el('div', 'agi'); row.dataset.state = x.score >= v.pass_score ? 'done' : 'error';
     const h = el('div', 'agi-h'); h.append(el('span', 'agi-st', `${KIND[x.kind] || x.kind} · ${String(x.score).replace('.', ',')}/10`), el('span', 'ilidea', x.idea)); row.append(h);
-    row.append(el('p', 'agi-meta', [x.manh && '👍 ' + x.manh, x.yeu && '👎 ' + x.yeu, x.dan && '💬 ' + x.dan, x.used === 'thay' && '→ thầy viết lại bài này', when(x.at)].filter(Boolean).join(' · ')));
+    row.append(el('p', 'agi-meta', [x.manh && '👍 ' + x.manh, x.yeu && '👎 ' + x.yeu, x.dan && '💬 ' + x.dan, x.used === 'thay' && '→ không duyệt, thầy viết lại', x.used === 'hoc_tro' && '→ duyệt, làm video', when(x.at)].filter(Boolean).join(' · ')));
     box.append(row);
   }
 }
@@ -76,7 +76,7 @@ function render() {
 export function setupHocTro() {
   $('ht-on').onchange = () => set({ on: $('ht-on').checked }, $('ht-on').checked ? '✅ Bật học trò.' : 'Đã tắt học trò — agent viết như trước (vẫn lưu bài thầy).');
   $('ht-model').onchange = () => set({ model: $('ht-model').value }, `💾 Học trò dùng ${$('ht-model').value}. Chưa có trên máy thì bấm ⬇️ Tải model.`);
-  for (const [id, k] of [['ht-pass', 'pass_score'], ['ht-min', 'min_lessons'], ['ht-examn', 'exam_every'], ['ht-check', 'check_every']])
+  for (const [id, k] of [['ht-pass', 'pass_score'], ['ht-min', 'min_lessons'], ['ht-examn', 'exam_every']])
     $(id).onchange = () => set({ [k]: +$(id).value }, '💾 Đã lưu.');
   $('ht-force').onchange = () => set({ forced: $('ht-force').value || null }, $('ht-force').value === 'tot' ? '🎓 Ép tốt nghiệp: học trò viết ngay từ video sau.' : $('ht-force').value === 'hoc' ? '📚 Ép học việc: thầy viết.' : '🤖 Tự xét lên lớp theo điểm thi.');
   $('ht-recheck').onclick = () => { refresh(); note('🔄 Đã kiểm tra lại.', ''); };

@@ -1240,7 +1240,7 @@ def start_server(wait_port=None):
                 if 'on' in body: c['on'] = bool(body['on'])
                 if body.get('model'): c['model'] = str(body['model']).strip()[:80]
                 if body.get('host'): c['host'] = str(body['host']).strip()[:200]
-                for k, lo, hi in (('min_lessons', 3, 500), ('exam_every', 0, 50), ('check_every', 0, 50)):
+                for k, lo, hi in (('min_lessons', 3, 500), ('exam_every', 0, 50)):
                     if k in body: c[k] = max(lo, min(hi, int(body[k] or 0)))
                 if 'pass_score' in body: c['pass_score'] = max(5.0, min(10.0, float(body['pass_score'] or 8)))
                 if 'forced' in body: c['forced'] = body['forced'] if body['forced'] in ('hoc', 'tot') else None
