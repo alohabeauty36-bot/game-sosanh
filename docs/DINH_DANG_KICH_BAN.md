@@ -10,6 +10,7 @@ Một file trong `stories/<id>.json`. Trình biên dịch `src/story.js` kiểm 
 | `lang` | `vi` \| `en` | Ngôn ngữ chữ cố định trên hình (mặc định `vi`) |
 | `biome` | `island` `desert` `snow` `jungle` `volcano` `mars` | Bối cảnh |
 | `divider` | `river` \| `fence` | Ranh giới giữa các phe (3–4 phe tự thành chữ T / chữ thập) |
+| `map` | `{seed, land?, flora?, back?}` | Bản đồ (máy tự gán khi lưu — AI không cần viết). `seed` quyết định bờ biển, sông, đồi và kiểu bản đồ; `land` (dao, quandao, thunglung, vachda, vinh, ruongbac, damlay, dongco), `flora` (xanh, thong, anhdao, thu, nhietdoi, tre, bachduong, nam, xuongrong, bang, kho, phale), `back` (bien, nui, doi, mesa, karst, daoxa, nuilua) ép kiểu nếu hợp bối cảnh — xem `src/mapgen.js` |
 | `teams` | object `A`, `B`[, `C`, `D`] | Các phe (xem dưới) |
 | `stats` | 2 × `{name, icon}` | Hai chỉ số trên bảng (bị thay bằng Lương thực/Công nghệ khi có `sim`) |
 | `teaser` | `{text, vo}` | Chữ sốc + câu đọc ở 1,6 giây đầu |

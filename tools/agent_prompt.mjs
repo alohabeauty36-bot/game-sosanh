@@ -5,11 +5,13 @@
 //   review {story, bible?}                                         → {system, user}
 //   check  {story}                                                 → {ok, error?, storyboard?, title?}
 //   hint   {recent:[story]}                                        → {hint}
+//   map    {biome, recent:[story]}                                 → {seed} bản đồ mới khác kiểu các video gần đây (src/mapgen.js newMap)
 //   external / external_review: như write / review nhưng là prompt dán vào ChatGPT (một khối, kèm dặn trả về ```json```) → {prompt}
 import { SYSTEM, buildRequest, directorReviewRequest, externalRequest, externalReviewRequest } from '../src/prompt.js';
 import { recentHint } from '../src/variety.js';
 import { compileStory } from '../src/story.js';
 import { storyboardMarkdown } from '../src/storyboard.js';
+import { newMap } from '../src/mapgen.js';
 
 const chunks = [];
 for await (const c of process.stdin) chunks.push(c);
@@ -36,5 +38,7 @@ if (mode === 'write') {
   } catch (e) { out = { ok: false, error: String(e?.message || e) }; }
 } else if (mode === 'hint') {
   out = { hint: recentHint(entries(inp.recent)) };
-} else { console.error('mode phải là write | review | check | hint'); process.exit(2); }
+} else if (mode === 'map') {
+  out = newMap(String(inp.biome || 'island'), Array.isArray(inp.recent) ? inp.recent : []);
+} else { console.error('mode phải là write | review | check | hint | map'); process.exit(2); }
 process.stdout.write(JSON.stringify(out));

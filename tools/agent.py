@@ -429,6 +429,14 @@ def write_story(d, it, stage=None):
 # ---------------------------------------------------------------- điều phối
 def new_id(text): return hashlib.sha1(f'{text}{time.time()}'.encode()).hexdigest()[:10]
 
+def new_map(story):
+    """Bản đồ cho kịch bản mới: src/mapgen.js newMap (qua agent_prompt.mjs map) — tránh kiểu bản đồ của 6 video gần nhất."""
+    try:
+        m = H['node']('map', {'biome': story.get('biome') or 'island', 'recent': recent_stories(6)})
+        if int(m.get('seed') or 0) > 0: return {'seed': int(m['seed'])}
+    except Exception as ex: say(f'  ⚠️ Không chọn được bản đồ khác kiểu ({ex}) — dùng bản đồ ngẫu nhiên.')
+    return {'seed': int.from_bytes(os.urandom(4), 'big') or 1}
+
 def make_video(d, it, stage=None, **enq):
     """Viết kịch bản cho mục `it` (trong d['ideas']) rồi đưa vào hàng đợi xuất video. Cập nhật sổ ý tưởng.
     enq: tuỳ chọn thêm cho việc xuất (kind='tam', ref={} nhận mục hàng đợi, tiktok=…) — dùng bởi 🧪 Chạy thử."""
@@ -440,7 +448,7 @@ def make_video(d, it, stage=None, **enq):
         story, board, usd = write_story(d, it, stage)
         voice = d['voice'] if d['voice'] in H['voices']() else H['default_voice']()
         story['voice'] = voice
-        if not (isinstance(story.get('map'), dict) and story['map'].get('seed')): story['map'] = {'seed': int.from_bytes(os.urandom(4), 'big') or 1}   # bản đồ riêng (như trang web)
+        story['map'] = new_map(story)   # luôn bản đồ mới, khác kiểu địa hình/cây/cảnh xa của các video gần đây (AI không được tự chọn seed)
         story['agent'] = {'idea': it['idea'], 'at': time.strftime('%Y-%m-%d %H:%M'), 'score': it.get('score')}
         sid = H['save_story'](story)
         name = H['enqueue'](sid, story, voice, board, iid, enq.pop('tiktok', d['auto_post']), **enq)

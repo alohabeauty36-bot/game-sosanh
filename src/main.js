@@ -7,7 +7,7 @@ import { storyboard, storyboardMarkdown, storyboardCSV, COLUMNS } from './storyb
 import { renderSoundtrack } from './audio.js';
 import { simulate, pct100 } from './simulate.js';
 import { varietyReport, recentHint } from './variety.js';
-import { newMapSeed } from './mapgen.js';
+import { newMap, mapStyle, mapLabel, storySeed, landsFor, LANDS } from './mapgen.js';
 import { setupAutopost, tiktokButton, markManual } from './autopost.js';
 import { setupAgent, syncAgent } from './agentui.js';
 import { setupTabs, showTab, showSub, revealLocal, setBadge, setSubCount } from './tabs.js';
@@ -80,7 +80,7 @@ async function load(entry, keepVariant = false) {
   const nv = entry.story?.variants?.length || 0;
   $('variant').hidden = !nv; $('variant').textContent = `🔀 Hook ${variant + 1}/${nv + 1}`;
   $('copy').hidden = !entry.story; $('english').hidden = !entry.story || entry.story.lang === 'en';
-  $('direct').hidden = !entry.story; $('remap').hidden = !entry.story; $('div-pick').hidden = !entry.story; if (entry.story) $('div-sel').value = entry.story.divider || 'river'; $('sb-seg').hidden = false; curScn = scn; if (!$('sb-wrap').hidden) renderStoryboard();
+  $('direct').hidden = !entry.story; $('remap').hidden = !entry.story; $('div-pick').hidden = !entry.story; $('map-pick').hidden = !entry.story; if (entry.story) { $('div-sel').value = entry.story.divider || 'river'; showMapPick(entry.story); } $('sb-seg').hidden = false; curScn = scn; if (!$('sb-wrap').hidden) renderStoryboard();
   updateExportButtons(); renderVariety(entry);
   status(entry.story ? 'Sẵn sàng. Bấm ▶ để xem game diễn kịch bản.' : 'Sẵn sàng.', 'ok');
 }
@@ -189,8 +189,10 @@ function renderList() {
   if (v) sel.value = v;
   if (localSrv) renderBatchList();
 }
+// Các kịch bản gần đây (mới nhất trước) — để bản đồ mới chọn kiểu địa hình / cây / cảnh xa khác chúng.
+const recentStories = (n = 6) => [...saved].sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, n).map(s => s.story).filter(Boolean);
 async function saveStory(story) {
-  if (!story.map) story.map = { seed: newMapSeed() };   // mỗi kịch bản mới = một bản đồ mới (src/mapgen.js)
+  if (!story.map) story.map = newMap(story.biome || 'island', recentStories());   // mỗi kịch bản mới = một bản đồ mới, khác kiểu các video gần đây (src/mapgen.js)
   const entry = { id: 's' + Date.now(), title: compileStory(story).title, story, created: Date.now() };
   saved.unshift(entry);
   try { await store.putStory(entry); }
@@ -404,10 +406,19 @@ async function patchCurrent(patch) {
   if (mine) { mine.story = story; try { await store.putStory(mine); } catch (e) { } renderList(); await load({ id: mine.id, title: mine.title, story }, true); }
   else { const e = await saveStory(story); await load(e, true); }
 }
-async function rerollMap() {
+async function rerollMap(land = null) {
   if (!cur?.story) return;
-  await patchCurrent({ map: { seed: newMapSeed() } });
-  status('🗺 Đã đổi sang bản đồ mới. Bấm ▶ để xem — chưa ưng thì bấm lần nữa.', 'ok');
+  const biome = cur.story.biome || 'island';
+  await patchCurrent({ map: newMap(biome, [cur.story, ...recentStories()], land) });
+  status(`🗺 Bản đồ mới: ${mapLabel(storySeed(cur.story), biome, cur.story.map)}. Bấm ▶ để xem — chưa ưng thì bấm lần nữa.`, 'ok');
+}
+// Ô "Kiểu bản đồ": các kiểu địa hình hợp bối cảnh của kịch bản đang mở; chọn = dựng bản đồ mới đúng kiểu đó.
+function showMapPick(story) {
+  const biome = story.biome || 'island', sel = $('map-sel'), st = mapStyle(storySeed(story), biome, story.map);
+  sel.textContent = ''; sel.append(new Option('🎲 Ngẫu nhiên', ''));
+  for (const k of landsFor(biome)) sel.append(new Option(LANDS[k], k));
+  sel.value = story.map?.land || ''; if (!story.map?.land) sel.options[0].textContent = `🎲 Ngẫu nhiên (${LANDS[st.land].replace(/^\S+\s/, '')})`;
+  $('remap').title = 'Đang dùng: ' + mapLabel(storySeed(story), biome, story.map) + ' — bấm để dựng bản đồ khác (địa hình, kiểu cây, cảnh xa, màu trời)';
 }
 // Đổi kiểu ranh giới: sông / hàng rào / dãy núi / tường thành.
 const DIV_NAMES = { river: '🌊 sông', fence: '🪵 hàng rào', mountains: '⛰ dãy núi', wall: '🏯 tường thành' };
@@ -719,7 +730,8 @@ async function bootStudio() {
   $('voice').onclick = () => { voiceOn = !voiceOn; $('voice').textContent = voiceOn ? '🔊 Giọng đọc' : '🔇 Giọng đọc'; $('voice').setAttribute('aria-pressed', String(voiceOn)); if (!voiceOn && tts) { try { tts.stop(); } catch (e) { } if (eng) eng.liveCaption = undefined; } };
   $('copy').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify({ ...storyOf(cur), voice: exportVoice() }, null, 1)); status(`Đã chép kịch bản JSON (kèm giọng ${exportVoice()}) — dán vào chat để Claude xuất MP4.`, 'ok'); } catch (e) { status('Không chép được.', 'err'); } };
   $('variant').onclick = () => { const nv = cur?.story?.variants?.length || 0; if (!nv) return; variant = (variant + 1) % (nv + 1); load(cur, true); };
-  $('english').onclick = translateCurrent; $('direct').onclick = directCurrent; $('remap').onclick = () => rerollMap().catch(e => status('Không đổi được bản đồ: ' + errText(e), 'err'));
+  $('english').onclick = translateCurrent; $('direct').onclick = directCurrent; $('remap').onclick = () => rerollMap($('map-sel').value || null).catch(e => status('Không đổi được bản đồ: ' + errText(e), 'err'));
+  $('map-sel').onchange = () => rerollMap($('map-sel').value || null).catch(e => status('Không đổi được bản đồ: ' + errText(e), 'err'));
   $('div-sel').onchange = () => changeDivider($('div-sel').value).catch(e => status('Không đổi được ranh giới: ' + errText(e), 'err'));
   const sbShow = show => { $('sb-wrap').hidden = !show; $('script').hidden = show; $('sb-toggle').setAttribute('aria-selected', String(show)); $('sb-off').setAttribute('aria-selected', String(!show)); if (show) renderStoryboard(); };
   $('sb-toggle').onclick = () => sbShow(true); $('sb-off').onclick = () => sbShow(false);
