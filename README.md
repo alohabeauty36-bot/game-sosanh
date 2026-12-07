@@ -1,9 +1,9 @@
 # Game So Sánh — xưởng phim chibi 3D
 
-Phần mềm làm video short **63 giây** (hơn 1 phút — đủ điều kiện TikTok Creator Rewards) cho kênh TikTok **"Game So Sánh"**: từ một ý tưởng như *"10 người giỏi vs 100 kẻ khờ, 20 năm sau ai còn sống?"*, Claude viết kịch bản, game 3D chibi (Three.js) tự dựng đảo, nhân vật, công trình và diễn theo kịch bản, rồi bộ công cụ quay lại thành MP4 dọc 1080×1920 có lời đọc, phụ đề chạy từng chữ, nhạc và hiệu ứng âm thanh.
+Phần mềm làm video **1–3 phút** (hơn 1 phút — đủ điều kiện TikTok Creator Rewards; dài theo câu chuyện, mỗi cảnh đủ thời gian đọc hết lời và để cảm xúc lắng, dưới 3 phút) cho kênh TikTok **"Game So Sánh"**: từ một ý tưởng như *"10 người giỏi vs 100 kẻ khờ, 20 năm sau ai còn sống?"*, Claude viết kịch bản, game 3D chibi (Three.js) tự dựng đảo, nhân vật, công trình và diễn theo kịch bản, rồi bộ công cụ quay lại thành MP4 dọc 1080×1920 có lời đọc, phụ đề chạy từng chữ, nhạc và hiệu ứng âm thanh.
 
 ```
-Ý tưởng ──► Kịch bản (story JSON) ──► Engine 3D diễn ──► Quay ~1.900 khung hình ──► Giọng đọc + nhạc + SFX ──► MP4 63s
+Ý tưởng ──► Kịch bản (story JSON) ──► Engine 3D diễn ──► Quay 1.800–5.300 khung hình ──► Giọng đọc + nhạc + SFX ──► MP4 1–3 phút
             (Claude / tự viết)        (src/)              (tools/capture.py)        (tools/vo.py, audio.py)    (out/)
 ```
 
@@ -12,7 +12,7 @@ Phần mềm làm video short **63 giây** (hơn 1 phút — đủ điều kiệ
 | Nhóm | Có gì |
 |---|---|
 | Đạo diễn 3D | Claude viết như một 3D Animation Director theo 8 nguyên tắc (hook 3 giây, kể bằng hình ảnh, nhất quán tạo hình, chuẩn sản xuất, nhịp phim) → **bước đạo diễn duyệt** chấm 6 tiêu chí rồi viết lại bản tốt hơn → **bảng phân cảnh 5 cột** (góc máy, hình ảnh 3D, âm thanh, prompt AI tiếng Anh) xem trên trang / chép Markdown / tải CSV / xuất kèm video. 8 chuyển động máy thật trong game (dolly, pan, orbit, crane, góc thấp, từ trên xuống). Ô "🎨 Nhân vật & bối cảnh cố định" để giữ nhân vật của kênh qua mọi video |
-| Công thức giữ chân | Mở đầu bằng cảnh cao trào + tua ngược, hook "Đoán trước đi 👇", 6–8 cảnh 5–7 giây, câu mở vòng, cú lật ~70%, kết bằng câu hỏi tranh cãi |
+| Công thức giữ chân | Mở đầu bằng cảnh cao trào + tua ngược, hook "Đoán trước đi 👇", 7–16 cảnh (cảnh chuyển 5–7 giây, cảnh cảm xúc 9–14 giây), câu mở vòng, cú lật ~70%, kết bằng câu hỏi tranh cãi |
 | Lao động như thật | Thợ xúc đất, bổ cuốc, cưa gỗ, chặt cây, trồng cây, khuân ván/gạch/đất qua lại; **xây nhà** có giàn giáo, nhà lên dần móng → tường → mái; **xây cầu** có đống gỗ, thợ khuân và đóng búa ở hai đầu; **đào hầm** xuyên núi / dưới sông / dưới tường (cửa hầm khoét dần, đống đất, xe goòng, đào thông loé sáng) |
 | Làng sống động | Mỗi người một việc: nấu nồi bên bếp lửa, ngồi ăn quanh bếp, trẻ con chạy đuổi, chẻ củi, ngồi câu cá bên sông, cấy ruộng cạnh đàn gà, đi dạo; ban đêm quây quần bên bếp; đàn bò ở đảo xanh/rừng; khói bếp bay từ ống khói |
 | Sự sống nền & tiếng động | Chim bay đàn, mây trôi, cá nhảy, bướm, đom đóm ban đêm; tiếng búa, rìu, cuốc, xẻng, cưa, chim hót, cá quẫy, bò rống, xe goòng khớp từng nhát làm việc (cả lúc xem trước lẫn video MP4) |
@@ -109,7 +109,7 @@ npm run dev                       # mở http://localhost:8123/web/
                                   # khung hình quay: http://localhost:8123/index.html?s=toan-ly-v2&capture=1
 
 # 2) Xuất video từ một kịch bản có sẵn trong stories/
-tools/make_video.sh toan-ly-v2 "Toan vs Ly.mp4"          # -> out/Toan vs Ly.mp4 (~15 phút trên CPU)
+tools/make_video.sh toan-ly-v2 "Toan vs Ly.mp4"          # -> out/Toan vs Ly.mp4 (~15 phút trên CPU cho video 1 phút, ~40 phút cho video 3 phút)
 
 # 3) Thử 3 phiên bản hook (chỉ quay lại 7,6 giây đầu)
 tools/make_variants.sh gioi-kho-sim "10 Gioi vs 100 Kho"  # -> out/... - hook 1/2/3.mp4

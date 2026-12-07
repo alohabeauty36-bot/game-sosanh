@@ -266,7 +266,7 @@ def dup_of(idea, past, limit=.62):
 def research_prompt(d, n, past, hint):
     today = dt.date.today()
     made = '\n'.join(f'- {t}' for t, _ in past[-250:]) or '(chưa có)'
-    return f'''Bạn là CHUYÊN GIA NỘI DUNG VIRAL TikTok Việt Nam kiêm biên tập viên kênh "Game So Sánh": video hoạt hình 3D chibi 63 giây, các phe (2–4 nhóm) sống/thi đấu cạnh nhau trên một hòn đảo chia đôi để SO SÁNH xem sau một khoảng thời gian ai hơn — kiểu "100 người tiết kiệm vs 100 người tiêu hoang, 1 năm sau ai giàu hơn?". Kênh làm đủ thể loại: {", ".join(GENRES)}. Kết video luôn là câu hỏi lưỡng nan để khán giả cãi nhau trong bình luận.
+    return f'''Bạn là CHUYÊN GIA NỘI DUNG VIRAL TikTok Việt Nam kiêm biên tập viên kênh "Game So Sánh": video hoạt hình 3D chibi dài 1–3 phút, các phe (2–4 nhóm) sống/thi đấu cạnh nhau trên một hòn đảo chia đôi để SO SÁNH xem sau một khoảng thời gian ai hơn — kiểu "100 người tiết kiệm vs 100 người tiêu hoang, 1 năm sau ai giàu hơn?". Kênh làm đủ thể loại: {", ".join(GENRES)}. Kết video luôn là câu hỏi lưỡng nan để khán giả cãi nhau trong bình luận.
 
 Hôm nay là {today:%d/%m/%Y} ({['thứ 2','thứ 3','thứ 4','thứ 5','thứ 6','thứ 7','chủ nhật'][today.weekday()]}).
 
@@ -361,13 +361,13 @@ def _story_call(d, req, label):
             step(f'{label}: JSON lỗi — viết lại…')
     raise AgentError('Kịch bản vẫn quá dài dù đã viết gọn.')
 
-BRIEF = '''Bạn là BIÊN KỊCH kiêm ĐẠO DIỄN HOẠT HÌNH 3D của kênh TikTok "Game So Sánh" (video 63 giây, chibi 3D dễ thương, các phe 2–4 nhóm sống/thi đấu cạnh nhau trên một hòn đảo chia đôi để SO SÁNH; kết video là câu hỏi lưỡng nan để khán giả cãi nhau trong bình luận).
+BRIEF = '''Bạn là BIÊN KỊCH kiêm ĐẠO DIỄN HOẠT HÌNH 3D của kênh TikTok "Game So Sánh" (video 1–3 phút — dài vừa đủ để trọn cảm xúc, chibi 3D dễ thương, các phe 2–4 nhóm sống/thi đấu cạnh nhau trên một hòn đảo chia đôi để SO SÁNH; kết video là câu hỏi lưỡng nan để khán giả cãi nhau trong bình luận).
 Nhiệm vụ: từ Ý TƯỞNG dưới đây, viết một PROMPT KỊCH BẢN thật chi tiết (bằng tiếng Việt) để bước sau dùng nó viết kịch bản. Prompt phải nêu rõ:
 1. Thể loại và giọng điệu (hài, căng thẳng, cảm động…) — chỉ dùng xây dựng/lao động/thảm họa khi ý tưởng thật sự nói về chúng.
 2. Các phe: tên phe ngắn IN HOA, số người, ngoại hình (màu áo, phụ kiện), tính cách; TÊN nhân vật chính dễ nhớ của từng phe.
 3. Bối cảnh hợp ý tưởng: đảo xanh / sa mạc / băng tuyết / rừng rậm / đảo núi lửa / sao Hỏa; ranh giới: sông / hàng rào / dãy núi / tường thành; mốc thời gian (ngày/tháng/năm).
 4. Câu HOOK 3 giây đầu và câu chữ lớn teaser (cảnh cao trào chiếu trước).
-5. 6–8 nhịp cảnh, mỗi nhịp 1–2 câu: chuyện gì xảy ra, ai làm gì THẤY ĐƯỢC bằng hình, mức cược tăng dần; có câu "mở vòng" khoảng cảnh 3–4, khoảnh khắc "tưởng thua chắc" khoảng 60%, CÚ LẬT bất ngờ khoảng 75–85%, các phe tương tác qua ranh giới (buôn bán, do thám, trêu chọc, vẫy chào).
+5. 7–16 nhịp cảnh (ý tưởng đơn giản ~8, câu chuyện nhiều biến cố ~12–16), mỗi nhịp 1–3 câu, ghi nhịp nào là cảnh cảm xúc cần dài: chuyện gì xảy ra, ai làm gì THẤY ĐƯỢC bằng hình, mức cược tăng dần; có câu "mở vòng" khoảng cảnh 3–4, khoảnh khắc "tưởng thua chắc" khoảng 60%, CÚ LẬT bất ngờ khoảng 75–85%, các phe tương tác qua ranh giới (buôn bán, do thám, trêu chọc, vẫy chào).
 6. Có hạn chót thật không (giờ thi, hết tiền, bão tới…) — nếu có thì nêu để đặt đồng hồ đếm ngược.
 7. KẾT MỞ: tình thế lưỡng nan cuối, câu hỏi kết không có đáp án hiển nhiên, các lựa chọn cho từng phe.
 8. 2–3 ý tưởng hình ảnh "đắt giá" cho đạo diễn.
