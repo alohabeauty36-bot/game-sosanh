@@ -1232,6 +1232,45 @@ def start_server(wait_port=None):
             return self.send_json(200, agent.tpl_load())
         def post_templates_use(self, body):
             agent.tpl_used(str(body.get('id') or '')); return self.send_json(200, agent.tpl_load())
+        # 🎓 học trò (tools/hoctro.py)
+        def get_hoctro(self, q): return self.send_json(200, agent.hoctro.view())
+        def post_hoctro_settings(self, body):
+            H_ = agent.hoctro
+            def f(c):
+                if 'on' in body: c['on'] = bool(body['on'])
+                if body.get('model'): c['model'] = str(body['model']).strip()[:80]
+                if body.get('host'): c['host'] = str(body['host']).strip()[:200]
+                for k, lo, hi in (('min_lessons', 3, 500), ('exam_every', 0, 50), ('check_every', 0, 50)):
+                    if k in body: c[k] = max(lo, min(hi, int(body[k] or 0)))
+                if 'pass_score' in body: c['pass_score'] = max(5.0, min(10.0, float(body['pass_score'] or 8)))
+                if 'forced' in body: c['forced'] = body['forced'] if body['forced'] in ('hoc', 'tot') else None
+                H_._relevel(c)
+            H_.update(f); return self.send_json(200, H_.view())
+        def post_hoctro_pull(self, body):
+            m = str(body.get('model') or agent.hoctro.load()['model']).strip()[:80]
+            if (agent.hoctro.STATE.get('pull') or {}).get('done') is False: return self.send_json(409, {'error': 'Đang tải một model khác — đợi xong đã.'})
+            threading.Thread(target=agent.hoctro.pull, args=(m,), daemon=True).start(); return self.send_json(200, agent.hoctro.view())
+        def post_hoctro_exam(self, body):
+            """📝 Thi thử: học trò viết lại một ý tưởng thầy đã viết (ngẫu nhiên), thầy chấm."""
+            if agent.STATE['state'] == 'running' or agent.hoctro.STATE['state'] == 'running': return self.send_json(409, {'error': 'Agent / học trò đang bận — đợi xong lượt hiện tại.'})
+            rows = agent.hoctro._rows('bai.jsonl')
+            if not rows: return self.send_json(409, {'error': 'Chưa có bài nào của thầy để thi — cho agent làm vài video bằng ChatGPT trước.'})
+            import random
+            it = {'idea': random.choice(rows[-40:])['idea'], 'id': 'thi'}
+            def go():
+                with agent.LOCK:
+                    if agent.STATE['state'] == 'running': return
+                    agent.STATE.update(state='running', msg='🎓 Học trò thi thử…', started=time.time())
+                try:
+                    d = agent.load(); story, _, _ = agent.student_run(d, it, 'Học trò thi thử')
+                    score, j = agent.hoctro.grade(agent.H['chatgpt'], it['idea'], story); agent.hoctro.record('thi', it['idea'], score, j)
+                    say(f'🎓 Thi thử: {score}/10 — {j.get("manh", "")} | Cần sửa: {j.get("yeu", "")}')
+                except Exception as ex:
+                    agent.hoctro.record('thi', it['idea'], 0.0, {'yeu': f'Bài không nộp được: {ex}'[:300]}); say(f'🎓 Thi thử trượt: {ex}')
+                finally: agent.STATE.update(state='idle', msg='')
+            threading.Thread(target=go, daemon=True).start()
+            return self.send_json(200, agent.hoctro.view() | {'idea': it['idea']})
+        def get_hoctro_export(self, q): return self.send_json(200, {'jsonl': agent.hoctro.export_jsonl()})
         # 📋 danh sách ý tưởng của chủ kênh (agent làm trước, theo thứ tự)
         def post_idea_list(self, body):
             r = agent.add_list(str(body.get('text') or '')[:200_000]); return self.send_json(200, agent.view() | {'result': r})
